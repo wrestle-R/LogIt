@@ -26,6 +26,16 @@ class HealthTrackingTest {
         assertFalse(workoutMeetsTarget(workoutStart, workoutEnd, dayStart, dayEnd, 15))
     }
 
+    @Test fun workoutMinutesIncludeShortSessionsWithoutCountingOverlapTwice() {
+        val workouts = listOf(
+            at(wakeDay, 9) to at(wakeDay, 9, 10),
+            at(wakeDay, 8) to at(wakeDay, 8, 8),
+            at(wakeDay, 8, 4) to at(wakeDay, 8, 12),
+        )
+
+        assertEquals(22L, workoutMinutes(workouts))
+    }
+
     @Test fun workoutRulesKeepWalkingAndRunningSeparate() {
         assertTrue(HealthMetric.Running.matchesExercise(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING))
         assertTrue(HealthMetric.Running.matchesExercise(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL))

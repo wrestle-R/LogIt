@@ -92,6 +92,18 @@ class UsageTimelineTest {
     }
 
     @Test
+    fun shortNightCanEndBeforeTheUsualWakeWindow() {
+        val timeline = UsageTimeline(listOf(
+            sample(22, 20, UsageSignal.Unlocked, previous = true),
+            sample(22, 30, UsageSignal.ScreenOff, previous = true),
+            sample(3, 30, UsageSignal.Unlocked),
+        ), at(4))
+
+        assertEquals(SleepEstimate(at(22, 30, previous = true), at(3, 30)),
+            timeline.sleep(day, SleepSchedule(), zone, 0))
+    }
+
+    @Test
     fun noSleepIsInventedBeforeFirstUseOrAfterRestart() {
         val untilFirstUse = listOf(
             sample(23, 1, UsageSignal.Unlocked, previous = true),

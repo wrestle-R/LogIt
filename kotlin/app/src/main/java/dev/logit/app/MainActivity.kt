@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 class MainActivity : Activity() {
     private var dashboardScroll: ScrollView? = null
     private var focus: String? = null
+    private var activityReorder: ActivityReorder? = null
+    private var pendingOrder: Pair<String?, List<String>>? = null
     private var authBusy = false
     private var authError: String? = null
     private val healthScope = MainScope()
@@ -115,6 +117,7 @@ class MainActivity : Activity() {
     }
 
     fun render() {
+        if (activityReorder?.active == true) return
         window.statusBarColor = Theme.bg
         window.navigationBarColor = Theme.bg
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -308,6 +311,29 @@ class MainActivity : Activity() {
         var firstActivityOptions: View? = null
         var firstGraph: View? = null
         val owner = Store.trackingOwner()
+        val habits = Store.habits
+        val order = pendingOrder?.takeIf { (account, ids) ->
+            account == owner && ids.toSet() == habits.mapTo(mutableSetOf(), Habit::id) && ids != habits.map(Habit::id)
+        }?.second
+        if (order == null) pendingOrder = null
+        val byId = habits.associateBy(Habit::id)
+        val reorder = ActivityReorder(scroll) { ids ->
+            if (ids == null || Store.trackingOwner() != owner || Store.habits.map(Habit::id).toSet() != ids.toSet()) {
+                render()
+            } else {
+                val request = owner to ids
+                pendingOrder = request
+                render()
+                Store.reorder(ids) { error ->
+                    if (error != null && !isDestroyed) {
+                        if (pendingOrder === request) pendingOrder = null
+                        render()
+                        toast(error)
+                    }
+                }
+            }
+        }
+        activityReorder = reorder
         val automatedActivities = owner?.let(PhoneTracking::automatedActivities).orEmpty()
         val missingHealthAccess = healthAccess?.takeIf { it.first == owner }?.let { (account, grants) ->
             HealthMetric.entries.filterNot { it.permission in grants }
@@ -318,8 +344,20 @@ class MainActivity : Activity() {
         val usageAllowed = if (appRules.isNotEmpty() || limits.isNotEmpty()) AndroidUsage.allowed(this) else false
         val usageEnabled = owner?.let(PhoneTracking::automaticEnabled) == true
         val sleepId = owner?.let(PhoneTracking::sleep)?.activityId
-        Store.habits.forEach { h ->
+        (order?.map(byId::getValue) ?: habits).forEach { h ->
             val automated = h.id in automatedActivities
+            val rules = appRules[h.id].orEmpty()
+            val openedOnly = rules.isNotEmpty() && rules.all { it.minutes == 0 } && h.id != sleepId &&
+                h.id !in limits && HealthMetric.entries.none { owner?.let { account -> HealthTracking.rule(account, it)?.activityId == h.id } == true }
+            val today = LocalDate.parse(Dates.today())
+            val completedToday = h.count(today.toString()) > 0
+            val tracked = owner?.let(h::trackedTodayLabels).orEmpty()
+            val subtitle = when {
+                !automated -> "${h.count(today.toString())} today"
+                tracked.isNotEmpty() -> tracked.joinToString(" · ")
+                openedOnly && completedToday -> "Opened today"
+                else -> null
+            }
             val card =
                 LinearLayout(this).apply {
                     orientation = 1
@@ -337,14 +375,14 @@ class MainActivity : Activity() {
                         includeFontPadding = false
                         setPadding(0, 0, 0, 0)
                     })
-                    addView(label(h.widgetTodayLabel(false), 13f, Theme.muted).apply {
+                    if (subtitle != null) addView(label(subtitle, 13f, if (tracked.isNotEmpty()) Theme.text else Theme.muted).apply {
                         includeFontPadding = false
                         setPadding(0, dp(3), 0, 0)
                     })
                 },
                 LinearLayout.LayoutParams(0, -2, 1f),
             )
-            val options = icon("⋯", "Options for ${h.name}") { activityOptions(h) }.apply {
+            val options = icon("⋯", "Options for ${h.name}") { activityOptions(h, openedOnly) }.apply {
                 val pill = Theme.bordered(Theme.track, Theme.cardBorder, dp(10).toFloat(), dp(1))
                 background = android.graphics.drawable.InsetDrawable(pill, dp(4), dp(6), dp(4), dp(6))
                 setTextColor(Theme.muted)
@@ -353,55 +391,24 @@ class MainActivity : Activity() {
             }
             if (firstActivityOptions == null) firstActivityOptions = options
             top.addView(options, LinearLayout.LayoutParams(dp(44), dp(44)))
-            val grip =
-                label("⠿", 24f, Theme.muted).apply {
+            if (habits.size > 1) {
+                val grip = label("⠿", 21f, Theme.muted).apply {
                     gravity = Gravity.CENTER
                     includeFontPadding = false
                     setPadding(0, 0, 0, 0)
                     contentDescription = "Hold and drag ${h.name} to reorder"
-                    tooltipText = "Hold and drag to reorder"
-                    setOnLongClickListener {
-                        startDragAndDrop(
-                            ClipData.newPlainText("habit", h.id),
-                            View.DragShadowBuilder(card),
-                            h.id,
-                            0,
-                        )
-                        true
-                    }
+                    isFocusable = true
                 }
-            top.addView(grip, LinearLayout.LayoutParams(dp(44), dp(44)))
-            card.addView(top)
-            card.setOnDragListener { _, event ->
-                when (event.action) {
-                    DragEvent.ACTION_DRAG_STARTED -> event.clipDescription?.label == "habit"
-                    DragEvent.ACTION_DRAG_ENTERED -> {
-                        card.alpha = .65f
-                        true
-                    }
-                    DragEvent.ACTION_DRAG_EXITED,
-                    DragEvent.ACTION_DRAG_ENDED -> {
-                        card.alpha = 1f
-                        true
-                    }
-                    DragEvent.ACTION_DROP -> {
-                        card.alpha = 1f
-                        val id = event.clipData.getItemAt(0).text.toString()
-                        val ids = Store.habits.map { it.id }.toMutableList()
-                        if (ids.remove(id)) {
-                            ids.add(ids.indexOf(h.id).coerceAtLeast(0), id)
-                            Store.reorder(ids) { e -> e?.let { toast(it) } }
-                        }
-                        true
-                    }
-                    else -> true
-                }
+                top.addView(grip, LinearLayout.LayoutParams(dp(48), dp(48)))
+                reorder.attach(h.id, card, grip)
             }
+            card.addView(top)
             card.addView(
                 HeatmapView(this, h, historyWeeks, binary = automated).apply {
                     if (firstGraph == null) firstGraph = this
-                    val today = LocalDate.parse(Dates.today())
-                    contentDescription = "${h.name} history, ${h.count(today.toString())} today, ${h.count(today.minusDays(1).toString())} yesterday"
+                    contentDescription = if (automated) listOfNotNull("${h.name} history", subtitle).joinToString(", ")
+                    else "${h.name} history, ${h.count(today.toString())} today, ${h.count(today.minusDays(1).toString())} yesterday"
+                    if (openedOnly) return@apply
                     setOnClickListener { backdate(h, includeToday = true) }
                     val graph = this
                     val gesture = GestureDetector(this@MainActivity, object : GestureDetector.SimpleOnGestureListener() {
@@ -424,7 +431,6 @@ class MainActivity : Activity() {
                 },
             )
             if (automated) {
-                val rules = appRules[h.id].orEmpty()
                 val appRule = rules.singleOrNull()
                 val route = when {
                     h.id in missingHealthAccess -> "health"
@@ -440,26 +446,31 @@ class MainActivity : Activity() {
                     needsHealthAccess -> "Health access needed"
                     needsUsageAccess -> "Usage access needed"
                     isPaused -> "Automatic tracking paused"
-                    h.count(Dates.today()) > 0 -> "Tracked automatically"
+                    openedOnly && completedToday -> null
+                    tracked.isNotEmpty() -> null
+                    completedToday -> "Done today"
                     appRule?.minutes == 0 -> "Waiting for ${appRule.app.label} to open"
                     appRule != null -> "Waiting for ${appRule.minutes} min of ${appRule.app.label} today"
                     route == "limits" -> "Checks yesterday’s screen time"
+                    route == "sleep" -> "View sleep tracking"
                     else -> "Waiting for today’s data"
                 }
-                val statusView = if (needsHealthAccess || needsUsageAccess || isPaused) {
-                    quietAction(status) { openTracking(route, h.id) }.apply {
-                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                        minimumHeight = dp(44)
-                        setPadding(0, dp(4), 0, dp(4))
-                        textSize = 12f
-                        paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
-                        setTextColor(Theme.muted)
+                if (status != null) {
+                    val statusView = if (needsHealthAccess || needsUsageAccess || isPaused || route == "sleep") {
+                        quietAction(status) { openTracking(route, h.id) }.apply {
+                            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                            minimumHeight = dp(44)
+                            setPadding(0, dp(4), 0, dp(4))
+                            textSize = 12f
+                            paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                            setTextColor(Theme.muted)
+                        }
+                    } else label(status, 12f, Theme.muted).apply {
+                        includeFontPadding = false
+                        setPadding(0, 0, 0, 0)
                     }
-                } else label(status, 12f, Theme.muted).apply {
-                    includeFontPadding = false
-                    setPadding(0, 0, 0, 0)
+                    card.addView(statusView, LinearLayout.LayoutParams(-2, -2))
                 }
-                card.addView(statusView, LinearLayout.LayoutParams(-2, -2))
             } else {
                 val actions = row()
                 actions.addView(
@@ -537,7 +548,7 @@ class MainActivity : Activity() {
         root.addView(banner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     }
 
-    private fun activityOptions(habit: Habit) {
+    private fun activityOptions(habit: Habit, openedOnly: Boolean) {
         val colorIdx = habit.color.coerceIn(0, Theme.colors.lastIndex)
         val owner = Store.trackingOwner()
         val sleep = owner?.let(PhoneTracking::sleep)?.takeIf { it.activityId == habit.id }
@@ -600,7 +611,7 @@ class MainActivity : Activity() {
         addOption(optionRow("Activity colour", Theme.names[colorIdx], Theme.colors[colorIdx]) {
             activityColourPicker(habit)
         })
-        if (automated) {
+        if (automated && !openedOnly) {
             addOption(optionRow("Log manually", "Choose today or yesterday") { backdate(habit, includeToday = true) })
         }
         if (sleep != null) {

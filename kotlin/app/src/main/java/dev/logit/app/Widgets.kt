@@ -273,8 +273,9 @@ object Widgets {
                 row.setTextViewText(R.id.title, h.name)
                 row.setTextViewText(R.id.count, when {
                     needsHealthAccess -> "Access needed"
-                    automatic && h.count(Dates.today()) == 0L -> "Auto tracking"
-                    else -> h.widgetTodayLabel(automatic)
+                    automatic -> owner?.let(h::trackedTodayLabels)?.firstOrNull()
+                        ?: if (h.count(Dates.today()) > 0) "Done today" else "Auto tracking"
+                    else -> "${h.count(Dates.today())} today"
                 })
                 row.setTextColor(R.id.title, fg)
                 row.setTextColor(R.id.count, muted)
@@ -391,10 +392,4 @@ class PinReceiver : BroadcastReceiver() {
         Store.prefs.edit().putString("widget_$id", config).apply()
         Widgets.update(c, manager, id)
     }
-}
-
-
-internal fun Habit.widgetTodayLabel(automated: Boolean): String {
-    val count = count(Dates.today())
-    return if (!automated) "$count today" else if (count > 0) "Done today" else "Pending"
 }

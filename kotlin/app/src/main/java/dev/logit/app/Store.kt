@@ -81,9 +81,13 @@ object Dates {
     // attributed to a second day by replaying them in a different time zone.
     fun automaticSince(owner: String, source: String, zone: ZoneId, now: Instant): Instant {
         val key = "automatic-zone:$owner:$source"
-        val previous = Store.prefs.getString(key, "Asia/Kolkata")
+        val previous = Store.prefs.getString(key, null)
         if (previous != zone.id) {
-            Store.prefs.edit().putString(key, zone.id).putLong("$key:since", now.toEpochMilli()).apply()
+            val editor = Store.prefs.edit().putString(key, zone.id)
+            if (previous != null && ZoneId.of(previous).rules != zone.rules) {
+                editor.putLong("$key:since", now.toEpochMilli())
+            }
+            editor.apply()
         }
         return Instant.ofEpochMilli(Store.prefs.getLong("$key:since", 0))
     }

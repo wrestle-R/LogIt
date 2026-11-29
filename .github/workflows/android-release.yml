@@ -1,0 +1,56 @@
+name: Android release build
+
+on:
+  push:
+    branches: ['release/v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK components
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Restore Firebase client resources
+        run: |
+          # Copy the client resources already embedded in the published APK so
+          # CI can compile with the same Firebase project using public inputs.
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/wrestle-R/LogIt/releases/download/v0.4.2/logit.apk \
+            --output "$RUNNER_TEMP/logit-baseline.apk"
+          echo "954ba0001a3a02f6fe296df294289081f04f7e4a6b4dfc818e0a4ff9fe807442  $RUNNER_TEMP/logit-baseline.apk" | sha256sum --check --status
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump resources "$RUNNER_TEMP/logit-baseline.apk" | python3 -c '
+          import re
+          import sys
+          import xml.etree.ElementTree as xml
+
+          required = {
+              "default_web_client_id", "gcm_defaultSenderId", "google_api_key",
+              "google_app_id", "google_crash_reporting_api_key",
+              "google_storage_bucket", "project_id",
+          }
+          pairs = dict(re.findall(r"""(?m)^\s*resource \S+ string/(\w+)[^\n]*\n\s*\(\) "([\w.:-]+)"$""", sys.stdin.read()))
+          if not required <= pairs.keys():
+              sys.exit("Missing client resources in the published APK")
+          resources = xml.Element("resources")
+          for name in sorted(required):
+              xml.SubElement(resources, "string", name=name, translatable="false").text = pairs[name]
+          xml.ElementTree(resources).write("kotlin/app/src/main/res/values/firebase_ci.xml", encoding="utf-8")
+          '
+      - name: Run unit tests and assemble the unsigned APK
+        working-directory: kotlin
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: logit-unsigned-${{ github.sha }}
+          path: kotlin/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error

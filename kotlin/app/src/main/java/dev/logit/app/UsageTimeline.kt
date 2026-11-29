@@ -117,7 +117,7 @@ internal class UsageTimeline(samples: List<UsageSample>, private val until: Long
         val bed = bedDay.atTime(schedule.bedtime).atZone(zone)
         val earliestBed = maxOf(bed.minusHours(4).toInstant().toEpochMilli(), enabledSince)
         val latestBed = bed.plusHours(4).toInstant().toEpochMilli()
-        val earliestWake = wake.minusHours(3).toInstant().toEpochMilli()
+        val earliestWake = wake.minusHours(4).toInstant().toEpochMilli()
         val latestWake = wake.plusHours(5).toInstant().toEpochMilli()
         val midpoint = (bed.toInstant().toEpochMilli() + wake.toInstant().toEpochMilli()) / 2
         return interactions.asSequence().filter { it in earliestWake..latestWake }.mapNotNull { end ->

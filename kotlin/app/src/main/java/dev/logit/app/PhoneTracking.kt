@@ -343,8 +343,7 @@ internal object PhoneTracking {
             .put("healthConnect", value.healthConnect))
         if (!Store.prefs.edit().putString(key(owner, "pending-sleep:$id"), saved.toString()).commit()) return
         syncSummaries(owner, id)
-        updated?.invoke()
-        SleepWidget.refresh(Store.context)
+        Store.notifyChanged()
     }
 
     private fun enqueueSleepGoal(owner: String, id: String, day: String, summary: SleepSummary): Boolean {
@@ -401,6 +400,23 @@ internal fun formatUsageMinutes(minutes: Int) = when {
     minutes < 60 -> "${minutes}m"
     minutes % 60 == 0 -> "${minutes / 60}h"
     else -> "${minutes / 60}h ${minutes % 60}m"
+}
+
+internal fun Habit.trackedTodayLabels(owner: String): List<String> = buildList {
+    val today = Dates.today()
+    if (PhoneTracking.sleep(owner)?.activityId == id) {
+        PhoneTracking.summary(owner, this@trackedTodayLabels, today)?.let {
+            add("${formatUsageMinutes(it.minutes)} today")
+        }
+    }
+    for (metric in HealthMetric.entries) {
+        if (metric != HealthMetric.Sleep && HealthTracking.rule(owner, metric)?.activityId == id) {
+            HealthTracking.todayValue(owner, metric)?.let {
+                val kind = if (metric == HealthMetric.Steps) "" else " ${metric.title.lowercase(java.util.Locale.ROOT)}"
+                add("${metric.formatValue(it)}$kind today")
+            }
+        }
+    }
 }
 
 class PhoneUsageWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
