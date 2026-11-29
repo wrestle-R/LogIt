@@ -256,7 +256,7 @@ class PhoneTrackingActivity : ComponentActivity() {
                 val target = when {
                     rule == null -> null
                     metric == HealthMetric.Sleep -> "Import bedtime and wake time"
-                    metric == HealthMetric.Steps -> "${rule.target} steps a day"
+                    metric == HealthMetric.Steps -> "${metric.formatValue(rule.target.toLong())} a day"
                     else -> "${rule.target} min per session"
                 }
                 val details = listOfNotNull(habit?.name, target).joinToString(" · ")
@@ -535,26 +535,37 @@ class PhoneTrackingActivity : ComponentActivity() {
                 addView(label("${formatTime(record.bedtime)} – ${formatTime(record.wakeTime)} · $source", 13f, Theme.muted))
             } else {
                 addView(label("No sleep recorded", 22f).apply { typeface = Theme.semibold })
+                val missingSleepAccess = healthAccess?.let { HealthMetric.Sleep.permission !in it } == true
                 val detail = when {
                     importEnabled && checkingHealth -> "Checking Health Connect…"
                     importEnabled && healthResult == HealthCheck.UNAVAILABLE -> "Health Connect is unavailable on this phone."
-                    importEnabled && healthAccess?.let { HealthMetric.Sleep.permission !in it } == true ->
-                        "Allow Sleep access in Health Connect."
+                    importEnabled && missingSleepAccess -> "Allow Sleep access in Health Connect."
                     importEnabled && healthResult == HealthCheck.FAILED -> "Couldn't check Health Connect. Try again."
-                    importEnabled && !canEstimate -> "Waiting for a completed sleep session from a connected app."
                     canEstimate -> "Phone estimates appear after overnight inactivity and morning phone use."
+                    settings.estimateFromPhone && !AndroidUsage.allowed(this@PhoneTrackingActivity) ->
+                        "Phone estimates need Usage Access."
+                    settings.estimateFromPhone -> "Phone estimates are paused."
+                    importEnabled -> "Waiting for a completed sleep session from a connected app."
                     else -> "Choose a source to record sleep automatically."
                 }
                 addView(label(detail, 13f, Theme.muted))
-                if (importEnabled && !canEstimate) {
-                    if (healthResult == HealthCheck.FAILED) addAction("Check again") { refreshHealth(force = true) }
-                    else if (!checkingHealth) addAction("Health Connect settings") { openTracking("health") }
+                if (importEnabled && !checkingHealth && healthResult != HealthCheck.UNAVAILABLE) {
+                    when {
+                        missingSleepAccess -> addAction("Allow sleep access") { requestHealthAccess(HealthMetric.Sleep) }
+                        healthResult == HealthCheck.FAILED -> addAction("Check again") { refreshHealth(force = true) }
+                    }
                 }
-                if (!importEnabled && !canEstimate) {
-                    if (HealthTracking.status(this@PhoneTrackingActivity) == HealthConnectClient.SDK_AVAILABLE)
-                        addAction("Set up Health Connect") { healthSleepEditor(owner, settings, null) }
-                    if (AndroidUsage.screenEventsSupported)
-                        addAction("Enable phone estimates") { setSleepEstimates(owner, settings, true) }
+                if (!canEstimate && AndroidUsage.screenEventsSupported && (!importEnabled || settings.estimateFromPhone)) {
+                    val action = when {
+                        !settings.estimateFromPhone -> "Enable phone estimates"
+                        !AndroidUsage.allowed(this@PhoneTrackingActivity) -> "Allow Usage Access"
+                        else -> "Resume phone estimates"
+                    }
+                    addAction(action) { setSleepEstimates(owner, settings, true) }
+                }
+                if (!importEnabled && !settings.estimateFromPhone &&
+                    HealthTracking.status(this@PhoneTrackingActivity) == HealthConnectClient.SDK_AVAILABLE) {
+                    addAction("Set up Health Connect") { healthSleepEditor(owner, settings, null) }
                 }
             }
             addAction(if (record == null) "Add sleep" else if (day != today && history.first().second == null)

@@ -1,16 +1,23 @@
 package dev.logit.app
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.graphics.Color
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
 internal class ActivityReorder(
     private val scroll: ScrollView,
-    private val onFinish: (List<String>?) -> Unit,
+    private val onFinish: (List<String>?, String?) -> Unit,
 ) {
     private val cards = mutableListOf<Pair<String, View>>()
+    private val grips = mutableMapOf<String, View>()
     private var source = -1
     private var destination = -1
     private var pressY = 0f
@@ -41,6 +48,7 @@ internal class ActivityReorder(
     fun attach(id: String, card: View, grip: View) {
         val index = cards.size
         cards.add(id to card)
+        grips[id] = grip
         grip.setOnLongClickListener {
             if (active || cards.size < 2) return@setOnLongClickListener false
             source = index
@@ -49,6 +57,8 @@ internal class ActivityReorder(
             grip.parent.requestDisallowInterceptTouchEvent(true)
             card.animate().cancel()
             card.translationZ = edge / 6
+            card.foreground = Theme.bordered(Color.TRANSPARENT, Theme.muted, edge * 12 / 56,
+                (edge * 2 / 56).toInt().coerceAtLeast(1))
             scroll.postOnAnimation(autoScroll)
             true
         }
@@ -89,9 +99,31 @@ internal class ActivityReorder(
                     else -> return super.performAccessibilityAction(host, action, args)
                 }
                 if (active || target !in cards.indices) return false
-                onFinish(order(index, target))
+                onFinish(order(index, target), id)
                 return true
             }
+        }
+        grip.setOnKeyListener { _, key, event ->
+            val target = when (key) {
+                KeyEvent.KEYCODE_DPAD_UP -> index - 1
+                KeyEvent.KEYCODE_DPAD_DOWN -> index + 1
+                else -> return@setOnKeyListener false
+            }
+            if (active || event.action != KeyEvent.ACTION_DOWN || target !in cards.indices) return@setOnKeyListener false
+            onFinish(order(index, target), id)
+            true
+        }
+    }
+
+    fun restoreGripFocus(id: String, name: String, index: Int, count: Int) {
+        val grip = grips[id] ?: return
+        grip.post {
+            if (!grip.isAttachedToWindow) return@post
+            val accessibility = grip.context.getSystemService(AccessibilityManager::class.java)
+            if (accessibility.isTouchExplorationEnabled) {
+                grip.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+                grip.announceForAccessibility("Moved $name to position ${index + 1} of $count")
+            } else grip.requestFocus()
         }
     }
 
@@ -112,6 +144,7 @@ internal class ActivityReorder(
         }
         if (target != destination) {
             destination = target
+            dragged.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             shiftNeighbors()
         }
     }
@@ -146,11 +179,23 @@ internal class ActivityReorder(
             else -> target.top - dragged.top
         }
         val order = if (source == destination) null else order(source, destination)
-        dragged.animate().translationY(offset.toFloat()).setDuration(150).withEndAction {
-            source = -1
-            settling = false
-            onFinish(order)
-        }.start()
+        dragged.animate().translationY(offset.toFloat()).setDuration(150)
+            .setListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    dragged.animate().setListener(null)
+                    dragged.translationZ = 0f
+                    dragged.foreground = null
+                    source = -1
+                    settling = false
+                    onFinish(order.takeUnless { cancelled }, null)
+                }
+            }).start()
     }
 
     private fun order(from: Int, to: Int): List<String> = cards.map { it.first }.toMutableList().apply {

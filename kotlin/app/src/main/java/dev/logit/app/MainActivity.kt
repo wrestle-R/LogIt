@@ -317,7 +317,7 @@ class MainActivity : Activity() {
         }?.second
         if (order == null) pendingOrder = null
         val byId = habits.associateBy(Habit::id)
-        val reorder = ActivityReorder(scroll) { ids ->
+        val reorder = ActivityReorder(scroll) { ids, movedByKeyboardOrAccessibility ->
             if (ids == null || Store.trackingOwner() != owner || Store.habits.map(Habit::id).toSet() != ids.toSet()) {
                 render()
             } else {
@@ -330,6 +330,9 @@ class MainActivity : Activity() {
                         render()
                         toast(error)
                     }
+                }
+                movedByKeyboardOrAccessibility?.let { id ->
+                    activityReorder?.restoreGripFocus(id, byId.getValue(id).name, ids.indexOf(id), ids.size)
                 }
             }
         }
@@ -351,7 +354,7 @@ class MainActivity : Activity() {
                 h.id !in limits && HealthMetric.entries.none { owner?.let { account -> HealthTracking.rule(account, it)?.activityId == h.id } == true }
             val today = LocalDate.parse(Dates.today())
             val completedToday = h.count(today.toString()) > 0
-            val tracked = owner?.let(h::trackedTodayLabels).orEmpty()
+            val tracked = owner?.let { h.trackedTodayLabels(it) }.orEmpty()
             val subtitle = when {
                 !automated -> "${h.count(today.toString())} today"
                 tracked.isNotEmpty() -> tracked.joinToString(" · ")
@@ -396,7 +399,11 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     includeFontPadding = false
                     setPadding(0, 0, 0, 0)
-                    contentDescription = "Hold and drag ${h.name} to reorder"
+                    contentDescription = "Reorder ${h.name}"
+                    background = android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(Theme.muted and 0x00ffffff or 0x22000000),
+                        null, Theme.shape(Color.WHITE, dp(12).toFloat()),
+                    )
                     isFocusable = true
                 }
                 top.addView(grip, LinearLayout.LayoutParams(dp(48), dp(48)))
@@ -408,6 +415,10 @@ class MainActivity : Activity() {
                     if (firstGraph == null) firstGraph = this
                     contentDescription = if (automated) listOfNotNull("${h.name} history", subtitle).joinToString(", ")
                     else "${h.name} history, ${h.count(today.toString())} today, ${h.count(today.minusDays(1).toString())} yesterday"
+                    if (h.id == sleepId) {
+                        setOnClickListener { openTracking("sleep", h.id) }
+                        return@apply
+                    }
                     if (openedOnly) return@apply
                     setOnClickListener { backdate(h, includeToday = true) }
                     val graph = this
@@ -449,14 +460,16 @@ class MainActivity : Activity() {
                     openedOnly && completedToday -> null
                     tracked.isNotEmpty() -> null
                     completedToday -> "Done today"
+                    openedOnly && rules.size > 1 -> "Waiting for a linked app to open"
                     appRule?.minutes == 0 -> "Waiting for ${appRule.app.label} to open"
                     appRule != null -> "Waiting for ${appRule.minutes} min of ${appRule.app.label} today"
+                    route == "apps" -> "Waiting for a linked app"
                     route == "limits" -> "Checks yesterday’s screen time"
                     route == "sleep" -> "View sleep tracking"
-                    else -> "Waiting for today’s data"
+                    else -> "Check Health Connect"
                 }
                 if (status != null) {
-                    val statusView = if (needsHealthAccess || needsUsageAccess || isPaused || route == "sleep") {
+                    val statusView = if (needsHealthAccess || needsUsageAccess || isPaused || route == "sleep" || route == "health") {
                         quietAction(status) { openTracking(route, h.id) }.apply {
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
                             minimumHeight = dp(44)
@@ -611,7 +624,7 @@ class MainActivity : Activity() {
         addOption(optionRow("Activity colour", Theme.names[colorIdx], Theme.colors[colorIdx]) {
             activityColourPicker(habit)
         })
-        if (automated && !openedOnly) {
+        if (automated && !openedOnly && sleep == null) {
             addOption(optionRow("Log manually", "Choose today or yesterday") { backdate(habit, includeToday = true) })
         }
         if (sleep != null) {

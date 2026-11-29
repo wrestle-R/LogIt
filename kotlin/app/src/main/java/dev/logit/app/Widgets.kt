@@ -273,7 +273,7 @@ object Widgets {
                 row.setTextViewText(R.id.title, h.name)
                 row.setTextViewText(R.id.count, when {
                     needsHealthAccess -> "Access needed"
-                    automatic -> owner?.let(h::trackedTodayLabels)?.firstOrNull()
+                    automatic -> owner?.let { h.trackedTodayLabels(it, compact = true) }?.firstOrNull()
                         ?: if (h.count(Dates.today()) > 0) "Done today" else "Auto tracking"
                     else -> "${h.count(Dates.today())} today"
                 })

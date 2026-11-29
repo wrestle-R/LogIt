@@ -402,18 +402,19 @@ internal fun formatUsageMinutes(minutes: Int) = when {
     else -> "${minutes / 60}h ${minutes % 60}m"
 }
 
-internal fun Habit.trackedTodayLabels(owner: String): List<String> = buildList {
+internal fun Habit.trackedTodayLabels(owner: String, compact: Boolean = false): List<String> = buildList {
     val today = Dates.today()
+    val dayLabel = if (compact) "" else " today"
     if (PhoneTracking.sleep(owner)?.activityId == id) {
         PhoneTracking.summary(owner, this@trackedTodayLabels, today)?.let {
-            add("${formatUsageMinutes(it.minutes)} today")
+            add("${formatUsageMinutes(it.minutes)}$dayLabel")
         }
     }
     for (metric in HealthMetric.entries) {
         if (metric != HealthMetric.Sleep && HealthTracking.rule(owner, metric)?.activityId == id) {
             HealthTracking.todayValue(owner, metric)?.let {
-                val kind = if (metric == HealthMetric.Steps) "" else " ${metric.title.lowercase(java.util.Locale.ROOT)}"
-                add("${metric.formatValue(it)}$kind today")
+                val kind = if (compact || metric == HealthMetric.Steps) "" else " ${metric.title.lowercase(java.util.Locale.ROOT)}"
+                add("${metric.formatValue(it)}$kind$dayLabel")
             }
         }
     }
