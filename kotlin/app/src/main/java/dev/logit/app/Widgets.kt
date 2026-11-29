@@ -170,6 +170,7 @@ object Widgets {
         val interactive = id != AppWidgetManager.INVALID_APPWIDGET_ID
         val activities = owner?.let(Store::habitsFor).orEmpty().associateBy { it.id }
         val automated = owner?.let(PhoneTracking::automatedActivities).orEmpty()
+        val openOnly = owner?.let(PhoneTracking::openOnlyActivities).orEmpty()
         val healthAccessNeeded = owner?.let(HealthTracking::activitiesNeedingAccess).orEmpty()
         val hs = selectedIds(config).distinct().mapNotNull(activities::get)
         val light = config.optString("theme", "dark") == "light"
@@ -274,7 +275,11 @@ object Widgets {
                 row.setTextViewText(R.id.count, when {
                     needsHealthAccess -> "Access needed"
                     automatic -> owner?.let { h.trackedTodayLabels(it, compact = true) }?.firstOrNull()
-                        ?: if (h.count(Dates.today()) > 0) "Done today" else "Auto tracking"
+                        ?: when {
+                            h.count(Dates.today()) == 0L -> "Auto tracking"
+                            h.id in openOnly -> "Opened today"
+                            else -> "Done today"
+                        }
                     else -> "${h.count(Dates.today())} today"
                 })
                 row.setTextColor(R.id.title, fg)

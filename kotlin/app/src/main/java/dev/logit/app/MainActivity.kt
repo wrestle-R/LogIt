@@ -338,6 +338,7 @@ class MainActivity : Activity() {
         }
         activityReorder = reorder
         val automatedActivities = owner?.let(PhoneTracking::automatedActivities).orEmpty()
+        val openOnlyActivities = owner?.let(PhoneTracking::openOnlyActivities).orEmpty()
         val missingHealthAccess = healthAccess?.takeIf { it.first == owner }?.let { (account, grants) ->
             HealthMetric.entries.filterNot { it.permission in grants }
                 .mapNotNullTo(mutableSetOf()) { HealthTracking.rule(account, it)?.activityId }
@@ -350,8 +351,7 @@ class MainActivity : Activity() {
         (order?.map(byId::getValue) ?: habits).forEach { h ->
             val automated = h.id in automatedActivities
             val rules = appRules[h.id].orEmpty()
-            val openedOnly = rules.isNotEmpty() && rules.all { it.minutes == 0 } && h.id != sleepId &&
-                h.id !in limits && HealthMetric.entries.none { owner?.let { account -> HealthTracking.rule(account, it)?.activityId == h.id } == true }
+            val openedOnly = h.id in openOnlyActivities
             val today = LocalDate.parse(Dates.today())
             val completedToday = h.count(today.toString()) > 0
             val tracked = owner?.let { h.trackedTodayLabels(it) }.orEmpty()

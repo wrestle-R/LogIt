@@ -109,7 +109,9 @@ internal class ActivityReorder(
                 KeyEvent.KEYCODE_DPAD_DOWN -> index + 1
                 else -> return@setOnKeyListener false
             }
-            if (active || event.action != KeyEvent.ACTION_DOWN || target !in cards.indices) return@setOnKeyListener false
+            if (active || !event.isAltPressed || event.action != KeyEvent.ACTION_DOWN ||
+                target !in cards.indices
+            ) return@setOnKeyListener false
             onFinish(order(index, target), id)
             true
         }

@@ -161,6 +161,17 @@ internal object PhoneTracking {
         addAll(HealthMetric.entries.mapNotNull { HealthTracking.rule(owner, it)?.activityId })
     }
 
+    fun openOnlyActivities(owner: String): Set<String> {
+        val rules = appRules(owner)
+        val measured = buildSet {
+            sleep(owner)?.let { add(it.activityId) }
+            addAll(limits(owner).filter { it.enabled }.mapNotNull { it.activityId })
+            addAll(HealthMetric.entries.mapNotNull { HealthTracking.rule(owner, it)?.activityId })
+            addAll(rules.filter { it.minutes > 0 }.map { it.activityId })
+        }
+        return rules.mapTo(mutableSetOf()) { it.activityId } - measured
+    }
+
     fun reading(owner: String, limitId: String, yesterday: Boolean = false): ScreenReading? {
         if (Store.prefs.getString(key(owner, "reading-zone"), null) != Dates.zone.id) return null
         val value = json(owner, if (yesterday) "yesterday-readings" else "screen-readings")
