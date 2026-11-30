@@ -577,9 +577,9 @@ class PhoneTrackingActivity : ComponentActivity() {
                     else -> "Choose a source to record sleep automatically."
                 }
                 addView(label(detail, 13f, Theme.muted))
-                if (!canEstimate && AndroidUsage.screenEventsSupported && (!importEnabled || settings.estimateFromPhone)) {
+                if (!canEstimate && AndroidUsage.screenEventsSupported && !checkingHealth) {
                     val action = when {
-                        !settings.estimateFromPhone -> "Enable phone estimates"
+                        !settings.estimateFromPhone -> "Estimate sleep from phone activity"
                         !AndroidUsage.allowed(this@PhoneTrackingActivity) -> "Allow Usage Access"
                         else -> "Resume phone estimates"
                     }
@@ -681,9 +681,10 @@ class PhoneTrackingActivity : ComponentActivity() {
     }
 
     private fun setSleepEstimates(owner: String, settings: SleepTracking, enabled: Boolean) {
+        val recentStart = Dates.startOfDay(LocalDate.parse(Dates.today()).minusDays(1), Dates.zone).toEpochMilli()
         PhoneTracking.saveSleep(owner, settings.copy(
             estimateFromPhone = enabled,
-            since = if (enabled && !settings.estimateFromPhone) System.currentTimeMillis() else settings.since,
+            since = if (enabled && !settings.estimateFromPhone) recentStart else settings.since,
         ))
         if (enabled) {
             if (!PhoneTracking.automaticEnabled(owner)) PhoneTracking.setAutomatic(owner, true)

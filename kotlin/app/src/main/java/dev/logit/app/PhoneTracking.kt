@@ -308,7 +308,9 @@ internal object PhoneTracking {
                 }
             }
             if (sleep != null && AndroidUsage.screenEventsSupported) {
-                val estimate = timeline.sleep(day, sleep.schedule, zone, maxOf(sleep.since, accessSince, automaticSince))
+                // Sleep has its own opt-in window. The screen-time permission baseline
+                // can start at this check even when Android has last night's events.
+                val estimate = timeline.sleep(day, sleep.schedule, zone, maxOf(sleep.since, automaticSince))
                 if (estimate != null) {
                     val summary = SleepSummary(estimate.bedtime, estimate.wakeTime)
                     main.post {
