@@ -89,12 +89,23 @@ class PhoneTrackingActivity : ComponentActivity() {
                 Store.trackingOwner()?.let { HealthTracking.rule(it, HealthMetric.Sleep) } != null)) {
             refreshHealth(force = true, announce = false)
         }
+        val metric = intent.getStringExtra("editHealthGoal")
+        if (metric != null) {
+            intent.removeExtra("editHealthGoal")
+            val owner = Store.trackingOwner()
+            val goal = HealthMetric.entries.firstOrNull { it.name == metric && it != HealthMetric.Sleep }
+            if (owner != null && goal != null) {
+                val rule = HealthTracking.rule(owner, goal)
+                if (rule?.activityId == intent.getStringExtra("activityId")) healthRuleEditor(owner, goal, rule)
+            }
+        }
     }
 
     override fun onPause() {
         PhoneTracking.updated = null
         Store.observers.remove(refreshPage)
         healthJob?.cancel()
+        checkingHealth = false
         super.onPause()
     }
 
@@ -203,6 +214,7 @@ class PhoneTrackingActivity : ComponentActivity() {
         val owner = Store.trackingOwner() ?: return
         healthJob?.cancel()
         checkingHealth = true
+        render()
         healthJob = healthScope.launch {
             healthAccess = HealthTracking.grants(applicationContext)
             val result = HealthTracking.check(applicationContext, owner, force)
@@ -255,11 +267,11 @@ class PhoneTrackingActivity : ComponentActivity() {
                 }
                 val target = when {
                     rule == null -> null
-                    metric == HealthMetric.Sleep -> "Import bedtime and wake time"
-                    metric == HealthMetric.Steps -> "${metric.formatValue(rule.target.toLong())} a day"
-                    else -> "${rule.target} min per session"
+                    metric == HealthMetric.Sleep -> sleep?.let { HealthGoal(metric, it.goalMinutes, null).targetLabel }
+                    else -> HealthGoal(metric, rule.target, null).targetLabel
                 }
-                val details = listOfNotNull(habit?.name, target).joinToString(" · ")
+                val amount = HealthTracking.todayValue(owner, metric).takeIf { allowed && !checkingHealth }
+                val details = listOfNotNull(habit?.name, target.takeIf { amount == null }).joinToString(" · ")
                 addView(LinearLayout(this@PhoneTrackingActivity).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     val summary = column().apply {
@@ -268,10 +280,11 @@ class PhoneTrackingActivity : ComponentActivity() {
                         addView(title(metric.title))
                         addView(label(state, 14f, if (state == "Access needed") Theme.destructive else Theme.muted))
                         if (details.isNotEmpty()) addView(label(details, 14f, Theme.muted))
-                        if (allowed && rule != null && metric != HealthMetric.Sleep) {
-                            HealthTracking.todayValue(owner, metric)?.let {
-                                addView(label("${metric.formatValue(it)} today", 14f, Theme.text))
-                            }
+                        if (allowed && !checkingHealth && rule != null && metric != HealthMetric.Sleep) {
+                            val summary = if (amount != null) HealthGoal(metric, rule.target, amount).progressLabel
+                                else if (metric == HealthMetric.Steps) "No step data today"
+                                else "No ${if (metric == HealthMetric.Walking) "walk" else "run"} recorded today"
+                            addView(label(summary, 14f, Theme.text))
                         }
                         if (state == "Access needed") {
                             addView(action("Allow access") { requestHealthAccess(metric) }.apply {
@@ -291,6 +304,9 @@ class PhoneTrackingActivity : ComponentActivity() {
                 }, LinearLayout.LayoutParams(-1, -2))
             }
         })
+        if (!checkingHealth && healthResult == HealthCheck.FAILED) {
+            root.addView(label("Some health data couldn’t be synced. Check again.", 13f, Theme.muted))
+        }
         root.addAction("Manage health access") { openHealthAccess() }
         if (!checkingHealth && healthAccess != null && configured.any { (metric, rule) ->
                 rule != null && rule.activityId in habits && metric.permission in healthAccess.orEmpty()
@@ -304,7 +320,7 @@ class PhoneTrackingActivity : ComponentActivity() {
         if (healthAccess == null && !checkingHealth) root.addAction("Retry access check") { refreshHealth() }
         else if (configured.any { (metric, rule) -> rule != null &&
                 rule.activityId in habits && metric.permission in healthAccess.orEmpty() }) {
-            root.addAction("Check health data now") { refreshHealth(force = true) }
+            root.addAction("Sync health data") { refreshHealth(force = true) }
         }
         root.addView(label("LogIt reads health records on this phone and syncs activity logs and sleep summaries to your account.", 13f, Theme.muted),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -329,7 +345,7 @@ class PhoneTrackingActivity : ComponentActivity() {
     private fun healthSleepEditor(owner: String, sleep: SleepTracking?, rule: HealthRule?) {
         val form = form()
         val habit = Store.habitsFor(owner).find { it.id == sleep?.activityId }
-        form.addView(label(habit?.let { "Import bedtime and wake time into ${it.name}." }
+        form.addView(label(habit?.let { "Import up to seven recent nights into ${it.name}." }
             ?: "Set up a Sleep activity before importing sleep records.", 15f, Theme.muted))
         if (rule != null) addHealthPermission(form, HealthMetric.Sleep)
         showForm("Sleep import", form, when {
@@ -340,14 +356,20 @@ class PhoneTrackingActivity : ComponentActivity() {
             { HealthTracking.saveRule(owner, HealthMetric.Sleep, null); render() }
         }, removeLabel = "Turn off import") { dialog ->
             dialog.dismiss()
-            if (habit == null) openTracking("sleep")
-            else if (rule == null) {
-                HealthTracking.saveRule(owner, HealthMetric.Sleep, HealthRule(habit.id, 0, LocalDate.parse(Dates.today())))
-                render()
-                if (HealthMetric.Sleep.permission in healthAccess.orEmpty()) refreshHealth()
-                else requestHealthAccess(HealthMetric.Sleep)
-            }
+            if (habit == null) sleepSetup(owner, null)
+            else if (rule == null) enableSleepImport(owner, habit.id)
         }
+    }
+
+    private fun enableSleepImport(owner: String, habitId: String) {
+        HealthTracking.saveRule(owner, HealthMetric.Sleep, HealthRule(habitId, 0, LocalDate.parse(Dates.today())))
+        render()
+        syncOrRequestHealthAccess(HealthMetric.Sleep)
+    }
+
+    private fun syncOrRequestHealthAccess(metric: HealthMetric) {
+        if (metric.permission in healthAccess.orEmpty()) refreshHealth(force = true, announce = false)
+        else if (HealthTracking.status(this) == HealthConnectClient.SDK_AVAILABLE) requestHealthAccess(metric)
     }
 
     private fun openHealthAccess() {
@@ -362,13 +384,18 @@ class PhoneTrackingActivity : ComponentActivity() {
 
     private fun healthRuleEditor(owner: String, metric: HealthMetric, existing: HealthRule?) {
         val form = form()
-        val activity = activityChoice(form, owner, existing?.activityId ?: intent.getStringExtra("activityId"),
+        val named = Store.habitsFor(owner).firstOrNull { it.name.equals(intent.getStringExtra("activityName"), ignoreCase = true) }
+        val activity = activityChoice(form, owner, existing?.activityId ?: intent.getStringExtra("activityId") ?: named?.id,
             optional = false)
-        val target = form.field(if (metric == HealthMetric.Steps) "Steps per day" else "Minutes per session",
+        val target = form.field(when (metric) {
+            HealthMetric.Steps -> "Steps per day"
+            HealthMetric.Walking -> "Minutes per walk"
+            else -> "Minutes per run"
+        },
             (existing?.target ?: metric.defaultTarget).toString(), number = true, maxLength = 6)
         val error = form.error()
         addHealthPermission(form, metric)
-        showForm("${metric.title} rule", form, "Save rule", existing?.let {
+        showForm("${metric.title} goal", form, "Save goal", existing?.let {
             { HealthTracking.saveRule(owner, metric, null); render() }
         }) { dialog ->
             val habit = activity()
@@ -382,7 +409,7 @@ class PhoneTrackingActivity : ComponentActivity() {
             HealthTracking.saveRule(owner, metric, HealthRule(habit.id, count, since))
             dialog.dismiss()
             render()
-            refreshHealth()
+            syncOrRequestHealthAccess(metric)
         }
     }
 
@@ -507,11 +534,12 @@ class PhoneTrackingActivity : ComponentActivity() {
             val date = today.minusDays(offset)
             date to PhoneTracking.summary(owner, habit, date.toString())
         }
-        val day = selectedDay ?: history.firstOrNull { it.second != null }?.first ?: today
+        val day = selectedDay ?: today
         val record = PhoneTracking.summary(owner, habit, day.toString())
         val goal = formatUsageMinutes(settings.goalMinutes)
         val dateLabel = DateTimeFormatter.ofPattern("EEE, d MMM")
         val accent = sleepGoalColor()
+        val missingSleepAccess = healthAccess?.let { HealthMetric.Sleep.permission !in it } == true
         root.addCard(card().apply {
             addView(label(if (day == today) "Last night" else day.format(dateLabel), 14f, Theme.muted))
             if (record != null) {
@@ -535,7 +563,7 @@ class PhoneTrackingActivity : ComponentActivity() {
                 addView(label("${formatTime(record.bedtime)} – ${formatTime(record.wakeTime)} · $source", 13f, Theme.muted))
             } else {
                 addView(label("No sleep recorded", 22f).apply { typeface = Theme.semibold })
-                val missingSleepAccess = healthAccess?.let { HealthMetric.Sleep.permission !in it } == true
+                addView(label("$goal minimum sleep", 13f, Theme.muted))
                 val detail = when {
                     importEnabled && checkingHealth -> "Checking Health Connect…"
                     importEnabled && healthResult == HealthCheck.UNAVAILABLE -> "Health Connect is unavailable on this phone."
@@ -549,12 +577,6 @@ class PhoneTrackingActivity : ComponentActivity() {
                     else -> "Choose a source to record sleep automatically."
                 }
                 addView(label(detail, 13f, Theme.muted))
-                if (importEnabled && !checkingHealth && healthResult != HealthCheck.UNAVAILABLE) {
-                    when {
-                        missingSleepAccess -> addAction("Allow sleep access") { requestHealthAccess(HealthMetric.Sleep) }
-                        healthResult == HealthCheck.FAILED -> addAction("Check again") { refreshHealth(force = true) }
-                    }
-                }
                 if (!canEstimate && AndroidUsage.screenEventsSupported && (!importEnabled || settings.estimateFromPhone)) {
                     val action = when {
                         !settings.estimateFromPhone -> "Enable phone estimates"
@@ -563,15 +585,20 @@ class PhoneTrackingActivity : ComponentActivity() {
                     }
                     addAction(action) { setSleepEstimates(owner, settings, true) }
                 }
-                if (!importEnabled && !settings.estimateFromPhone &&
-                    HealthTracking.status(this@PhoneTrackingActivity) == HealthConnectClient.SDK_AVAILABLE) {
-                    addAction("Set up Health Connect") { healthSleepEditor(owner, settings, null) }
-                }
             }
             addAction(if (record == null) "Add sleep" else if (day != today && history.first().second == null)
                 "Add last night" else "Edit sleep", true) {
                 val addLatest = record != null && day != today && history.first().second == null
                 editNight(owner, habit, if (addLatest) today else day, if (addLatest) null else record, settings.schedule)
+            }
+            if (!importEnabled && HealthTracking.status(this@PhoneTrackingActivity) == HealthConnectClient.SDK_AVAILABLE) {
+                addAction("Connect sleep source") { healthSleepEditor(owner, settings, null) }
+            }
+            if (importEnabled && !checkingHealth && healthResult != HealthCheck.UNAVAILABLE) {
+                when {
+                    missingSleepAccess -> addAction("Allow sleep access") { requestHealthAccess(HealthMetric.Sleep) }
+                    healthResult == HealthCheck.FAILED -> addAction("Sync sleep again") { refreshHealth(force = true) }
+                }
             }
         })
 
@@ -616,9 +643,12 @@ class PhoneTrackingActivity : ComponentActivity() {
             dialog.dismiss()
             sleepSetup(owner, settings)
         })
+        val importRule = HealthTracking.rule(owner, HealthMetric.Sleep)?.takeIf { it.activityId == settings.activityId }
         form.addView(trackingRow("Sleep from Health Connect", "Import from a watch or another sleep app") {
             dialog.dismiss()
-            openTracking("health")
+            if (HealthTracking.status(this) == HealthConnectClient.SDK_AVAILABLE) {
+                healthSleepEditor(owner, settings, importRule)
+            } else openTracking("health")
         })
         form.addView(trackingRow("Usual bedtime and wake time",
             "${settings.schedule.bedtime.format(timeLabel)} – ${settings.schedule.wakeTime.format(timeLabel)}") {
@@ -689,12 +719,19 @@ class PhoneTrackingActivity : ComponentActivity() {
 
     private fun sleepSetup(owner: String, settings: SleepTracking?) {
         val form = form()
-        val initialName = intent.getStringExtra("activityName").orEmpty().ifBlank { "Sleep" }
-        val name = if (settings == null) form.field("Activity name", initialName) else null
+        val linked = Store.habitsFor(owner).find { it.id == intent.getStringExtra("activityId") }
+        val initialName = linked?.name ?: intent.getStringExtra("activityName").orEmpty().ifBlank { "Sleep" }
+        val name = if (settings == null) form.field("Activity name", initialName, capitalize = true) else null
         val initialGoal = settings?.goalMinutes ?: SleepTracking.defaultGoalMinutes
         val hours = form.field("Minimum hours", (initialGoal / 60).toString(), number = true, maxLength = 2)
         val minutes = form.field("Additional minutes", (initialGoal % 60).toString(), number = true, maxLength = 2)
         form.addView(label("Shorter nights appear in your history. Your activity logs once when you meet the minimum.", 13f, Theme.muted))
+        val source = if (settings == null && HealthTracking.status(this) == HealthConnectClient.SDK_AVAILABLE) {
+            form.addView(label("Sleep source", 13f, Theme.muted))
+            ChoiceView(this, arrayOf("Health Connect", "Manual entry"), 0, pickerTitle = "Sleep source").also {
+                form.addView(it, LinearLayout.LayoutParams(-1, dp(48)))
+            }
+        } else null
         val error = form.error()
         showForm(if (settings == null) "Set up Sleep" else "Sleep goal", form,
             if (settings == null) "Enable Sleep" else "Save goal") { dialog ->
@@ -716,7 +753,11 @@ class PhoneTrackingActivity : ComponentActivity() {
                 offerWidget = settings == null
                 dialog.dismiss()
                 render()
-                maybeOfferWidget()
+                if (source?.selectedItemPosition == 0) {
+                    val hasAccess = HealthMetric.Sleep.permission in healthAccess.orEmpty()
+                    enableSleepImport(owner, id)
+                    if (hasAccess) maybeOfferWidget()
+                } else maybeOfferWidget()
             }
             val current = settings?.activityId ?: Store.habitsFor(owner)
                 .firstOrNull { it.name.equals(title, ignoreCase = true) }?.id
@@ -1163,10 +1204,14 @@ class PhoneTrackingActivity : ComponentActivity() {
     private fun form() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
     private fun LinearLayout.field(caption: String, value: String, number: Boolean = false,
-        maxLength: Int = if (number) 4 else 80, showLabel: Boolean = true): EditText {
+        maxLength: Int = if (number) 4 else 80, showLabel: Boolean = true, capitalize: Boolean = false): EditText {
         if (showLabel) addView(label(caption, 13f, Theme.muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         return EditText(this@PhoneTrackingActivity).apply {
-            inputType = if (number) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
+            inputType = when {
+                number -> InputType.TYPE_CLASS_NUMBER
+                capitalize -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                else -> InputType.TYPE_CLASS_TEXT
+            }
             setSingleLine(true)
             setText(value)
             contentDescription = caption
@@ -1205,4 +1250,13 @@ class PhoneTrackingActivity : ComponentActivity() {
 internal fun Activity.openTracking(screen: String, habitId: String? = null, activityName: String? = null) {
     startActivity(Intent(this, PhoneTrackingActivity::class.java)
         .putExtra("trackingScreen", screen).putExtra("activityId", habitId).putExtra("activityName", activityName))
+}
+
+internal fun Activity.editHealthGoal(habitId: String, metric: HealthMetric) {
+    val sleep = metric == HealthMetric.Sleep
+    startActivity(Intent(this, PhoneTrackingActivity::class.java)
+        .putExtra("trackingScreen", if (sleep) "sleep" else "health")
+        .putExtra("activityId", habitId)
+        .putExtra("editSleepGoal", sleep)
+        .putExtra("editHealthGoal", metric.name.takeUnless { sleep }))
 }

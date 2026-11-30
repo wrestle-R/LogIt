@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 internal enum class HealthMetric(val title: String, val permission: String, val defaultTarget: Int, val maxTarget: Int) {
-    Steps("Steps", HealthPermission.getReadPermission(StepsRecord::class), 8000, 100000),
+    Steps("Steps", HealthPermission.getReadPermission(StepsRecord::class), 1000, 100000),
     Walking("Walking", HealthPermission.getReadPermission(ExerciseSessionRecord::class), 15, 1440),
     Running("Running", HealthPermission.getReadPermission(ExerciseSessionRecord::class), 15, 1440),
     Sleep("Sleep", HealthPermission.getReadPermission(SleepSessionRecord::class), 0, 0);
@@ -53,20 +53,11 @@ internal fun HealthMetric.formatValue(value: Long): String = when (this) {
     HealthMetric.Walking, HealthMetric.Running, HealthMetric.Sleep -> formatUsageMinutes(value.toInt())
 }
 
-internal fun workoutMeetsTarget(
-    start: Instant, end: Instant, dayStart: Instant, dayEnd: Instant, minutes: Int,
-): Boolean = start >= dayStart && start < dayEnd && Duration.between(start, end) >= Duration.ofMinutes(minutes.toLong())
-
-internal fun workoutMinutes(intervals: List<Pair<Instant, Instant>>): Long {
-    var through = Instant.MIN
-    var total = Duration.ZERO
-    for ((start, end) in intervals.sortedBy { it.first }) {
-        if (end <= through) continue
-        total = total.plus(Duration.between(maxOf(start, through), end))
-        through = end
-    }
-    return total.toMinutes()
-}
+internal fun longestWorkoutMinutes(
+    intervals: List<Pair<Instant, Instant>>, dayStart: Instant, dayEnd: Instant,
+): Long? = intervals.asSequence()
+    .filter { (start, _) -> start >= dayStart && start < dayEnd }
+    .maxOfOrNull { (start, end) -> Duration.between(start, end).toMinutes() }
 
 internal fun selectHealthSleep(
     sessions: List<SleepSummary>,
@@ -106,7 +97,10 @@ internal object HealthTracking {
     )
 
     private fun key(owner: String, metric: HealthMetric) = "health-connect:$owner:${metric.name}"
-    private fun readingKey(owner: String, metric: HealthMetric) = "${key(owner, metric)}:reading"
+    private fun readingKey(owner: String, metric: HealthMetric) = when (metric) {
+        HealthMetric.Walking, HealthMetric.Running -> "${key(owner, metric)}:longest-session"
+        else -> "${key(owner, metric)}:reading"
+    }
 
     fun todayValue(owner: String, metric: HealthMetric): Long? {
         if (lastGrants?.let { metric.permission !in it } == true) return null
@@ -249,18 +243,29 @@ internal object HealthTracking {
         val exercises = if (eligible.keys.any { it == HealthMetric.Walking || it == HealthMetric.Running }) {
             readOrNull { readAll<ExerciseSessionRecord>(client, range) }
         } else emptyList()
-        val sessions = if (HealthMetric.Sleep in eligible && eligible.getValue(HealthMetric.Sleep).since <= today) {
-            val firstWakeDay = maxOf(today.minusDays(6), eligible.getValue(HealthMetric.Sleep).since)
-            val sleepStart = maxOf(Dates.startOfDay(firstWakeDay.minusDays(1), zone), since)
-            readOrNull { readAll<SleepSessionRecord>(client, TimeRangeFilter.between(sleepStart, now)) }
-                ?.filter { it.startTime >= since }?.map {
+        var failed = exercises == null
+        val sleepRule = eligible[HealthMetric.Sleep]
+        if (sleepRule != null && sleep != null) {
+            val sleepStart = maxOf(Dates.startOfDay(today.minusDays(7), zone), since)
+            val records = readOrNull { readAll<SleepSessionRecord>(client, TimeRangeFilter.between(sleepStart, now)) }
+            if (records == null) failed = true
+            else {
+                val sessions = records.filter { it.startTime >= since }.map {
                     SleepSummary(it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), healthConnect = true)
                 }
-        } else emptyList()
-        var failed = exercises == null || sessions == null
+                for (offset in 6L downTo 0L) {
+                    if (Dates.zone != zone || PhoneTracking.sleep(owner) != sleep ||
+                        currentActivity(owner, HealthMetric.Sleep, sleepRule) == null) break
+                    val day = today.minusDays(offset)
+                    val summary = selectHealthSleep(sessions, day, now, sleep.schedule, zone) ?: continue
+                    PhoneTracking.saveSummary(owner, sleepRule.activityId, day.toString(), summary)
+                }
+            }
+            if (Store.trackingOwner() == owner) PhoneTracking.syncSleep()
+        }
         for ((metric, rule) in eligible) {
-            val checkDays = if (metric == HealthMetric.Sleep) (6L downTo 0L).map(today::minusDays) else days
-            for (day in checkDays.filter { it >= rule.since }) {
+            if (metric == HealthMetric.Sleep) continue
+            for (day in days.filter { it >= rule.since }) {
                 if (Dates.zone != zone) return HealthCheck.CHECKED
                 val start = maxOf(Dates.startOfDay(day, zone), since)
                 val stop = minOf(Dates.startOfDay(day.plusDays(1), zone), now)
@@ -274,23 +279,13 @@ internal object HealthTracking {
                     }
                     HealthMetric.Walking, HealthMetric.Running -> {
                         val workouts = exercises.orEmpty().filter {
-                            it.endTime <= now && metric.matchesExercise(it.exerciseType) &&
-                                workoutMeetsTarget(it.startTime, it.endTime, start, stop, 0)
+                            it.endTime <= now && metric.matchesExercise(it.exerciseType)
                         }
-                        if (exercises != null && day == today) {
-                            readings[metric] = workouts.takeIf { it.isNotEmpty() }?.let {
-                                workoutMinutes(it.map { session -> session.startTime to session.endTime })
-                            }
-                        }
-                        workouts.any { workoutMeetsTarget(it.startTime, it.endTime, start, stop, rule.target) }
+                        val minutes = longestWorkoutMinutes(workouts.map { it.startTime to it.endTime }, start, stop)
+                        if (exercises != null && day == today) readings[metric] = minutes
+                        minutes != null && minutes >= rule.target
                     }
-                    HealthMetric.Sleep -> {
-                        val imported = sleep?.let { selectHealthSleep(sessions.orEmpty(), day, now, it.schedule, zone) }
-                        if (imported != null && currentActivity(owner, metric, rule) != null && PhoneTracking.sleep(owner) == sleep) {
-                            PhoneTracking.saveSummary(owner, rule.activityId, day.toString(), imported)
-                        }
-                        false
-                    }
+                    HealthMetric.Sleep -> false
                 }
                 if (met && Dates.zone == zone) {
                     val habit = currentActivity(owner, metric, rule) ?: continue

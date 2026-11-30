@@ -1,6 +1,7 @@
 package dev.logit.app
 
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
@@ -21,19 +22,23 @@ class HealthTrackingTest {
         val workoutStart = at(wakeDay.minusDays(1), 23, 45)
         val workoutEnd = at(wakeDay, 0, 15)
         val previousDayStart = at(wakeDay.minusDays(1), 0)
-        assertTrue(workoutMeetsTarget(workoutStart, workoutEnd, previousDayStart, dayStart, 30))
-        assertFalse(workoutMeetsTarget(workoutStart, workoutEnd, previousDayStart, dayStart, 31))
-        assertFalse(workoutMeetsTarget(workoutStart, workoutEnd, dayStart, dayEnd, 15))
+        val workouts = listOf(workoutStart to workoutEnd)
+        assertEquals(30L, longestWorkoutMinutes(workouts, previousDayStart, dayStart))
+        assertNull(longestWorkoutMinutes(workouts, dayStart, dayEnd))
     }
 
-    @Test fun workoutMinutesIncludeShortSessionsWithoutCountingOverlapTwice() {
+    @Test fun workoutProgressShowsOneWalkAgainstThePerSessionGoal() {
+        val start = at(wakeDay, 9)
+        val end = at(wakeDay, 9, 14)
         val workouts = listOf(
-            at(wakeDay, 9) to at(wakeDay, 9, 10),
+            start to end,
             at(wakeDay, 8) to at(wakeDay, 8, 8),
-            at(wakeDay, 8, 4) to at(wakeDay, 8, 12),
         )
 
-        assertEquals(22L, workoutMinutes(workouts))
+        val dayStart = at(wakeDay, 0)
+        val dayEnd = at(wakeDay.plusDays(1), 0)
+        assertEquals(14L, longestWorkoutMinutes(workouts, dayStart, dayEnd))
+        assertEquals(15L, longestWorkoutMinutes(workouts + (start to end.plusSeconds(60)), dayStart, dayEnd))
     }
 
     @Test fun workoutRulesKeepWalkingAndRunningSeparate() {
@@ -41,6 +46,15 @@ class HealthTrackingTest {
         assertTrue(HealthMetric.Running.matchesExercise(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL))
         assertFalse(HealthMetric.Running.matchesExercise(ExerciseSessionRecord.EXERCISE_TYPE_WALKING))
         assertTrue(HealthMetric.Walking.matchesExercise(ExerciseSessionRecord.EXERCISE_TYPE_WALKING))
+    }
+
+    @Test fun healthGoalsKeepTheirUnitsEvenWithNoReading() {
+        val steps = NumberFormat.getIntegerInstance().format(1000)
+        assertEquals("$steps steps per day", HealthGoal(HealthMetric.Steps, 1000, null).progressLabel)
+        assertEquals("105 / $steps steps today", HealthGoal(HealthMetric.Steps, 1000, 105).progressLabel)
+        assertEquals("14m / 15m per walk", HealthGoal(HealthMetric.Walking, 15, 14).progressLabel)
+        assertEquals("6h minimum sleep", HealthGoal(HealthMetric.Sleep, 360, null).progressLabel)
+        assertEquals("5h / 6h sleep", HealthGoal(HealthMetric.Sleep, 360, 300).progressLabel)
     }
 
     @Test fun sleepChoosesTheMainSessionOnTheWakeDate() {

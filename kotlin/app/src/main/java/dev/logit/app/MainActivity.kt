@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class MainActivity : Activity() {
@@ -53,6 +55,12 @@ class MainActivity : Activity() {
         PhoneTracking.syncSleep()
         AppUpdates.refresh(this) { render() }
         checkHealth(force = true)
+        healthScope.launch {
+            while (isActive) {
+                delay(60_000L)
+                checkHealth()
+            }
+        }
         render()
     }
 
@@ -354,10 +362,27 @@ class MainActivity : Activity() {
             val openedOnly = h.id in openOnlyActivities
             val today = LocalDate.parse(Dates.today())
             val completedToday = h.count(today.toString()) > 0
-            val tracked = owner?.let { h.trackedTodayLabels(it) }.orEmpty()
+            val goals = owner?.let { h.healthGoals(it, today.toString()) }.orEmpty()
+            val needsUsage = rules.isNotEmpty() || h.id in limits
+            val appRule = rules.singleOrNull()
+            val status = when {
+                !automated -> null
+                h.id in missingHealthAccess -> "Health access needed"
+                needsUsage && !usageAllowed -> "Usage access needed"
+                needsUsage && !usageEnabled -> "Automatic tracking paused"
+                goals.isNotEmpty() && goals.none { it.amount != null } -> {
+                    if (h.id == sleepId) "No sleep recorded today" else "Waiting for Health Connect data"
+                }
+                goals.isNotEmpty() || (openedOnly && completedToday) -> null
+                completedToday -> "Done today"
+                appRule?.minutes == 0 -> "Waiting for ${appRule.app.label} to open"
+                appRule != null -> "Waiting for ${formatUsageMinutes(appRule.minutes)} of ${appRule.app.label} today"
+                rules.isNotEmpty() -> "Waiting for a linked app"
+                h.id in limits -> "Checks yesterday’s screen time"
+                else -> null
+            }
             val subtitle = when {
                 !automated -> "${h.count(today.toString())} today"
-                tracked.isNotEmpty() -> tracked.joinToString(" · ")
                 openedOnly && completedToday -> "Opened today"
                 else -> null
             }
@@ -378,10 +403,12 @@ class MainActivity : Activity() {
                         includeFontPadding = false
                         setPadding(0, 0, 0, 0)
                     })
-                    if (subtitle != null) addView(label(subtitle, 13f, if (tracked.isNotEmpty()) Theme.text else Theme.muted).apply {
-                        includeFontPadding = false
-                        setPadding(0, dp(3), 0, 0)
-                    })
+                    for (caption in goals.map { it.progressLabel } + listOfNotNull(subtitle, status)) {
+                        addView(label(caption, 13f, Theme.muted).apply {
+                            includeFontPadding = false
+                            setPadding(0, dp(3), 0, 0)
+                        })
+                    }
                 },
                 LinearLayout.LayoutParams(0, -2, 1f),
             )
@@ -413,7 +440,7 @@ class MainActivity : Activity() {
             card.addView(
                 HeatmapView(this, h, historyWeeks, binary = automated).apply {
                     if (firstGraph == null) firstGraph = this
-                    contentDescription = if (automated) listOfNotNull("${h.name} history", subtitle).joinToString(", ")
+                    contentDescription = if (automated) "${h.name} history"
                     else "${h.name} history, ${h.count(today.toString())} today, ${h.count(today.minusDays(1).toString())} yesterday"
                     if (h.id == sleepId) {
                         setOnClickListener { openTracking("sleep", h.id) }
@@ -441,50 +468,7 @@ class MainActivity : Activity() {
                     bottomMargin = dp(5)
                 },
             )
-            if (automated) {
-                val appRule = rules.singleOrNull()
-                val route = when {
-                    h.id in missingHealthAccess -> "health"
-                    rules.isNotEmpty() -> "apps"
-                    h.id in limits -> "limits"
-                    h.id == sleepId -> "sleep"
-                    else -> "health"
-                }
-                val needsHealthAccess = h.id in missingHealthAccess
-                val needsUsageAccess = (route == "apps" || route == "limits") && !usageAllowed
-                val isPaused = (route == "apps" || route == "limits") && !usageEnabled
-                val status = when {
-                    needsHealthAccess -> "Health access needed"
-                    needsUsageAccess -> "Usage access needed"
-                    isPaused -> "Automatic tracking paused"
-                    openedOnly && completedToday -> null
-                    tracked.isNotEmpty() -> null
-                    completedToday -> "Done today"
-                    openedOnly && rules.size > 1 -> "Waiting for a linked app to open"
-                    appRule?.minutes == 0 -> "Waiting for ${appRule.app.label} to open"
-                    appRule != null -> "Waiting for ${appRule.minutes} min of ${appRule.app.label} today"
-                    route == "apps" -> "Waiting for a linked app"
-                    route == "limits" -> "Checks yesterday’s screen time"
-                    route == "sleep" -> "View sleep tracking"
-                    else -> "Check Health Connect"
-                }
-                if (status != null) {
-                    val statusView = if (needsHealthAccess || needsUsageAccess || isPaused || route == "sleep" || route == "health") {
-                        quietAction(status) { openTracking(route, h.id) }.apply {
-                            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                            minimumHeight = dp(44)
-                            setPadding(0, dp(4), 0, dp(4))
-                            textSize = 12f
-                            paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
-                            setTextColor(Theme.muted)
-                        }
-                    } else label(status, 12f, Theme.muted).apply {
-                        includeFontPadding = false
-                        setPadding(0, 0, 0, 0)
-                    }
-                    card.addView(statusView, LinearLayout.LayoutParams(-2, -2))
-                }
-            } else {
+            if (!automated) {
                 val actions = row()
                 actions.addView(
                     quietAction("Add for yesterday") { backdate(h) }.apply {
@@ -566,9 +550,10 @@ class MainActivity : Activity() {
         val owner = Store.trackingOwner()
         val sleep = owner?.let(PhoneTracking::sleep)?.takeIf { it.activityId == habit.id }
         val automated = owner?.let(PhoneTracking::automatedActivities)?.contains(habit.id) == true
-        val goalSummary = sleep?.let { "${formatUsageMinutes(it.goalMinutes)} minimum sleep" }
-            ?: habit.goal?.let { "${it.target} ${if (it.period == "weekly") "per week" else "per day"}" }
-            ?: "No goal set"
+        val healthGoals = owner?.let { habit.healthGoals(it) }.orEmpty()
+        val goalSummary = healthGoals.joinToString(" · ") { it.targetLabel }.ifEmpty {
+            habit.goal?.let { "${it.target} ${if (it.period == "weekly") "per week" else "per day"}" } ?: "No goal set"
+        }
         lateinit var dialog: PrettyDialog
 
         fun optionRow(title: String, subtitle: String, swatchColor: Int? = null, destructive: Boolean = false, action: () -> Unit) =
@@ -629,6 +614,13 @@ class MainActivity : Activity() {
         }
         if (sleep != null) {
             addOption(optionRow("Sleep history", "Review and edit your sleep") { openTracking("sleep") })
+        } else if (owner != null && automated) {
+            val (route, source) = when {
+                healthGoals.isNotEmpty() -> "health" to "Health Connect"
+                PhoneTracking.appRules(owner).any { it.activityId == habit.id } -> "apps" to "App automations"
+                else -> "limits" to "Screen time"
+            }
+            addOption(optionRow("Tracking settings", source) { openTracking(route, habit.id) })
         }
         list.addView(optionRow("Delete activity", "Permanently removes its history", destructive = true) {
             confirmDelete(habit)

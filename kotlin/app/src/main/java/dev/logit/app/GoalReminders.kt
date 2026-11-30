@@ -68,6 +68,7 @@ object GoalReminders {
         manager.createNotificationChannel(NotificationChannel(channel, "Goal reminders", NotificationManager.IMPORTANCE_DEFAULT))
         for ((day, missed) in slots) for (habit in habits) {
             val goal = habit.goal ?: continue
+            if (habit.healthGoals(owner).isNotEmpty()) continue
             if (!habit.needsReminder(day)) continue
             val tag = "$owner:${habit.id}:$day:$missed"
             val ledger = "reminder-delivery:$owner:${habit.id}:$missed"

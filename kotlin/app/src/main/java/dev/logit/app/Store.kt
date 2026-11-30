@@ -379,12 +379,13 @@ object Store {
 
     fun addActivity(name: String, goal: Goal? = null, done: (id: String?, problem: String?) -> Unit) {
         val owner = trackingOwner()
+        val title = name.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }
         val order = System.currentTimeMillis()
         val color = leastUsedColour(habits.map(Habit::color), Theme.colors.size)
         if (owner == DEMO) {
             val id = UUID.randomUUID().toString()
             localChange({ problem -> done(id.takeIf { problem == null }, problem) }) {
-                check(updateCache(owner, durable = true) { it + Habit(id, name, order = order, color = color, goal = goal) }) {
+                check(updateCache(owner, durable = true) { it + Habit(id, title, order = order, color = color, goal = goal) }) {
                     "Account changed"
                 }
             }
@@ -398,7 +399,7 @@ object Store {
             .add(
                 mapOf(
                     "userId" to owner,
-                    "name" to name,
+                    "name" to title,
                     "goal" to goal?.fields(),
                     "completions" to emptyList<String>(),
                     "dailyCounts" to emptyMap<String, Long>(),
@@ -415,7 +416,7 @@ object Store {
                 } else {
                     updateCache(owner) { habits ->
                         if (habits.any { it.id == ref.id }) habits
-                        else (habits + Habit(ref.id, name, order = order, color = color, goal = goal)).sortedBy { it.order }
+                        else (habits + Habit(ref.id, title, order = order, color = color, goal = goal)).sortedBy { it.order }
                     }
                     notifyChanged()
                     done(ref.id, null)

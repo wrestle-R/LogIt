@@ -50,7 +50,7 @@ internal data class SleepTracking(
     val estimateFromPhone: Boolean = true,
 ) {
     companion object {
-        const val defaultGoalMinutes = 480
+        const val defaultGoalMinutes = 360
         val goalRange = 60..960
     }
 }
@@ -93,6 +93,7 @@ internal object PhoneTracking {
 
     fun saveSleep(owner: String, settings: SleepTracking?) {
         if (Store.trackingOwner() != owner) return
+        val previous = sleep(owner)
         val editor = Store.prefs.edit()
         if (settings == null) {
             HealthTracking.saveRule(owner, HealthMetric.Sleep, null)
@@ -105,6 +106,11 @@ internal object PhoneTracking {
                 .toString())
         }
         editor.remove(key(owner, "last-check")).apply()
+        if (settings != null && previous?.activityId == settings.activityId && previous.goalMinutes != settings.goalMinutes) {
+            val today = Dates.today()
+            val habit = Store.habitsFor(owner).find { it.id == settings.activityId }
+            summary(owner, habit, today)?.let { enqueueSleepGoal(owner, settings.activityId, today, it) }
+        }
         schedule()
         Widgets.refresh(Store.context)
     }
@@ -360,6 +366,10 @@ internal object PhoneTracking {
     private fun enqueueSleepGoal(owner: String, id: String, day: String, summary: SleepSummary): Boolean {
         val settings = sleep(owner)?.takeIf { it.activityId == id } ?: return true
         if (summary.minutes < settings.goalMinutes) return true
+        if (summary.healthConnect) {
+            val rule = HealthTracking.rule(owner, HealthMetric.Sleep)?.takeIf { it.activityId == id } ?: return true
+            if (day < rule.since.toString()) return true
+        }
         var queued = false
         Store.logAutomatic(id, day, owner) { queued = it == null }
         return queued

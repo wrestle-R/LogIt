@@ -68,6 +68,8 @@ fun Activity.editActivity(
     fields.addView(name, LinearLayout.LayoutParams(-1, -2))
     fields.addView(nameError)
 
+    val owner = Store.trackingOwner()
+    val healthGoals = if (habit != null && owner != null) habit.healthGoals(owner) else emptyList()
     val values = listOf("none", "daily", "weekly")
     val goalChoice = ChoiceView(
         this,
@@ -117,34 +119,34 @@ fun Activity.editActivity(
     })
 
     lateinit var dialog: PrettyDialog
-    val sleep = Store.trackingOwner()?.let(PhoneTracking::sleep)?.takeIf { it.activityId == habit?.id }
-    if (sleep != null) {
-        fields.addView(fieldLabel("Sleep goal", topDp = 8))
+    for (goal in healthGoals) {
+        fields.addView(fieldLabel("${goal.metric.title} goal", topDp = 8))
         fields.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(48)
             setPadding(dp(14), dp(6), dp(14), dp(6))
             background = Theme.bordered(Theme.bg, Theme.controlBorder, dp(10).toFloat(), dp(1))
-            val value = "${formatUsageMinutes(sleep.goalMinutes)} minimum"
-            addView(label(value, 14f), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label(goal.targetLabel, 14f), LinearLayout.LayoutParams(0, -2, 1f))
             addView(label("Edit", 13f, Theme.muted))
-            contentDescription = "Edit Sleep goal, $value"
+            contentDescription = "Edit ${goal.metric.title} goal, ${goal.targetLabel}"
             isFocusable = true
             setOnClickListener {
                 dialog.dismiss()
-                startActivity(android.content.Intent(this@editActivity, PhoneTrackingActivity::class.java)
-                    .putExtra("trackingScreen", "sleep").putExtra("editSleepGoal", true))
+                editHealthGoal(habit!!.id, goal.metric)
             }
         }, LinearLayout.LayoutParams(-1, -2))
     }
-    fields.addView(fieldLabel(if (sleep == null) "Goal (optional)" else "Logging goal (optional)", topDp = 16))
-    fields.addView(goalChoice, LinearLayout.LayoutParams(-1, dp(48)))
-    fields.addView(amountLabel)
-    fields.addView(amount, LinearLayout.LayoutParams(-1, -2))
-    fields.addView(amountError)
-    refreshGoal()
+    if (healthGoals.isEmpty()) {
+        fields.addView(fieldLabel("Goal (optional)", topDp = 16))
+        fields.addView(goalChoice, LinearLayout.LayoutParams(-1, dp(48)))
+        fields.addView(amountLabel)
+        fields.addView(amount, LinearLayout.LayoutParams(-1, -2))
+        fields.addView(amountError)
+        refreshGoal()
+    } else name.imeOptions = EditorInfo.IME_ACTION_DONE
 
-    if (habit == null && onCreated == null) {
+    val automated = habit != null && owner != null && habit.id in PhoneTracking.automatedActivities(owner)
+    if (!automated && onCreated == null) {
         fields.addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(16) })
         fields.addView(quietAction("Set up automatic tracking") {
             val choices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -179,7 +181,7 @@ fun Activity.editActivity(
                     setOnClickListener {
                         picker.dismiss()
                         dialog.dismiss()
-                        openTracking(route, activityName = name.text.toString().trim())
+                        openTracking(route, habit?.id, name.text.toString().trim())
                     }
                 }, LinearLayout.LayoutParams(-1, -2))
             }
@@ -216,7 +218,7 @@ fun Activity.editActivity(
             name.requestFocus()
             return
         }
-        val selected = goalChoice.selectedItemPosition
+        val selected = if (healthGoals.isEmpty()) goalChoice.selectedItemPosition else 0
         val target = amount.text.toString().toIntOrNull()
         if (selected != 0 && (target == null || target !in 1..999)) {
             amountError.text = "Enter a number from 1 to 999"
@@ -226,7 +228,8 @@ fun Activity.editActivity(
             return
         }
         val existing = habit?.goal
-        val goal = if (selected == 0) null
+        val goal = if (healthGoals.isNotEmpty()) existing
+        else if (selected == 0) null
         else if (existing?.period == values[selected] && existing.target == target) existing
         else Goal(values[selected], target!!, Dates.today())
         val save = dialog.getButton(-1)
@@ -237,7 +240,7 @@ fun Activity.editActivity(
             if (problem == null) {
                 dialog.dismiss()
                 if (id != null) onCreated?.invoke(id)
-                if (goal != null && onCreated == null) GoalReminders.offer(this)
+                if (goal != null && onCreated == null && healthGoals.isEmpty()) GoalReminders.offer(this)
             } else {
                 saving = false
                 save.isEnabled = habit != null || name.text.isNotBlank()

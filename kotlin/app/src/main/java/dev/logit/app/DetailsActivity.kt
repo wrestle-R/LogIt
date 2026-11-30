@@ -493,7 +493,12 @@ class DetailsActivity : Activity() {
                 }
                 addView(infoRow("All time", "${numbers.format(selected.total())} logs"))
                 addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
-                addView(infoRow("Goal", selected.goalLabel(today) ?: "No goal set"))
+                val healthGoals = Store.trackingOwner()?.let { selected.healthGoals(it, today.toString()) }.orEmpty()
+                if (healthGoals.isEmpty()) {
+                    addView(infoRow("Goal", selected.goalLabel(today) ?: "No goal set"))
+                } else for (goal in healthGoals) {
+                    addView(infoRow(if (healthGoals.size == 1) "Goal" else "${goal.metric.title} goal", goal.progressLabel))
+                }
             }
             root.addView(detailCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         }
