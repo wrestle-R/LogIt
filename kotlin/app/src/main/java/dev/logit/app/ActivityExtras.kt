@@ -71,12 +71,19 @@ fun Activity.editActivity(
     val owner = Store.trackingOwner()
     val healthGoals = if (habit != null && owner != null) habit.healthGoals(owner) else emptyList()
     val values = listOf("none", "daily", "weekly")
-    val goalChoice = ChoiceView(
-        this,
-        arrayOf("No goal", "Every day", "Every week"),
-        values.indexOf(habit?.goal?.period).coerceAtLeast(0),
-        pickerTitle = "How often?",
-    )
+    var selectedGoal = values.indexOf(habit?.goal?.period).coerceAtLeast(0)
+    val goalOptions = listOf("None", "Daily", "Weekly").map { caption ->
+        quietAction(caption) {}.apply {
+            minHeight = dp(48)
+            minimumHeight = dp(48)
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+        }
+    }
+    val goalPicker = row().apply {
+        background = Theme.bordered(Theme.bg, Theme.controlBorder, dp(10).toFloat(), dp(1))
+        setPadding(dp(3), dp(3), dp(3), dp(3))
+        goalOptions.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+    }
     val amountLabel = fieldLabel("", topDp = 12)
     val amountError = inlineErrorLabel()
     val amount = input("1", habit?.goal?.target?.toString() ?: "1", InputType.TYPE_CLASS_NUMBER).apply {
@@ -85,17 +92,30 @@ fun Activity.editActivity(
     }
 
     fun refreshGoal() {
-        val selected = goalChoice.selectedItemPosition
-        val label = if (selected == 1) "Logs per day" else "Logs per week"
+        goalOptions.forEachIndexed { index, option ->
+            val active = index == selectedGoal
+            option.isSelected = active
+            option.typeface = if (active) Theme.semibold else Theme.regular
+            option.setTextColor(if (active) Theme.bg else Theme.muted)
+            val surface = if (active) Theme.shape(Theme.text, dp(7).toFloat()) else null
+            option.background = RippleDrawable(ColorStateList.valueOf(Theme.muted and 0x00ffffff or 0x22000000),
+                surface, Theme.shape(android.graphics.Color.WHITE, dp(7).toFloat()))
+        }
+        val label = if (selectedGoal == 1) "Logs per day" else "Logs per week"
         amountLabel.text = label
         amount.contentDescription = label
-        val visibility = if (selected == 0) View.GONE else View.VISIBLE
+        val visibility = if (selectedGoal == 0) View.GONE else View.VISIBLE
         amountLabel.visibility = visibility
         amount.visibility = visibility
-        if (selected == 0) amountError.visibility = View.GONE
-        name.imeOptions = if (selected == 0) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
+        if (selectedGoal == 0) amountError.visibility = View.GONE
+        name.imeOptions = if (selectedGoal == 0) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
     }
-    goalChoice.onChange = ::refreshGoal
+    goalOptions.forEachIndexed { index, option ->
+        option.setOnClickListener {
+            selectedGoal = index
+            refreshGoal()
+        }
+    }
 
     name.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -138,7 +158,7 @@ fun Activity.editActivity(
     }
     if (healthGoals.isEmpty()) {
         fields.addView(fieldLabel("Goal (optional)", topDp = 16))
-        fields.addView(goalChoice, LinearLayout.LayoutParams(-1, dp(48)))
+        fields.addView(goalPicker, LinearLayout.LayoutParams(-1, -2))
         fields.addView(amountLabel)
         fields.addView(amount, LinearLayout.LayoutParams(-1, -2))
         fields.addView(amountError)
@@ -147,8 +167,7 @@ fun Activity.editActivity(
 
     val automated = habit != null && owner != null && habit.id in PhoneTracking.automatedActivities(owner)
     if (!automated && onCreated == null) {
-        fields.addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(16) })
-        fields.addView(quietAction("Set up automatic tracking") {
+        val openAutomaticTracking = {
             val choices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val picker = PrettyDialog.Builder(this)
                 .setTitle("Automatic tracking")
@@ -186,13 +205,30 @@ fun Activity.editActivity(
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             picker.show()
-        }.apply {
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(4), 0)
-            textSize = 14f
-            typeface = Theme.semibold
-            setTextColor(Theme.text)
-        }, LinearLayout.LayoutParams(-1, -2))
+        }
+        fields.addView(row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(56)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = RippleDrawable(ColorStateList.valueOf(Theme.muted and 0x00ffffff or 0x22000000),
+                Theme.bordered(Theme.track, Theme.controlBorder, dp(10).toFloat(), dp(1)), null)
+            addView(LinearLayout(this@editActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label("Automatic tracking", 14f).apply {
+                    typeface = Theme.semibold
+                    setPadding(0, 0, 0, 0)
+                })
+                addView(label("Sleep, Health Connect, or app use", 12f, Theme.muted).apply {
+                    setPadding(0, dp(3), 0, 0)
+                })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("›", 22f, Theme.muted).apply {
+                setPadding(dp(8), 0, 0, 0)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            })
+            isFocusable = true
+            setOnClickListener { openAutomaticTracking() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
     }
     val action = when {
         onCreated != null -> "Create & select"
@@ -218,7 +254,7 @@ fun Activity.editActivity(
             name.requestFocus()
             return
         }
-        val selected = if (healthGoals.isEmpty()) goalChoice.selectedItemPosition else 0
+        val selected = if (healthGoals.isEmpty()) selectedGoal else 0
         val target = amount.text.toString().toIntOrNull()
         if (selected != 0 && (target == null || target !in 1..999)) {
             amountError.text = "Enter a number from 1 to 999"
@@ -253,7 +289,7 @@ fun Activity.editActivity(
 
     name.setOnEditorActionListener { _, actionId, _ ->
         if (actionId == EditorInfo.IME_ACTION_DONE) { submit(); true }
-        else if (actionId == EditorInfo.IME_ACTION_NEXT && goalChoice.selectedItemPosition != 0) { amount.requestFocus(); true }
+        else if (actionId == EditorInfo.IME_ACTION_NEXT && selectedGoal != 0) { amount.requestFocus(); true }
         else false
     }
     amount.setOnEditorActionListener { _, actionId, _ ->

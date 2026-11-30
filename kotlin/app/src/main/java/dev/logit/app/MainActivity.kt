@@ -12,6 +12,7 @@ import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.GoogleAuthProvider
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
@@ -28,7 +29,7 @@ class MainActivity : Activity() {
     private var authError: String? = null
     private val healthScope = MainScope()
     private var resumed = false
-    private var healthAccess: Pair<String, Set<String>>? = null
+    private var healthJob: Job? = null
 
     override fun onCreate(state: Bundle?) {
         val splash = installSplashScreen()
@@ -57,7 +58,7 @@ class MainActivity : Activity() {
         checkHealth(force = true)
         healthScope.launch {
             while (isActive) {
-                delay(60_000L)
+                delay(HealthTracking.foregroundIntervalMs)
                 checkHealth()
             }
         }
@@ -67,6 +68,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         resumed = false
         healthScope.coroutineContext.cancelChildren()
+        healthJob = null
         AppUpdates.pause(this)
         super.onPause()
     }
@@ -95,17 +97,8 @@ class MainActivity : Activity() {
 
     private fun checkHealth(force: Boolean = false) {
         val owner = Store.trackingOwner() ?: return
-        healthScope.launch {
-            if ((force || healthAccess?.first != owner) && HealthMetric.entries.any { HealthTracking.rule(owner, it) != null }) {
-                val grants = HealthTracking.grants(applicationContext)
-                if (Store.trackingOwner() == owner) {
-                    val next = grants?.let { owner to it }
-                    if (next != healthAccess) {
-                        healthAccess = next
-                        render()
-                    }
-                }
-            }
+        if (healthJob?.isActive == true || HealthMetric.entries.none { HealthTracking.rule(owner, it) != null }) return
+        healthJob = healthScope.launch {
             HealthTracking.check(applicationContext, owner, force)
         }
     }
@@ -347,10 +340,7 @@ class MainActivity : Activity() {
         activityReorder = reorder
         val automatedActivities = owner?.let(PhoneTracking::automatedActivities).orEmpty()
         val openOnlyActivities = owner?.let(PhoneTracking::openOnlyActivities).orEmpty()
-        val missingHealthAccess = healthAccess?.takeIf { it.first == owner }?.let { (account, grants) ->
-            HealthMetric.entries.filterNot { it.permission in grants }
-                .mapNotNullTo(mutableSetOf()) { HealthTracking.rule(account, it)?.activityId }
-        }.orEmpty()
+        val missingHealthAccess = owner?.let(HealthTracking::activitiesNeedingAccess).orEmpty()
         val appRules = owner?.let(PhoneTracking::appRules).orEmpty().groupBy { it.activityId }
         val limits = owner?.let(PhoneTracking::limits).orEmpty().filter { it.enabled }.mapNotNull { it.activityId }.toSet()
         val usageAllowed = if (appRules.isNotEmpty() || limits.isNotEmpty()) AndroidUsage.allowed(this) else false
@@ -370,9 +360,6 @@ class MainActivity : Activity() {
                 h.id in missingHealthAccess -> "Health access needed"
                 needsUsage && !usageAllowed -> "Usage access needed"
                 needsUsage && !usageEnabled -> "Automatic tracking paused"
-                goals.isNotEmpty() && goals.none { it.amount != null } -> {
-                    if (h.id == sleepId) "No sleep recorded today" else "Waiting for Health Connect data"
-                }
                 goals.isNotEmpty() || (openedOnly && completedToday) -> null
                 completedToday -> "Done today"
                 appRule?.minutes == 0 -> "Waiting for ${appRule.app.label} to open"

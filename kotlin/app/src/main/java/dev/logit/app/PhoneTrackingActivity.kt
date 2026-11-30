@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputFilter
 import android.text.InputType
+import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -36,6 +37,8 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -47,10 +50,11 @@ class PhoneTrackingActivity : ComponentActivity() {
     private val timeLabel = DateTimeFormatter.ofPattern("h:mm a")
     private val inputTime = DateTimeFormatter.ofPattern("HH:mm")
     private val healthScope = MainScope()
-    private var healthAccess: Set<String>? = null
+    private val healthAccess get() = HealthTracking.grantedPermissions
     private var healthResult: HealthCheck? = null
     private var checkingHealth = false
     private var healthJob: Job? = null
+    private var healthPoll: Job? = null
     private val refreshPage: () -> Unit = { runOnUiThread { if (!isDestroyed && !isFinishing) render() } }
     private val healthPermission = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         refreshHealth(force = true, announce = false)
@@ -85,9 +89,14 @@ class PhoneTrackingActivity : ComponentActivity() {
             val owner = Store.trackingOwner()
             if (owner != null) PhoneTracking.sleep(owner)?.let { sleepSetup(owner, it) }
         }
-        if (screen == "health" || (screen == "sleep" &&
-                Store.trackingOwner()?.let { HealthTracking.rule(it, HealthMetric.Sleep) } != null)) {
-            refreshHealth(force = true, announce = false)
+        if (screen == "health" || screen == "sleep") {
+            if (checksHealth()) refreshHealth(force = true, announce = false)
+            healthPoll = healthScope.launch {
+                while (isActive) {
+                    delay(HealthTracking.foregroundIntervalMs)
+                    if (checksHealth()) refreshHealth()
+                }
+            }
         }
         val metric = intent.getStringExtra("editHealthGoal")
         if (metric != null) {
@@ -104,7 +113,9 @@ class PhoneTrackingActivity : ComponentActivity() {
     override fun onPause() {
         PhoneTracking.updated = null
         Store.observers.remove(refreshPage)
+        healthPoll?.cancel()
         healthJob?.cancel()
+        healthJob = null
         checkingHealth = false
         super.onPause()
     }
@@ -210,13 +221,15 @@ class PhoneTrackingActivity : ComponentActivity() {
         if (!Introduction.dismiss(this, screen)) super.onBackPressed()
     }
 
+    private fun checksHealth(): Boolean =
+        screen == "health" || Store.trackingOwner()?.let { HealthTracking.rule(it, HealthMetric.Sleep) } != null
+
     private fun refreshHealth(force: Boolean = false, announce: Boolean = force) {
         val owner = Store.trackingOwner() ?: return
-        healthJob?.cancel()
+        if (healthJob?.isActive == true) return
         checkingHealth = true
-        render()
+        if (force || healthAccess == null) render()
         healthJob = healthScope.launch {
-            healthAccess = HealthTracking.grants(applicationContext)
             val result = HealthTracking.check(applicationContext, owner, force)
             checkingHealth = false
             if (Store.trackingOwner() != owner) return@launch
@@ -260,7 +273,7 @@ class PhoneTrackingActivity : ComponentActivity() {
                 val state = when {
                     rule == null -> "Not set up"
                     habit == null -> "Activity unavailable"
-                    checkingHealth -> "Checking access…"
+                    checkingHealth && healthAccess == null -> "Checking access…"
                     healthAccess == null -> "Couldn’t check access"
                     !allowed -> "Access needed"
                     else -> "On"
@@ -270,7 +283,7 @@ class PhoneTrackingActivity : ComponentActivity() {
                     metric == HealthMetric.Sleep -> sleep?.let { HealthGoal(metric, it.goalMinutes, null).targetLabel }
                     else -> HealthGoal(metric, rule.target, null).targetLabel
                 }
-                val amount = HealthTracking.todayValue(owner, metric).takeIf { allowed && !checkingHealth }
+                val amount = HealthTracking.todayValue(owner, metric).takeIf { allowed }
                 val details = listOfNotNull(habit?.name, target.takeIf { amount == null }).joinToString(" · ")
                 addView(LinearLayout(this@PhoneTrackingActivity).apply {
                     gravity = Gravity.CENTER_VERTICAL
@@ -280,7 +293,7 @@ class PhoneTrackingActivity : ComponentActivity() {
                         addView(title(metric.title))
                         addView(label(state, 14f, if (state == "Access needed") Theme.destructive else Theme.muted))
                         if (details.isNotEmpty()) addView(label(details, 14f, Theme.muted))
-                        if (allowed && !checkingHealth && rule != null && metric != HealthMetric.Sleep) {
+                        if (allowed && (amount != null || !checkingHealth) && rule != null && metric != HealthMetric.Sleep) {
                             val summary = if (amount != null) HealthGoal(metric, rule.target, amount).progressLabel
                                 else if (metric == HealthMetric.Steps) "No step data today"
                                 else "No ${if (metric == HealthMetric.Walking) "walk" else "run"} recorded today"
@@ -307,8 +320,13 @@ class PhoneTrackingActivity : ComponentActivity() {
         if (!checkingHealth && healthResult == HealthCheck.FAILED) {
             root.addView(label("Some health data couldn’t be synced. Check again.", 13f, Theme.muted))
         }
+        HealthTracking.lastCheckedAt(owner)?.let { checkedAt ->
+            val date = DateUtils.formatDateTime(this, checkedAt,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+            root.addView(label("Last checked $date", 13f, Theme.muted))
+        }
         root.addAction("Manage health access") { openHealthAccess() }
-        if (!checkingHealth && healthAccess != null && configured.any { (metric, rule) ->
+        if (healthAccess != null && configured.any { (metric, rule) ->
                 rule != null && rule.activityId in habits && metric.permission in healthAccess.orEmpty()
             } && HealthTracking.supportsBackground(this)) {
             if (HealthTracking.backgroundPermission in healthAccess.orEmpty()) {
@@ -317,10 +335,17 @@ class PhoneTrackingActivity : ComponentActivity() {
                 requestHealthPermission(HealthTracking.backgroundPermission)
             }
         }
-        if (healthAccess == null && !checkingHealth) root.addAction("Retry access check") { refreshHealth() }
-        else if (configured.any { (metric, rule) -> rule != null &&
+        if (healthAccess == null || configured.any { (metric, rule) -> rule != null &&
                 rule.activityId in habits && metric.permission in healthAccess.orEmpty() }) {
-            root.addAction("Sync health data") { refreshHealth(force = true) }
+            val caption = when {
+                checkingHealth -> "Syncing…"
+                healthAccess == null -> "Retry access check"
+                else -> "Sync health data"
+            }
+            root.addView(action(caption) { refreshHealth(force = true) }.apply {
+                isEnabled = !checkingHealth
+                if (!isEnabled) setTextColor(Theme.muted)
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
         root.addView(label("LogIt reads health records on this phone and syncs activity logs and sleep summaries to your account.", 13f, Theme.muted),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -368,8 +393,12 @@ class PhoneTrackingActivity : ComponentActivity() {
     }
 
     private fun syncOrRequestHealthAccess(metric: HealthMetric) {
-        if (metric.permission in healthAccess.orEmpty()) refreshHealth(force = true, announce = false)
-        else if (HealthTracking.status(this) == HealthConnectClient.SDK_AVAILABLE) requestHealthAccess(metric)
+        if (metric.permission in healthAccess.orEmpty()) {
+            // A check already in progress may be using the rule before this edit.
+            healthJob?.cancel()
+            healthJob = null
+            refreshHealth(force = true, announce = false)
+        } else if (HealthTracking.status(this) == HealthConnectClient.SDK_AVAILABLE) requestHealthAccess(metric)
     }
 
     private fun openHealthAccess() {

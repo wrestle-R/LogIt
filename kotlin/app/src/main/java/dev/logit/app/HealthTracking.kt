@@ -82,10 +82,12 @@ internal fun selectHealthSleep(
 internal object HealthTracking {
     const val providerPackage = "com.google.android.apps.healthdata"
     const val backgroundPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+    const val foregroundIntervalMs = 60_000L
     private const val backgroundWork = "logit-health-connect"
     private val syncLock = Mutex()
     private var lastCheck: RecentCheck? = null
     @Volatile private var lastGrants: Set<String>? = null
+    val grantedPermissions: Set<String>? get() = lastGrants
 
     private data class RecentCheck(
         val owner: String,
@@ -97,6 +99,11 @@ internal object HealthTracking {
     )
 
     private fun key(owner: String, metric: HealthMetric) = "health-connect:$owner:${metric.name}"
+    private fun lastCheckedKey(owner: String) = "health-connect:$owner:last-checked"
+
+    fun lastCheckedAt(owner: String): Long? =
+        Store.prefs.getLong(lastCheckedKey(owner), 0L).takeIf { it > 0L }
+
     private fun readingKey(owner: String, metric: HealthMetric) = when (metric) {
         HealthMetric.Walking, HealthMetric.Running -> "${key(owner, metric)}:longest-session"
         else -> "${key(owner, metric)}:reading"
@@ -123,8 +130,11 @@ internal object HealthTracking {
 
     fun saveRule(owner: String, metric: HealthMetric, rule: HealthRule?) {
         if (Store.trackingOwner() != owner) return
+        val previous = rule(owner, metric)
+        if (previous == rule) return
         val pref = key(owner, metric)
-        val editor = Store.prefs.edit().remove(readingKey(owner, metric))
+        val editor = Store.prefs.edit()
+        if (previous?.activityId != rule?.activityId) editor.remove(readingKey(owner, metric))
         if (rule == null) editor.remove(pref)
         else editor.putString(pref, JSONObject().put("activity", rule.activityId).put("target", rule.target)
             .put("since", rule.since.toString()).toString())
@@ -159,18 +169,11 @@ internal object HealthTracking {
         } else manager.cancelUniqueWork(backgroundWork)
     }
 
-    suspend fun grants(context: Context): Set<String>? = readOrNull {
-        if (status(context) == HealthConnectClient.SDK_AVAILABLE) {
-            HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
-        } else emptySet()
-    }.also { rememberGrants(context, it) }
-
-    private fun rememberGrants(context: Context, grants: Set<String>?) {
-        if (grants == null) return
+    private fun rememberGrants(context: Context, grants: Set<String>) {
         scheduleBackground(context, grants)
         if (grants == lastGrants) return
         lastGrants = grants
-        Widgets.refresh(context)
+        Store.notifyChanged()
     }
 
     fun activitiesNeedingAccess(owner: String): Set<String> {
@@ -190,11 +193,12 @@ internal object HealthTracking {
         }.toMap()
     }
 
-    suspend fun check(context: Context, owner: String, force: Boolean = false): HealthCheck = syncLock.withLock {
+    suspend fun check(
+        context: Context, owner: String, force: Boolean = false, background: Boolean = false,
+    ): HealthCheck = syncLock.withLock {
         if (Store.trackingOwner() != owner) return@withLock HealthCheck.NO_RULES
         val sleep = PhoneTracking.sleep(owner)
         val rules = rules(owner, sleep)
-        if (rules.isEmpty()) return@withLock HealthCheck.NO_RULES
         val now = Instant.now()
         val zone = Dates.zone
         val today = now.atZone(zone).toLocalDate()
@@ -204,8 +208,21 @@ internal object HealthTracking {
             timestamp - recent.at < 30_000L
         ) return@withLock recent.result
 
+        if (status(context) != HealthConnectClient.SDK_AVAILABLE) {
+            rememberGrants(context, emptySet())
+            return@withLock HealthCheck.UNAVAILABLE
+        }
+        val client = readOrNull { HealthConnectClient.getOrCreate(context) } ?: return@withLock HealthCheck.FAILED
+        val grants = readOrNull { client.permissionController.getGrantedPermissions() } ?: return@withLock HealthCheck.FAILED
+        if (Store.trackingOwner() != owner) return@withLock HealthCheck.NO_RULES
+        rememberGrants(context, grants)
+        if (background && backgroundPermission !in grants) return@withLock HealthCheck.NEEDS_ACCESS
+        if (rules.isEmpty()) return@withLock HealthCheck.NO_RULES
+        val eligible = rules.filterKeys { it.permission in grants }
+        if (eligible.isEmpty()) return@withLock HealthCheck.NEEDS_ACCESS
+
         val readings = mutableMapOf<HealthMetric, Long?>()
-        val result = readAndLog(context, owner, rules, sleep, now, today, zone, readings)
+        val result = readAndLog(client, owner, eligible, sleep, now, today, zone, readings)
         lastCheck = RecentCheck(owner, rules, today, zone, timestamp, result)
         if (Store.trackingOwner() == owner && Dates.zone == zone) {
             var changed = false
@@ -218,24 +235,17 @@ internal object HealthTracking {
                     .put("zone", zone.id).put("amount", amount).toString())
                 changed = true
             }
-            if (changed) {
-                edit.apply()
-                Store.notifyChanged()
-            }
+            if (result == HealthCheck.CHECKED) edit.putLong(lastCheckedKey(owner), System.currentTimeMillis())
+            if (changed || result == HealthCheck.CHECKED) edit.apply()
+            if (changed) Store.notifyChanged()
         }
         result
     }
 
     private suspend fun readAndLog(
-        context: Context, owner: String, rules: Map<HealthMetric, HealthRule>, sleep: SleepTracking?,
+        client: HealthConnectClient, owner: String, eligible: Map<HealthMetric, HealthRule>, sleep: SleepTracking?,
         now: Instant, today: LocalDate, zone: ZoneId, readings: MutableMap<HealthMetric, Long?>,
     ): HealthCheck {
-        if (status(context) != HealthConnectClient.SDK_AVAILABLE) return HealthCheck.UNAVAILABLE
-        val client = readOrNull { HealthConnectClient.getOrCreate(context) } ?: return HealthCheck.FAILED
-        val grants = readOrNull { client.permissionController.getGrantedPermissions() } ?: return HealthCheck.FAILED
-        rememberGrants(context, grants)
-        val eligible = rules.filterKeys { it.permission in grants }
-        if (eligible.isEmpty()) return HealthCheck.NEEDS_ACCESS
         val days = listOf(today.minusDays(1), today)
         val since = Dates.automaticSince(owner, "health", zone, now)
         if (since >= now) return HealthCheck.CHECKED
@@ -330,9 +340,7 @@ internal object HealthTracking {
 class HealthTrackingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.Main) {
         val owner = Store.trackingOwner() ?: return@withContext Result.success()
-        val grants = HealthTracking.grants(applicationContext) ?: return@withContext Result.retry()
-        if (HealthTracking.backgroundPermission !in grants) return@withContext Result.success()
-        if (HealthTracking.check(applicationContext, owner, force = true) == HealthCheck.FAILED) Result.retry()
+        if (HealthTracking.check(applicationContext, owner, background = true) == HealthCheck.FAILED) Result.retry()
         else Result.success()
     }
 }
