@@ -79,7 +79,8 @@ fun Activity.editActivity(
             setPadding(dp(4), dp(6), dp(4), dp(6))
         }
     }
-    val goalPicker = row().apply {
+    val goalPicker = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
         background = Theme.bordered(Theme.bg, Theme.controlBorder, dp(10).toFloat(), dp(1))
         setPadding(dp(3), dp(3), dp(3), dp(3))
         goalOptions.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
@@ -206,7 +207,8 @@ fun Activity.editActivity(
             }
             picker.show()
         }
-        fields.addView(row().apply {
+        fields.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(56)
             setPadding(dp(12), dp(9), dp(12), dp(9))
