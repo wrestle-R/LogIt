@@ -1,4 +1,3 @@
-import Script from "next/script";
 import type { Metadata } from "next";
 import "./globals.css";
 export const metadata: Metadata = {
@@ -12,8 +11,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}
-        <Script src="https://admin-rdp.vercel.app/tracker.js" strategy="afterInteractive" /></body>
+      <body>{children}</body>
     </html>
   );
 }

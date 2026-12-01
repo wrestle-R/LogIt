@@ -34,6 +34,7 @@ import { Introduction } from "@/components/introduction";
 import { Statistics } from "@/components/statistics";
 import { Button } from "@/components/ui/button";
 import { SkeuoButton } from "@/components/ui/skeuo-button";
+import { DeveloperSettings } from "@/components/developer/settings";
 import { AndroidDownload } from "@/components/android-download";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -756,6 +757,7 @@ export default function Dashboard() {
                 <span data-active={dark}><Moon /></span><span data-active={!dark}><Sun /></span>
               </Button>
             </Hint>
+            {(user || demo) && <DeveloperSettings key={user?.uid ?? "demo"} user={user} demo={demo} />}
             {(user || demo) && (
               <Button
                 variant="outline"
