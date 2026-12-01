@@ -1,0 +1,34 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function live(id) {
+      return /databases/$(database)/documents/habits/$(id);
+    }
+    function archive(id) {
+      return /databases/$(database)/documents/logitArchivedHabits/$(id);
+    }
+
+    match /habits/{id} {
+      allow read: if owns(resource.data.userId);
+      allow create: if owns(request.resource.data.userId) && !exists(archive(id));
+      allow update: if owns(resource.data.userId)
+        && request.resource.data.userId == resource.data.userId;
+      allow delete: if owns(resource.data.userId)
+        && !exists(archive(id)) && existsAfter(archive(id))
+        && getAfter(archive(id)).data.activity == resource.data;
+    }
+
+    match /logitArchivedHabits/{id} {
+      allow read: if owns(resource.data.userId);
+      allow create: if request.resource.data.keys().hasOnly(["userId", "deletedAt", "activity"])
+        && owns(request.resource.data.userId)
+        && exists(live(id)) && !existsAfter(live(id))
+        && get(live(id)).data.userId == request.resource.data.userId
+        && request.resource.data.activity == get(live(id)).data
+        && request.resource.data.deletedAt == request.time;
+    }
+  }
+}

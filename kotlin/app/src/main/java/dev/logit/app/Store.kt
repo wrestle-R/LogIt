@@ -514,7 +514,15 @@ object Store {
             }
             return
         }
-        ownedTransaction(owner, id) { tx, ref, _ -> tx.delete(ref) }
+        ownedTransaction(owner, id) { tx, ref, activity ->
+            val archive = ref.firestore.collection("logitArchivedHabits").document(ref.id)
+            tx.set(archive, mapOf(
+                "userId" to owner,
+                "deletedAt" to FieldValue.serverTimestamp(),
+                "activity" to checkNotNull(activity.data),
+            ))
+            tx.delete(ref)
+        }
             .addOnSuccessListener { commitLocal() }
             .addOnFailureListener { finish("Couldn’t delete the activity. Check your connection and try again.") }
     }

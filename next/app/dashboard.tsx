@@ -662,6 +662,9 @@ export default function Dashboard() {
         if (auth.currentUser?.uid !== owner) throw new Error("Your account changed.");
         if (!snapshot.exists()) return;
         if (snapshot.data().userId !== owner) throw new Error("This activity is no longer available.");
+        transaction.set(doc(db, "logitArchivedHabits", habit.id), {
+          userId: owner, deletedAt: serverTimestamp(), activity: snapshot.data(),
+        });
         transaction.delete(ref);
       });
       if (auth.currentUser?.uid === owner) {

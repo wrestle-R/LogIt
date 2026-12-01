@@ -1,6 +1,4 @@
-import { cert, getApps, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "firebase-admin/firestore";
+import { firebaseAdmin } from "./firebase-admin";
 import { createHash } from "node:crypto";
 import type { PushSubscription } from "web-push";
 
@@ -9,12 +7,7 @@ export function remindersConfigured() {
     process.env.LOGIT_VAPID_PRIVATE_KEY && process.env.LOGIT_VAPID_SUBJECT && process.env.CRON_SECRET);
 }
 
-export function reminderAdmin() {
-  const app = getApps().find(app => app.name === "logit-reminders") || initializeApp({
-    credential: cert(JSON.parse(process.env.FIREBASE_ADMIN_CREDENTIALS!)),
-  }, "logit-reminders");
-  return { auth: getAuth(app), db: getFirestore(app) };
-}
+export const reminderAdmin = firebaseAdmin;
 
 export function subscriptionId(uid: string, endpoint: string) {
   return createHash("sha256").update(JSON.stringify([uid, endpoint])).digest("hex");
