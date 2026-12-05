@@ -44,3 +44,10 @@
 .thresholds > div { padding: 1rem; background: #242130; border-radius: .9rem; }
 .thresholds dt { color: #e9c6ff; font-weight: 800; }
 .thresholds dd { margin: .4rem 0 0; line-height: 1.5; }
+
+.questions { margin-top: .75rem; border-top: 1px solid #f2d6ff38; }
+.questions details { border-bottom: 1px solid #f2d6ff38; }
+.questions summary { cursor: pointer; padding: 1rem .15rem; font-weight: 760; }
+.questions summary::marker { color: #e9c6ff; }
+.questions summary:focus-visible { outline: 2px solid #e9c6ff; outline-offset: 3px; border-radius: .2rem; }
+.questions p { max-width: 46rem; padding: 0 .15rem 1.05rem; margin: 0; line-height: 1.6; color: #e3dbea; }

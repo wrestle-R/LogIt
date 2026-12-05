@@ -7,6 +7,37 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+const questions = [
+  {
+    question: "When can I open Wrapped?",
+    answer: "Open Wrapped above your activities in LogIt. Your current-year recap updates as you log, including today. The year menu also shows past years that still have logs, even if this year is empty.",
+  },
+  {
+    question: "Which entries count?",
+    answer: "Wrapped uses the history of activities you still track. Logs recorded by hand or saved by automatic tracking count once they appear in that history. Deleted activities and dates after today are left out. Older checkmarks count as one log unless there is a positive count for the same activity and date.",
+  },
+  {
+    question: "What's the difference between logs and days logged?",
+    answer: "A log is one recorded count. A day logged is a calendar date with at least one log. Five logs split across two activities on the same date still count as one day logged.",
+  },
+  {
+    question: "When do I get the guessing game?",
+    answer: "You need at least two logged days, two activities with logs, and one clear leader by total logs. A single activity goes straight to its result. Tied leaders get a shared result.",
+  },
+  {
+    question: "How do you calculate the longest streak?",
+    answer: "A streak counts consecutive dates within the selected year. The main streak uses any logged activity on each date. The best streak for one activity needs a log for that same activity every day. The streak chapter appears when you have at least two consecutive logged dates.",
+  },
+  {
+    question: "What decides my busiest month or day?",
+    answer: "Wrapped compares total logs. The month chapter appears when at least two months have logs. It marks the current month as in progress and shows all peak months in the chart. If peak days tie, the summary shows the earliest date and tells you how many days tied.",
+  },
+  {
+    question: "Can anyone else see my stats here?",
+    answer: "This page explains the rules. Your personal recap opens inside your signed-in LogIt dashboard or app. A local demo uses its own sample history.",
+  },
+];
+
 export default function WrappedGuide() {
   return (
     <main className={styles.guide}>
@@ -23,6 +54,15 @@ export default function WrappedGuide() {
             <div><dt>1 logged day</dt><dd>A short recap with the date, your total and the activities you logged.</dd></div>
             <div><dt>2+ logged days</dt><dd>The full story starts with your calendar and ends with a summary. Extra chapters depend on your logs.</dd></div>
           </dl>
+        </section>
+        <section aria-labelledby="questions" className={styles.section}>
+          <h2 id="questions">Wrapped questions</h2>
+          <div className={styles.questions}>
+            {questions.map(({ question, answer }) => <details key={question}>
+              <summary>{question}</summary>
+              <p>{answer}</p>
+            </details>)}
+          </div>
         </section>
       </div>
     </main>
