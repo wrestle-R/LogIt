@@ -65,6 +65,14 @@ jobs:
           apk.with_name("provenance.json").write_text(json.dumps(manifest, indent=2) + "\n")
           PYCODE
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logit-checks-${{ github.sha }}
+          path: |
+            kotlin/app/build/reports/lint-results-*
+            kotlin/app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
         with:
           name: logit-unsigned-${{ github.sha }}
           path: |
@@ -74,10 +82,12 @@ jobs:
       - name: Assemble a debug APK for device testing
         if: inputs.debug_apk
         working-directory: kotlin
-        run: ./gradlew --no-daemon :app:assembleDebug -PlogitDeviceTest=true
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest -PlogitDeviceTest=true
       - uses: actions/upload-artifact@v4
         if: inputs.debug_apk
         with:
           name: logit-debug-${{ github.sha }}
-          path: kotlin/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            kotlin/app/build/outputs/apk/debug/app-debug.apk
+            kotlin/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error

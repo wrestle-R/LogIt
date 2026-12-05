@@ -83,6 +83,7 @@ object UpdateNotifications {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (available == null || !newerRelease(available, installed)) { manager.cancel(notificationId); return }
         if (!enabled() || !manager.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         if (!shouldNotifyUpdate(installed, available, Store.prefs.getString(deliveredKey, "").orEmpty())) return
         manager.createNotificationChannel(NotificationChannel(channel, "App updates", NotificationManager.IMPORTANCE_DEFAULT))
         if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return

@@ -214,7 +214,7 @@ class MainActivity : Activity() {
         section.setPadding(0, dp(10), 0, dp(8))
         val heading =
             LinearLayout(this).apply {
-                orientation = 1
+                orientation = LinearLayout.VERTICAL
                 addView(label("Your activities", 22f).apply { typeface = Theme.semibold })
                 addView(
                     label(
@@ -391,7 +391,7 @@ class MainActivity : Activity() {
             }
             val card =
                 LinearLayout(this).apply {
-                    orientation = 1
+                    orientation = LinearLayout.VERTICAL
                     background = Theme.bordered(Theme.card, Theme.cardBorder, dp(12).toFloat(), dp(1))
                     setPadding(cardPadding, cardPadding, cardPadding, cardPadding)
                     tag = h.id
