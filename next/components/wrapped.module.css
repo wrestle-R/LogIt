@@ -84,7 +84,7 @@
 .copy { padding: clamp(1.35rem, 4.6vh, 3rem) clamp(1.15rem, 5vw, 3rem); overflow-wrap: anywhere; }
 .copy h2 { margin: 0 0 .65rem; font-size: clamp(1.5rem, 4.6vw, 2.7rem); font-weight: 800; line-height: 1.02; letter-spacing: -.05em; text-wrap: balance; }
 .copy h2:focus { outline: none; }
-.copy p { margin: .5rem 0; line-height: 1.35; }
+.copy p { margin: .5rem 0; line-height: 1.35; color: inherit; }
 .copy .period { margin: 0 0 .6rem; font-size: .84rem; font-weight: 700; }
 .copy .note { font-size: .8rem; }
 .copy .number, .copy .hero { color: var(--accent); font-weight: 850; letter-spacing: -.075em; }
@@ -162,6 +162,13 @@
   .story { inset: 0; transform: none; width: 100%; height: 100dvh; border-radius: 0; }
   .header { padding-top: env(safe-area-inset-top); }
   .footer { padding-bottom: max(.65rem, env(safe-area-inset-bottom)); }
+}
+@media (max-height: 650px) {
+  .copy { padding-block: .9rem; }
+  .yearGrid { margin: .8rem 0; }
+  .calendar { gap: .35rem .7rem; }
+  .calendarMonth i { aspect-ratio: auto; height: .36rem; }
+  .calendarMonth > span { margin-bottom: .15rem; }
 }
 @media (max-width: 385px) {
   .fullMonth { display: none; }

@@ -25,14 +25,17 @@ function YearGrid({ year, loggedDates, today }: { year: number; loggedDates: Rea
   return <figure className={styles.yearGrid}>
     <div aria-hidden className={styles.calendar}>
       {Array.from({ length: 12 }, (_, monthIndex) => {
-        const first = new Date(Date.UTC(year, monthIndex, 1));
-        const last = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+        const prefix = `${String(year).padStart(4, "0")}-${String(monthIndex + 1).padStart(2, "0")}`;
+        const first = dateFromKey(`${prefix}-01`);
+        const end = new Date(first.getTime());
+        end.setUTCMonth(monthIndex + 1, 0);
+        const last = end.getUTCDate();
         const offset = (first.getUTCDay() + 6) % 7;
         return <div key={monthIndex} className={styles.calendarMonth}>
           <span>{shortMonth.format(monthDate(monthIndex))}</span>
           <div>{Array.from({ length: 42 }, (_, i) => {
             const day = i + 1 - offset;
-            const key = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+            const key = `${prefix}-${String(day).padStart(2, "0")}`;
             const available = day > 0 && day <= last && key <= today;
             return <i key={i} data-day={available} data-logged={available && loggedDates.has(key)} />;
           })}</div>
