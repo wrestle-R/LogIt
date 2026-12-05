@@ -15,6 +15,11 @@ class WrappedTest {
         assertEquals(listOf(2024, 2023), wrapped.years)
         assertEquals(6L, recap.logs)
         assertEquals(3, recap.days)
+        assertEquals(mapOf(
+            LocalDate.parse("2024-02-29") to 3L,
+            LocalDate.parse("2024-03-01") to 2L,
+            LocalDate.parse("2024-03-02") to 1L,
+        ), recap.dailyTotals)
         assertEquals(listOf(1, 2), recap.busiestMonths)
         assertEquals(WrappedPeakDay(LocalDate.parse("2024-02-29"), 3, 1), recap.busiestDay)
     }

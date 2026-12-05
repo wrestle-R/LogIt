@@ -94,15 +94,33 @@
 .number small { font-size: clamp(1.15rem, 4.9vw, 2rem); font-weight: 750; letter-spacing: -.04em; }
 .copy .hero { margin: .45rem 0; font-size: clamp(2.45rem, 8vw, 5rem); line-height: .95; }
 .copy .runDates { margin-top: 1.15rem; font-weight: 800; }
-.copy .detail { padding-top: .8rem; margin-top: 1.2rem; border-top: 1px solid var(--rule); }
+.copy .detail {
+  padding: .55rem .8rem;
+  margin-top: .75rem;
+  border: 1px solid #75efeb38;
+  background: #0f1a1fe6;
+  border-radius: .75rem;
+  font-size: .88rem;
+}
+.slide[data-section="streak"] .copy { text-align: center; }
+.slide[data-section="streak"] .number { justify-content: center; }
+.slide[data-section="streak"] .streakTrail { justify-content: center; margin-top: .8rem; }
+.slide[data-section="streak"] .note { margin-bottom: 0; }
+.streakArt {
+  margin: .65rem -.15rem 0;
+  height: clamp(6rem, 24vh, 12.5rem);
+  background: url("/wrapped-streak.webp") 80% 58% / cover no-repeat;
+  mask-image: linear-gradient(180deg, transparent, #000 14% 82%, transparent);
+}
+
 
 .yearGrid { margin: 1.35rem 0; }
 .calendar { width: min(100%, 32rem); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem .7rem; }
 .calendarMonth > span { display: block; margin-bottom: .25rem; font-size: .7rem; font-weight: 750; }
 .calendarMonth > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .calendarMonth i { aspect-ratio: 1; border-radius: 1px; }
-.calendarMonth i[data-day="true"] { background: #f8f4e721; }
-.calendarMonth i[data-logged="true"] { background: var(--accent); }
+.calendarMonth i[data-day="true"] { background: #ffffff0d; box-shadow: inset 0 0 0 1px #ffffff20; }
+.calendarMonth i[data-logged="true"] { background: color-mix(in srgb, var(--accent) calc(var(--density) * 100%), #182321); }
 .yearGrid figcaption { margin-top: .55rem; font-size: .77rem; }
 
 .guess { display: grid; gap: .6rem; margin-top: .8rem; }
@@ -151,13 +169,14 @@
 .chart button { cursor: pointer; }
 .chart button[aria-pressed="true"] { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .2rem; }
 .barTrack { height: clamp(5rem, 18vh, 10rem); display: flex; align-items: end; border-bottom: 1px solid var(--ink); margin-bottom: .25rem; }
-.barTrack > span { width: 100%; background: #ab5c4d; border-radius: 2px 2px 0 0; }
-.barTrack > [data-peak="true"] { background: var(--accent); }
+.barTrack > span { width: 100%; background: linear-gradient(#a16e56, #4b3028); border-top: 1px solid #d9a381; border-radius: 3px 3px 0 0; }
+.barTrack > [data-empty="true"] { border: 0; }
+.barTrack > [data-peak="true"] { background: linear-gradient(var(--accent), #ca734c); border-top-color: #ffd7ab; }
 .barTrack > [data-partial="true"] { outline: 1px dashed #f8f3e5; outline-offset: -2px; }
 .chart li[data-future="true"] { opacity: .6; }
 .shortMonth { display: none; }
 .monthPicker { display: grid; gap: .3rem; font-size: .82rem; font-weight: 650; }
-.monthPicker select { min-height: 44px; max-width: 100%; padding: .35rem .65rem; border: 1px solid var(--ink); border-radius: .5rem; background: #fffdf5; color: #171822; }
+.monthPicker select { min-height: 44px; max-width: 100%; padding: .35rem .65rem; border: 1px solid #7d523e; border-radius: .75rem; background: #251c19; color: var(--ink); color-scheme: dark; }
 
 .recapLead { margin: 1rem 0; padding: .9rem 1rem; border-radius: .55rem; color: #191322; background: #e9c6ff; }
 .recapLead .hero { color: inherit; font-size: clamp(1.9rem, 7vw, 3.65rem); }
@@ -223,7 +242,10 @@
 @media (max-height: 650px) {
   .copy { padding-block: .9rem; }
   .yearGrid { margin: .8rem 0; }
-  .calendar { gap: .35rem .7rem; }
+  .story[data-section="opening"] .number { font-size: clamp(3.1rem, 15vw, 5rem); }
+  .calendar { width: min(100%, 17rem); gap: .25rem .5rem; }
+  .yearGrid figcaption { font-size: .7rem; }
+  .calendarMonth > div { gap: 1.5px; }
   .calendarMonth > span { margin-bottom: .15rem; }
 }
 @media (max-width: 385px) {
@@ -316,6 +338,7 @@
   .copy > :nth-child(3) { animation-delay: 60ms; }
   .copy > :nth-child(n+4) { animation-delay: 95ms; }
   .artTiles i[data-lit="true"] { animation: stamp 280ms var(--ease-out) both; animation-delay: calc(var(--tile) * 7ms); }
+  .streakArt { animation: chain-settle 650ms var(--ease-out) both; }
   .streakTrail span { animation: stamp .24s var(--ease-out) both; animation-delay: calc(80ms + var(--tile) * 18ms); }
   .barTrack > span { transform-origin: bottom; animation: bar-rise .46s var(--ease-out) both; animation-delay: calc(90ms + var(--tile) * 16ms); }
   .calendarMonth { animation: chapter .24s var(--ease-out) both; animation-delay: calc(130ms + var(--tile) * 33ms); }
@@ -348,3 +371,8 @@
 }
 
 @keyframes rank-fill { from { transform: scaleX(.12); } to { transform: scaleX(1); } }
+
+@keyframes chain-settle {
+  from { transform: translateX(-3%) scale(1.03); opacity: .6; }
+  to { transform: none; opacity: 1; }
+}

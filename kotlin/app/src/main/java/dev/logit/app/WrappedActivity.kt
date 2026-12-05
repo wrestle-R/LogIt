@@ -34,6 +34,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 
 class WrappedActivity : Activity() {
     private enum class Section(
@@ -154,9 +155,26 @@ class WrappedActivity : Activity() {
         setOnClickListener { action() }
     }
 
-    private fun calendar(recap: WrappedRecap, accent: Int) = object : View(this) {
+    private fun calendar(recap: WrappedRecap, accent: Int, playMotion: Boolean) = object : View(this) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val months = (1..12).map { LocalDate.of(recap.year, it, 1) }
+        private val peak = recap.busiestDay?.logs ?: 1L
+        private var fill = 1f
+        private val reveal = ValueAnimator.ofFloat(.3f, 1f).apply {
+            duration = 470
+            addUpdateListener {
+                fill = it.animatedValue as Float
+                invalidate()
+            }
+        }
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (playMotion) reveal.start()
+        }
+        override fun onDetachedFromWindow() {
+            reveal.cancel()
+            super.onDetachedFromWindow()
+        }
         private fun cell(width: Int) = ((width / 4f - dp(10)) / 7).coerceIn(1f, dp(13).toFloat())
         private fun rowHeight(width: Int) = dp(21) + cell(width) * 6
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -176,12 +194,18 @@ class WrappedActivity : Activity() {
                 for (i in 0 until month.lengthOfMonth()) {
                     val day = month.plusDays(i.toLong())
                     if (day > today) break
-                    paint.color = if (day in recap.loggedDates) accent else 0xff383742.toInt()
+                    val count = recap.dailyTotals[day] ?: 0L
+                    val shade = if (count == 0L) 0 else (86 + 169 * ceil(count.toDouble() * 4 / peak) / 4).toInt()
+                    paint.color = if (count == 0L) 0xff272d2c.toInt() else accent
+                    if (count > 0L) {
+                        val wave = ((fill - index * .027f) / .70f).coerceIn(.28f, 1f)
+                        paint.alpha = (shade * wave).toInt()
+                    }
                     val column = (offset + i) % 7
                     val row = (offset + i) / 7
                     val x = left + column * size
                     val y = top + dp(17) + row * size
-                    canvas.drawRect(x, y, x + size - 1, y + size - 1, paint)
+                    canvas.drawRoundRect(x, y, x + size - 1, y + size - 1, 2f, 2f, paint)
                 }
             }
         }
@@ -387,15 +411,24 @@ class WrappedActivity : Activity() {
             Section.OVERVIEW -> {
                 title(if (recap.logs == 0L) "No logs in $year" else "You logged on")
                 if (recap.logs > 0) {
-                    hero(number.format(recap.days), 76f)
+                    hero(number.format(recap.days), if (resources.configuration.screenHeightDp <= 650) 58f else 76f)
+                    if (playMotion) (heroStat as? TextView)?.let { numberView ->
+                        numberView.contentDescription = number.format(recap.days)
+                        ValueAnimator.ofInt(0, recap.days).apply {
+                            duration = 550
+                            interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
+                            addUpdateListener { numberView.text = number.format(it.animatedValue as Int) }
+                            start()
+                        }
+                    }
                     lineText(if (recap.days == 1) "day" else "days", 19f, ink, bold = true)
+                    lineText("${quantity(recap.logs, "log")} across ${quantity(recap.activities, "activity", "activities")}.")
                     if (recap.hasStory) {
-                        content.addView(calendar(recap, accent), LinearLayout.LayoutParams(-1, -2).apply {
+                        content.addView(calendar(recap, accent, playMotion), LinearLayout.LayoutParams(-1, -2).apply {
                             topMargin = dp(10)
                         })
-                        lineText("Each filled square is a day you logged.", 12f, muted)
+                        lineText("Brighter squares mean more logs. Includes activities you still track.", 12f, muted)
                     }
-                    lineText("${quantity(recap.logs, "log")} across ${quantity(recap.activities, "activity", "activities")}.")
                     if (recap.days == 1) recap.busiestDay?.let { day ->
                         lineText(date(day.day))
                         leaderboard(recap.leaders)
@@ -403,7 +436,7 @@ class WrappedActivity : Activity() {
                             lineText("And ${quantity(recap.activities - recap.leaders.size, "more activity", "more activities")}.", 13f, muted)
                         }
                     }
-                    lineText("Includes activities you still track.", 13f, muted)
+                    if (!recap.hasStory) lineText("Includes activities you still track.", 13f, muted)
                 } else if (history.years.size > 1) {
                     val previous = history.years[1]
                     content.addView(control("View $previous recap") {
@@ -477,10 +510,18 @@ class WrappedActivity : Activity() {
                 title("Longest streak")
                 hero(number.format(streak.days), 78f)
                 lineText("days in a row", 21f, ink, bold = true)
-                content.addView(row().apply {
+                lineText(range(streak), 15f, ink, bold = true)
+                lineText("At least one log each day", 14f, muted)
+                if (streak.days >= 14) {
+                    content.addView(ImageView(this).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setImageResource(R.drawable.wrapped_streak)
+                    }, LinearLayout.LayoutParams(-1, dp(if (resources.configuration.screenHeightDp <= 650) 92 else 146)))
+                } else content.addView(row().apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     setPadding(0, dp(9), 0, dp(9))
-                    repeat(streak.days.coerceAtMost(14)) { index ->
+                    repeat(streak.days) { index ->
                         addView(View(this@WrappedActivity).apply {
                             background = Theme.shape(
                                 if (index % 3 == 2) 0xff6ee7e9.toInt() else accent,
@@ -498,14 +539,16 @@ class WrappedActivity : Activity() {
                         }, LinearLayout.LayoutParams(0, dp(14), 1f).apply { marginEnd = dp(4) })
                     }
                 }, LinearLayout.LayoutParams(-1, -2))
-                lineText(range(streak), 15f, ink, bold = true)
-                lineText("Logging at least one activity each day")
-                if (activity.streak == streak) {
-                    lineText("${activity.name} was logged every day of this streak.", 15f)
-                } else {
-                    lineText(activity.name, 17f, ink, bold = true)
-                    lineText("Best streak for one activity · ${quantity(activity.streak.days, "day")} · ${range(activity.streak)}", 15f)
-                }
+                content.addView(stack().apply {
+                    setPadding(dp(9), dp(4), dp(9), dp(4))
+                    background = Theme.bordered(0xff122025.toInt(), 0xff325154.toInt(), dp(12).toFloat(), dp(1))
+                    if (activity.streak == streak) {
+                        addView(label("${activity.name} was logged every day of this streak.", 14f, ink))
+                    } else {
+                        addView(label(activity.name, 16f, ink).apply { typeface = Theme.semibold })
+                        addView(label("Best streak for one activity · ${quantity(activity.streak.days, "day")} · ${range(activity.streak)}", 13f, muted))
+                    }
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
                 lineText("Streaks count days within $year.", 13f, muted)
             }
             Section.MONTHS -> {
@@ -547,7 +590,11 @@ class WrappedActivity : Activity() {
                             addView(LinearLayout(this@WrappedActivity).apply {
                                 gravity = Gravity.BOTTOM
                                 if (available && logs > 0) addView(View(this@WrappedActivity).apply {
-                                    setBackgroundColor(if (index in peaks) accent else line)
+                                    background = GradientDrawable(
+                                        GradientDrawable.Orientation.TOP_BOTTOM,
+                                        if (index in peaks) intArrayOf(accent, 0xffc2734c.toInt())
+                                        else intArrayOf(0xffa16e56.toInt(), 0xff4b3028.toInt()),
+                                    ).apply { cornerRadius = dp(2).toFloat() }
                                     if (playMotion) {
                                         scaleY = .08f
                                         alpha = .4f

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { ArrowLeft, ArrowRight, ChevronDown, Repeat2, X } from "lucide-react";
 import { prepareWrapped, type WrappedRecap } from "@/lib/wrapped";
@@ -30,7 +30,26 @@ function StoryDigits({ value }: { value: string }) {
   </span>;
 }
 
-function YearGrid({ year, loggedDates, today }: { year: number; loggedDates: ReadonlySet<string>; today: string }) {
+function CountUp({ value }: { value: number }) {
+  const [visible, setVisible] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: no-preference)").matches ? 0 : value
+  );
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    const start = performance.now();
+    function tick(now: number) {
+      const progress = Math.min(1, (now - start) / 550);
+      setVisible(Math.round(value * (1 - (1 - progress) ** 3)));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <span><span aria-hidden>{number.format(visible)}</span><span className={styles.sr}>{number.format(value)}</span></span>;
+}
+
+function YearGrid({ year, dailyTotals, peak, today }: { year: number; dailyTotals: ReadonlyMap<string, number>; peak: number; today: string }) {
   return <figure className={styles.yearGrid}>
     <div aria-hidden className={styles.calendar}>
       {Array.from({ length: 12 }, (_, monthIndex) => {
@@ -46,12 +65,14 @@ function YearGrid({ year, loggedDates, today }: { year: number; loggedDates: Rea
             const day = i + 1 - offset;
             const key = `${prefix}-${String(day).padStart(2, "0")}`;
             const available = day > 0 && day <= last && key <= today;
-            return <i key={i} data-day={available} data-logged={available && loggedDates.has(key)} />;
+            const count = available ? dailyTotals.get(key) ?? 0 : 0;
+            const shade = count > 0 ? .34 + .66 * Math.ceil(count * 4 / peak) / 4 : 0;
+            return <i key={i} data-day={available} data-logged={count > 0} style={{ "--density": shade } as CSSProperties} />;
           })}</div>
         </div>;
       })}
     </div>
-    <figcaption>Each filled square is a day you logged.</figcaption>
+    <figcaption>Brighter squares mean more logs. Includes activities you still track.</figcaption>
   </figure>;
 }
 
@@ -161,15 +182,15 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const slides: Slide[] = [{
     id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`, tone: "paper",
     body: logs ? <>
-      <div className={styles.number} data-hero="overview"><StoryDigits value={number.format(days)} /><small>{days === 1 ? "day" : "days"}</small></div>
+      <div className={styles.number} data-hero="overview"><CountUp value={days} /><small>{days === 1 ? "day" : "days"}</small></div>
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
-      {!sparse && <YearGrid year={year} loggedDates={recap.loggedDates} today={today} />}
+      {!sparse && <YearGrid year={year} dailyTotals={recap.dailyTotals} peak={busiestDay?.logs ?? 1} today={today} />}
       {sparse && busiestDay && <>
         <p>{formatDate(busiestDay.day)}</p>
         {shortlist(leaders)}
         {recap.activities > leaders.length && <p className={styles.note}>And {quantity(recap.activities - leaders.length, "more activity", "more activities")}.</p>}
       </>}
-      {historyNote}
+      {sparse && historyNote}
     </> : wrapped.years.length > 1
       ? <button className={styles.inlineAction} onClick={() => reset(wrapped.years[1])}>View {wrapped.years[1]} recap</button>
       : <p>Log an activity to start building your recap.</p>,
@@ -214,16 +235,19 @@ function WrappedStory({ activities, today, demo, onDone }: {
     slides.push({
       id: "streak", label: "Streak", title: "Longest streak", tone: "cobalt", body: <>
         <div className={styles.number}><StoryDigits value={number.format(streak.days)} /><small>days in a row</small></div>
-        <div className={styles.streakTrail} aria-hidden>
-          {Array.from({ length: Math.min(14, streak.days) }, (_, index) =>
-            <span key={index} style={{ "--tile": index } as CSSProperties} />)}
-        </div>
         <p className={styles.runDates}>{formatRange(streak.start, streak.end)}</p>
-        <p>Logging at least one activity each day</p>
-        {sameRun && <p><strong>{activityStreak.name}</strong> was logged every day of this streak.</p>}
-        {!sameRun && <p className={styles.detail}><strong>{activityStreak.name}</strong><br />
-          Best streak for one activity · {quantity(activityStreak.days, "day")} · {formatRange(activityStreak.start, activityStreak.end)}
-        </p>}
+        <p>At least one log each day</p>
+        {streak.days >= 14 ? <div className={styles.streakArt} aria-hidden /> :
+          <div className={styles.streakTrail} aria-hidden>
+            {Array.from({ length: streak.days }, (_, index) =>
+              <span key={index} style={{ "--tile": index } as CSSProperties} />)}
+          </div>}
+        <div className={styles.detail}>{sameRun
+          ? <p><strong>{activityStreak.name}</strong> was logged every day of this streak.</p>
+          : <p><strong>{activityStreak.name}</strong><br />
+              Best streak for one activity · {quantity(activityStreak.days, "day")} · {formatRange(activityStreak.start, activityStreak.end)}
+            </p>}
+        </div>
         <p className={styles.note}>Streaks count days within {year}.</p>
       </>,
     });
@@ -237,7 +261,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
           {months.map((logsInMonth, index) => {
             const partial = yearToDate && index === monthCount - 1;
             const bar = <span className={styles.barTrack} aria-hidden>
-              <span data-peak={busiestMonths.includes(index)} data-partial={partial && logsInMonth > 0}
+              <span data-peak={busiestMonths.includes(index)} data-empty={logsInMonth === 0} data-partial={partial && logsInMonth > 0}
                 style={{ height: logsInMonth ? `max(2px, ${logsInMonth / months[peakMonth] * 100}%)` : 0, "--tile": index } as CSSProperties} />
             </span>;
             const label = <span aria-hidden>
