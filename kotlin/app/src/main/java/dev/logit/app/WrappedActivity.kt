@@ -206,8 +206,8 @@ class WrappedActivity : Activity() {
         override fun onDraw(canvas: Canvas) {
             val cover = section == Section.COVER
             if (cover) {
-                drawStrips(canvas, width * .58f, height * .10f, width * .96f, 38f)
-                drawStrips(canvas, width * -.46f, height * .72f, width * .93f, 38f)
+                drawStrips(canvas, width * .89f, height * .145f, width * .86f, 38f)
+                drawStrips(canvas, width * -.27f, height * .66f, width * .93f, 38f)
             } else {
                 drawStrips(canvas, width * .82f, height * -.01f, width * .51f, 26f)
                 drawStrips(canvas, width * -.34f, height * .83f, width * .55f, 26f)
@@ -330,6 +330,7 @@ class WrappedActivity : Activity() {
 
         fun lineText(text: String, size: Float = 16f, color: Int = ink, bold: Boolean = false) {
             content.addView(label(text, size, color).apply {
+                if (section == Section.COVER) gravity = Gravity.CENTER
                 if (bold) typeface = Theme.semibold
             })
         }
