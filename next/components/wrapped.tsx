@@ -31,22 +31,36 @@ function StoryDigits({ value }: { value: string }) {
   </span>;
 }
 
-function CountUp({ value }: { value: number }) {
+function CountUp({ value, instant = false }: { value: number; instant?: boolean }) {
   const [visible, setVisible] = useState(() =>
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: no-preference)").matches ? 0 : value
+    !instant && typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: no-preference)").matches ? 0 : value
   );
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (instant || preference.matches) {
+      setVisible(value);
+      return;
+    }
     let frame = 0;
     const start = performance.now();
     function tick(now: number) {
-      const progress = Math.min(1, (now - start) / 480);
+      const progress = Math.max(0, Math.min(1, (now - start) / 900));
       setVisible(Math.round(value * (1 - (1 - progress) ** 3)));
       if (progress < 1) frame = requestAnimationFrame(tick);
     }
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
+    const finish = () => {
+      if (preference.matches) {
+        cancelAnimationFrame(frame);
+        setVisible(value);
+      }
+    };
+    preference.addEventListener("change", finish);
+    return () => {
+      cancelAnimationFrame(frame);
+      preference.removeEventListener("change", finish);
+    };
+  }, [value, instant]);
   return <span><span aria-hidden>{number.format(visible)}</span><span className={styles.sr}>{number.format(value)}</span></span>;
 }
 
@@ -68,7 +82,7 @@ function YearGrid({ year, dailyTotals, peak, today }: { year: number; dailyTotal
             const available = day > 0 && day <= last && key <= today;
             const count = available ? dailyTotals.get(key) ?? 0 : 0;
             const shade = count > 0 ? .34 + .66 * Math.ceil(count * 4 / peak) / 4 : 0;
-            return <i key={i} data-day={available} data-logged={count > 0} style={{ "--density": shade } as CSSProperties} />;
+            return <i key={i} data-day={available} data-logged={count > 0} style={{ "--density": shade, "--cell": Math.max(0, day - 1) } as CSSProperties} />;
           })}</div>
         </div>;
       })}
@@ -134,6 +148,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const [guess, setGuess] = useState<string | null>(null);
   const [pickedMonth, setPickedMonth] = useState<number>();
   const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const [instantMotion, setInstantMotion] = useState(false);
   const gesture = useRef<{ x: number; y: number } | null>(null);
   const result = useRef<HTMLHeadingElement>(null);
   const incoming = useRef<HTMLDivElement>(null);
@@ -143,7 +158,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     const destination = outgoing.current;
     if (!source || !destination) return;
     destination.replaceChildren();
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (instantMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     // Leave a noninteractive copy so the new chapter can take focus and respond immediately.
     const ghost = source.cloneNode(true) as HTMLElement;
@@ -200,7 +215,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const slides: Slide[] = [{
     id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`,
     body: logs ? <>
-      <div className={styles.number} data-hero="overview"><CountUp value={days} /><small>{days === 1 ? "day" : "days"}</small></div>
+      <div className={styles.number} data-hero="overview"><CountUp value={days} instant={instantMotion} /><small>{days === 1 ? "day" : "days"}</small></div>
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
       {!sparse && <YearGrid year={year} dailyTotals={recap.dailyTotals} peak={busiestDay?.logs ?? 1} today={today} />}
       {sparse && busiestDay && <>
@@ -218,6 +233,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
       id: "cover", label: "Start", title: "Your year in logs.",
       body: <>
         <div className={styles.coverPrint}>
+          <div className={styles.coverPattern} aria-hidden />
           <div className={styles.coverStamp}>
             <p className={styles.coverYear}><StoryDigits value={String(year)} /></p>
             {yearToDate && <p className={styles.period}>Through {formatDate(today)}</p>}
@@ -256,7 +272,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     const sameRun = streak.start === activityStreak.start && streak.end === activityStreak.end;
     slides.push({
       id: "streak", label: "Streak", title: "Longest streak", body: <>
-        <div className={styles.number}><StoryDigits value={number.format(streak.days)} /><small>days in a row</small></div>
+        <div className={styles.number}><CountUp value={streak.days} instant={instantMotion} /><small>days in a row</small></div>
         <p className={styles.runDates}>{formatRange(streak.start, streak.end)}</p>
         <p>At least one log each day</p>
         <div className={styles.streakTrail} data-long={streak.days >= 14} aria-hidden>
@@ -400,6 +416,11 @@ function WrappedStory({ activities, today, demo, onDone }: {
       <Dialog.Content
         className={styles.story}
         data-section={slide.id}
+        data-motion={instantMotion ? "instant" : "full"}
+        onPointerDownCapture={() => setInstantMotion(false)}
+        onKeyDownCapture={event => {
+          if (event.key === "ArrowLeft" || event.key === "ArrowRight") setInstantMotion(true);
+        }}
         onOpenAutoFocus={event => {
           event.preventDefault();
           result.current?.focus();
@@ -425,7 +446,6 @@ function WrappedStory({ activities, today, demo, onDone }: {
         <header className={styles.header}>
           <div className={styles.brand}>
             <span>LogIt Wrapped{demo ? " · Demo" : ""}</span>
-
           </div>
           <div>
             <Dialog.Close aria-label="Close Wrapped"><X size={20} aria-hidden /></Dialog.Close>
@@ -461,7 +481,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
               <div className={styles.copy}>
                 {slide.id === "opening" && <p className={styles.period}>{yearToDate ? `Year to date · Through ${formatDate(today)}` : `January to December ${year}`}</p>}
                 <h2 className={slide.id === "recap" ? styles.sr : undefined} tabIndex={-1} ref={result}>
-                  {slide.id === "cover" ? <><span>Your year</span>{" "}<span>in logs.</span></> : slide.title}
+                  {slide.id === "cover" ? <><span className={styles.coverLine}><span>Your year</span></span>{" "}<span className={styles.coverLine}><span>in logs.</span></span></> : slide.title}
                 </h2>
                 {slide.body}
               </div>

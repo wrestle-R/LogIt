@@ -60,12 +60,9 @@
 .footer { padding-inline: var(--edge); }
 .header { display: flex; align-items: center; justify-content: space-between; gap: .45rem; min-height: 44px; font-size: .91rem; font-weight: 850; letter-spacing: -.022em; }
 .header > div:last-child { display: flex; align-items: center; gap: .35rem; flex: none; }
-.header button, .yearControl select { min-height: 44px; min-width: 44px; cursor: pointer; color: inherit; }
+.header button { min-height: 44px; min-width: 44px; cursor: pointer; color: inherit; }
 .header button { display: grid; place-items: center; }
-.yearControl { position: relative; }
-.yearControl select { appearance: none; padding: 0 1.4rem 0 .5rem; font-variant-numeric: tabular-nums; }
-.yearControl svg { position: absolute; top: 50%; right: .3rem; transform: translateY(-50%); pointer-events: none; }
-.yearControl option, .monthPicker option { color: #1c1713; background: #faf0d9; }
+.monthPicker option { color: #1c1713; background: #faf0d9; }
 .progress { display: flex; gap: .33rem; margin-bottom: -.55rem; }
 .progress button { min-width: 0; min-height: 44px; flex: 1; display: grid; align-items: center; cursor: pointer; }
 .marker { height: 2px; display: block; background: var(--rule); }
@@ -95,10 +92,16 @@
 .slide[data-section="cover"] { align-items: stretch; }
 .slide[data-section="cover"] .copy { display: flex; flex-direction: column; padding-top: clamp(1.1rem, 5vh, 3.4rem); padding-bottom: 0; }
 .slide[data-section="cover"] h2 { font-size: clamp(3.05rem, 15.8vw, 6.4rem); font-weight: 950; line-height: .87; text-wrap: initial; letter-spacing: -.083em; position: relative; z-index: 1; }
-.slide[data-section="cover"] h2 span { display: block; }
+.coverLine { display: block; overflow: clip; padding-block: .08em; margin-block: -.08em; }
+.coverLine > span { display: block; }
 .coverPrint {
   position: relative; display: grid; place-items: center end; flex: 1 0 230px; margin-inline: calc(-1 * var(--edge));
+  isolation: isolate;
+}
+.coverPattern {
+  position: absolute; inset: -12% 0;
   background: url("/wrapped-print.webp") center center / max(180%, 570px) auto no-repeat;
+  z-index: -1;
 }
 .coverStamp { padding: .65rem 1rem .75rem; margin-right: var(--edge); rotate: -6deg; background: var(--black); color: var(--paper); }
 .copy .coverStamp .period { color: inherit; margin-bottom: 0; }
@@ -233,29 +236,126 @@
   .fullMonth { display: none; }
   .shortMonth { display: inline; }
 }
+/* The annual story unfolds once per chapter. Its controls stay available throughout. */
 @media (prefers-reduced-motion: no-preference) {
-  .slide[data-direction="back"] { --offset: -.9rem; }
-  .slide[data-direction="forward"] { --offset: .9rem; }
-  .copy > * { animation: print-in .29s var(--ease-out) both; }
-  .copy > :nth-child(2) { animation-delay: 38ms; }
-  .copy > :nth-child(n + 3) { animation-delay: 74ms; }
-  .copy .coverPrint { animation: print-in .55s var(--ease-out) 55ms both; }
-  .coverStamp { animation: stamp .42s var(--ease-out) 135ms both; }
-  .calendarMonth { animation: print-in .26s var(--ease-out) both; animation-delay: calc(180ms + var(--tile) * 24ms); }
-  .streakTrail span { animation: stamp .29s var(--ease-out) both; animation-delay: calc(var(--tile) * 14ms); }
-  .barTrack > span { transform-origin: bottom; animation: chart-in .45s var(--ease-out) both; animation-delay: calc(85ms + var(--tile) * 16ms); }
-  .rankTrack i { transform-origin: left; animation: rank-in .45s var(--ease-out) both; }
-  .copy .recapPoster { animation: ticket-in .44s var(--ease-out) both; }
-  .leaving .scroll { animation: leave-chapter .18s var(--ease-out) both; }
+  .slide[data-direction="back"] { --offset: -1.2rem; }
+  .slide[data-direction="forward"] { --offset: 1.2rem; }
+  .copy > * { animation: story-copy 420ms var(--ease-out) both; }
+  .copy h2 { animation-delay: 40ms; }
+  .copy .number { animation: number-land 700ms var(--ease-out) 90ms both; }
+  .copy .number small { animation: story-copy 350ms var(--ease-out) 300ms both; }
+  .copy > .period { animation-duration: 260ms; }
+  .copy > .note { animation-delay: 650ms; }
+
+  .slide[data-section="cover"] h2, .copy .coverPrint { animation: none; }
+  .coverLine > span { animation: headline-rise 680ms var(--ease-out) 70ms both; }
+  .coverLine:nth-child(2) > span { animation-delay: 160ms; }
+  .coverPattern { animation: paper-sweep 1150ms var(--ease-out) 80ms both; }
+  .coverStamp { animation: cover-stamp 720ms var(--ease-out) 480ms both; }
+
+  .copy .yearGrid { animation: story-copy 400ms var(--ease-out) 280ms both; }
+  .calendarMonth { animation: month-board 500ms var(--ease-out) both; animation-delay: calc(290ms + var(--tile) * 40ms); }
+  .calendarMonth i[data-logged="true"] {
+    animation: calendar-ink 280ms var(--ease-out) both;
+    animation-delay: calc(350ms + var(--tile) * 40ms + var(--cell) * 7ms);
+  }
+  .yearGrid figcaption { animation: story-copy 320ms var(--ease-out) 950ms both; }
+
+  .copy .guess { animation: none; }
+  .guess > p { animation: story-copy 330ms var(--ease-out) 100ms both; }
+  .guess button { animation: ballot-land 600ms var(--ease-out) both; animation-delay: calc(190ms + var(--tile) * 90ms); }
+  .copy .cardScene { animation: card-land 760ms var(--ease-out) 100ms both; }
+  .slide[data-section="top"] .leaders li { animation: story-copy 430ms var(--ease-out) both; }
+  .slide[data-section="top"] .leaders li:nth-child(1) { animation-delay: 460ms; }
+  .slide[data-section="top"] .leaders li:nth-child(2) { animation-delay: 540ms; }
+  .slide[data-section="top"] .leaders li:nth-child(n + 3) { animation-delay: 620ms; }
+  .rankTrack i { transform-origin: left; animation: rank-in 600ms var(--ease-out) 580ms both; }
+
+  .streakTrail span { animation: streak-stamp 440ms var(--ease-out) both; animation-delay: calc(300ms + var(--tile) * 25ms); }
+  .copy .detail { animation: story-copy 420ms var(--ease-out) 830ms both; }
+  .barTrack > span { transform-origin: bottom; animation: chart-in 720ms var(--ease-out) both; animation-delay: calc(170ms + var(--tile) * 32ms); }
+  .monthPicker { animation: story-copy 400ms var(--ease-out) 780ms both; }
+
+  .copy .recapPoster { transform-origin: top center; animation: ticket-feed 1050ms var(--ease-out) both; }
+  .ticketYear { animation: story-copy 400ms var(--ease-out) 230ms both; }
+  .recapLead { animation: story-copy 440ms var(--ease-out) 320ms both; }
+  .recap > div { animation: story-copy 440ms var(--ease-out) both; }
+  .recap > div:nth-child(1) { animation-delay: 420ms; }
+  .recap > div:nth-child(2) { animation-delay: 480ms; }
+  .recap > div:nth-child(3) { animation-delay: 540ms; }
+  .recap > div:nth-child(4) { animation-delay: 600ms; }
+  .recapPeaks { animation: story-copy 400ms var(--ease-out) 710ms both; }
+  .ticketStrip span { animation: ink-strike 240ms var(--ease-out) both; }
+  .ticketStrip span:nth-child(3n) { animation-delay: 820ms; }
+  .ticketStrip span:nth-child(3n + 1) { animation-delay: 880ms; }
+  .ticketStrip span:nth-child(3n + 2) { animation-delay: 940ms; }
+
+  .leaving .scroll { animation: leave-chapter 300ms var(--ease-out) both; }
   .leaving[data-direction="back"] { --exit-crop: inset(0 0 0 100%); }
   .leaving[data-direction="forward"] { --exit-crop: inset(0 100% 0 0); }
 }
-@media (prefers-reduced-motion: reduce) { .cardFaces { transition: none; } }
-@keyframes print-in { from { transform: translate(var(--offset, 0), .42rem); opacity: .4; } to { transform: none; opacity: 1; } }
-@keyframes stamp { from { transform: translateY(.45rem) scale(.92); opacity: .2; } to { transform: none; opacity: 1; } }
-@keyframes chart-in { from { transform: scaleY(.08); } to { transform: scaleY(1); } }
-@keyframes rank-in { from { transform: scaleX(.12); } to { transform: scaleX(1); } }
-@keyframes ticket-in { from { transform: translateY(1.2rem) rotate(2deg); opacity: .35; } to { transform: none; opacity: 1; } }
+.footer button, .guess button { transition: scale 140ms var(--ease-out); }
+.footer button:active, .guess button:active { scale: .97; }
+.story[data-motion="instant"] *, .story[data-motion="instant"] *::before, .story[data-motion="instant"] *::after { animation: none !important; }
+.story[data-motion="instant"] .leaving { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .cardFaces { transition: none; }
+  .footer button, .guess button { transition: none; }
+  .footer button:active, .guess button:active { scale: none; }
+}
+@keyframes story-copy {
+  from { transform: translate(var(--offset, 0), 12px); opacity: .25; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes headline-rise {
+  from { transform: translateY(95%) rotate(3deg); opacity: .3; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes paper-sweep {
+  from { transform: translate(-24%, 28%) rotate(-9deg) scale(1.14); opacity: .2; }
+  65% { opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes cover-stamp {
+  from { transform: translateY(-22px) scale(1.22) rotate(9deg); opacity: .15; }
+  60% { transform: translateY(2px) scale(.97) rotate(-2deg); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes number-land {
+  from { transform: translateY(22px) rotate(-4deg) scale(.94); opacity: .55; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes month-board {
+  from { transform: translateY(12px) rotateX(-28deg); opacity: .25; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes calendar-ink {
+  from { transform: scale(.65); opacity: .15; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes ballot-land {
+  from { transform: translate(28px, 12px) rotate(4deg); opacity: .3; }
+  70% { transform: translate(-2px, 0) rotate(-.5deg); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes card-land {
+  from { transform: perspective(1000px) translateY(50px) rotateY(-32deg) rotateZ(-8deg) scale(.92); opacity: .25; }
+  70% { transform: perspective(1000px) translateY(-3px) rotateY(2deg) rotateZ(1deg) scale(1.01); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes streak-stamp {
+  from { transform: translateY(-18px) rotate(-14deg) scale(.85); opacity: .15; }
+  65% { transform: translateY(2px) rotate(2deg) scale(1.04); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes chart-in { from { transform: scaleY(.04); opacity: .3; } to { transform: scaleY(1); opacity: 1; } }
+@keyframes rank-in { from { transform: scaleX(.05); } to { transform: scaleX(1); } }
+@keyframes ticket-feed {
+  from { transform: perspective(1000px) translateY(-32px) rotateX(-12deg) rotate(3deg); clip-path: inset(0 0 92%); opacity: .5; }
+  60% { transform: perspective(1000px) translateY(3px) rotateX(0) rotate(-.5deg); opacity: 1; }
+  to { transform: none; clip-path: inset(0); opacity: 1; }
+}
+@keyframes ink-strike { from { transform: scaleY(.3); opacity: .15; } to { transform: none; opacity: 1; } }
 @keyframes leave-chapter { from { clip-path: inset(0); } to { clip-path: var(--exit-crop); } }
 
 .story .header, .story .progress {
