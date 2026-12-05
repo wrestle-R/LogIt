@@ -479,6 +479,16 @@ class WrappedActivity : Activity() {
                                 gravity = Gravity.BOTTOM
                                 if (available && logs > 0) addView(View(this@WrappedActivity).apply {
                                     setBackgroundColor(if (index in peaks) accent else line)
+                                    if (playMotion) {
+                                        scaleY = .08f
+                                        alpha = .4f
+                                        addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                                            view.pivotY = view.height.toFloat()
+                                        }
+                                        animate().alpha(1f).scaleY(1f).setDuration(460)
+                                            .setStartDelay(145L + index * 35L)
+                                            .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+                                    }
                                 }, LinearLayout.LayoutParams(-1, dp((64.0 * logs / peakLogs).toInt().coerceAtLeast(2))))
                             }, LinearLayout.LayoutParams(-1, dp(64)).apply { marginStart = dp(1); marginEnd = dp(1) })
                             addView(View(this@WrappedActivity).apply { setBackgroundColor(muted) }, LinearLayout.LayoutParams(-1, dp(1)))
