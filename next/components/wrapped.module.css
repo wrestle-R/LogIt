@@ -257,3 +257,14 @@
 @keyframes rank-in { from { transform: scaleX(.12); } to { transform: scaleX(1); } }
 @keyframes ticket-in { from { transform: translateY(1.2rem) rotate(2deg); opacity: .35; } to { transform: none; opacity: 1; } }
 @keyframes leave-chapter { from { clip-path: inset(0); } to { clip-path: var(--exit-crop); } }
+
+.story .header, .story .progress {
+  padding-left: max(var(--edge), env(safe-area-inset-left));
+  padding-right: max(var(--edge), env(safe-area-inset-right));
+}
+@media (min-height: 740px) {
+  .recap > div { padding-block: .75rem; }
+  .recapPeaks dd { font-size: .88rem; }
+  .recapPeaks dd span { font-size: .73rem; }
+  .recapPeaks > div { padding-block: .65rem; }
+}
