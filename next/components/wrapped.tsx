@@ -60,23 +60,27 @@ function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
   const sources = [
     ["Estimated by phone", sleep.estimated, "#716098"],
     ["Imported from Health Connect", sleep.imported, "#4a3577"],
-    ["Entered or edited by you", sleep.edited, "#946277"],
+    ["Entered or edited by you", sleep.edited, "#ad718b"],
   ] as const;
   const recorded = sources.filter(([, count]) => count > 0);
   return <>
     <div className={styles.sleepPrint}>
-      <p className={styles.period}>Average recorded duration</p>
-      <p className={`${styles.hero} ${styles.sleepDuration}`}>
-        <span className={styles.sr}>{spokenDuration}</span>
-        <span aria-hidden>{duration.split(" ").map(part => <span key={part}>{part.slice(0, -1)}<small>{part.at(-1)}</small></span>)}</span>
-      </p>
-      <p>{quantity(sleep.nights, "night")} recorded</p>
-      <div className={styles.sleepStrip} aria-hidden>{recorded.map(([label, count, tint]) =>
-        <i key={label} style={{ background: tint, flexGrow: count }} />
-      )}</div>
-      <dl>{recorded.map(([label, count, tint]) =>
-        <div key={label}><dt><i aria-hidden style={{ background: tint }} />{label}</dt><dd>{number.format(count)}</dd></div>
-      )}</dl>
+      <div className={styles.sleepLead}>
+        <p className={styles.period}>Average recorded duration</p>
+        <p className={`${styles.hero} ${styles.sleepDuration}`}>
+          <span className={styles.sr}>{spokenDuration}</span>
+          <span aria-hidden>{duration.split(" ").map(part => <span key={part}>{part.slice(0, -1)}<small>{part.at(-1)}</small></span>)}</span>
+        </p>
+        <p>{quantity(sleep.nights, "night")} recorded</p>
+      </div>
+      <div className={styles.sleepSources}>
+        <div className={styles.sleepStrip} aria-hidden>{recorded.map(([label, count, tint]) =>
+          <i key={label} style={{ background: tint, flexGrow: count }} />
+        )}</div>
+        <dl>{recorded.map(([label, count, tint]) =>
+          <div key={label}><dt><i aria-hidden style={{ background: tint }} />{label}</dt><dd>{number.format(count)}</dd></div>
+        )}</dl>
+      </div>
     </div>
     <p className={styles.note}>One completed sleep interval per recorded date in this recap year.</p>
   </>;
@@ -218,11 +222,13 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const result = useRef<HTMLHeadingElement>(null);
   const incoming = useRef<HTMLDivElement>(null);
   const outgoing = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
   function leaveScene(previousDirection: "back" | "forward", swipe = false) {
     const source = incoming.current;
     const destination = outgoing.current;
     if (!source || !destination) return;
     destination.replaceChildren();
+    backdrop.current?.replaceChildren();
     if (keyboardMotion.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     // Leave a noninteractive copy so the new chapter can take focus and respond immediately.
@@ -237,12 +243,27 @@ function WrappedStory({ activities, today, demo, onDone }: {
     destination.append(ghost);
     ghost.scrollTop = source.scrollTop;
     const distance = previousDirection === "forward" ? -1 : 1;
-    const exit = ghost.animate([
-      { transform: source.style.transform || "none", opacity: 1 },
-      { transform: swipe ? `translateX(${distance * 100}%)` : `translateX(${distance * 110}%) rotate(${distance * 5}deg)`, opacity: swipe ? 1 : .4 },
-    ], { duration: swipe ? 360 : 500, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" });
-    exit.onfinish = () => ghost.remove();
-    exit.oncancel = () => ghost.remove();
+    const start = { transform: source.style.transform || "none", opacity: 1 };
+    const end = {
+      transform: swipe ? `translateX(${distance * 100}%)` : `translateX(${distance * 110}%) rotate(${distance * 5}deg)`,
+      opacity: swipe ? 1 : .4,
+    };
+    const timing = { duration: swipe ? 360 : 420, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" as const };
+    let surface: HTMLElement | undefined;
+    if (swipe && backdrop.current) {
+      surface = document.createElement("i");
+      surface.className = styles.swipeSurface;
+      surface.dataset.section = source.dataset.section;
+      backdrop.current.append(surface);
+      surface.animate([start, end], timing);
+    }
+    const exit = ghost.animate([start, end], timing);
+    function removeSheet() {
+      ghost.remove();
+      surface?.remove();
+    }
+    exit.onfinish = removeSheet;
+    exit.oncancel = removeSheet;
   }
   function reveal(choice: string) {
     setSwipeFrom(undefined);
@@ -489,8 +510,8 @@ function WrappedStory({ activities, today, demo, onDone }: {
     if (target < 0 || target > slides.length - 1 || target === index) return;
     if (showingGuess && target > slides.findIndex(section => section.id === "top")) setGuess("");
     const swipe = drag !== undefined;
-    const swipeSheet = swipe && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setSwipeFrom(swipeSheet ? (incoming.current?.clientWidth ?? 0) * Math.sign(target - index) + drag : undefined);
+    const swipeSheet = !keyboardMotion.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setSwipeFrom(swipeSheet ? (incoming.current?.clientWidth ?? 0) * Math.sign(target - index) + (drag ?? 0) : undefined);
     setInstantMotion(swipe || keyboardMotion.current);
     const nextDirection = target > index ? "forward" : "back";
     leaveScene(nextDirection, swipeSheet);
@@ -517,8 +538,9 @@ function WrappedStory({ activities, today, demo, onDone }: {
   function snapBack(sheet: HTMLDivElement) {
     sheet.style.transition = "transform 300ms var(--ease-out)";
     sheet.style.transform = "none";
-    sheet.parentElement?.setAttribute("data-settling", "");
-    sheet.parentElement?.style.removeProperty("--drag-x");
+    const story = sheet.closest<HTMLElement>(`.${styles.story}`);
+    story?.setAttribute("data-settling", "");
+    story?.style.removeProperty("--drag-x");
     clearTimeout(snapTimer.current);
     snapTimer.current = setTimeout(() => setPreviewIndex(undefined), 300);
   }
@@ -528,6 +550,8 @@ function WrappedStory({ activities, today, demo, onDone }: {
       <Dialog.Content
         className={styles.story}
         data-section={slide.id}
+        data-preview={previewIndex !== undefined ? "" : undefined}
+        data-empty={slide.id === "opening" && !logs ? "" : undefined}
         data-motion={instantMotion ? "instant" : "full"}
         onPointerDownCapture={() => { keyboardMotion.current = false; }}
         onKeyDownCapture={event => {
@@ -548,6 +572,12 @@ function WrappedStory({ activities, today, demo, onDone }: {
       >
         <Dialog.Title asChild><span className={styles.sr}>LogIt Wrapped</span></Dialog.Title>
         <Dialog.Description className={styles.sr}>Your annual recap. Swipe left or right, use Previous and Next, or the arrow keys. Chapters never advance automatically.</Dialog.Description>
+        <div aria-hidden ref={backdrop} className={styles.turnBackdrop} />
+        {previewIndex !== undefined && slides[previewIndex] && <div
+          aria-hidden className={`${styles.swipeSurface} ${styles.previewSurface}`}
+          data-section={slides[previewIndex].id}
+          style={{ "--preview-side": Math.sign(previewIndex - index) } as CSSProperties}
+        />}
         {slides.length > 1 && <nav className={styles.progress} aria-label="Recap sections">
           {slides.map(({ id, label }, position) => <button
             key={id} type="button" aria-current={position === index ? "step" : undefined}
@@ -576,7 +606,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
               if (event.button !== 0) return;
               clearTimeout(snapTimer.current);
               setPreviewIndex(undefined);
-              event.currentTarget.parentElement?.removeAttribute("data-settling");
+              event.currentTarget.closest(`.${styles.story}`)?.removeAttribute("data-settling");
               gesture.current = event.isPrimary && !(event.target as Element).closest("button, select, a")
                 ? { x: event.clientX, y: event.clientY, time: performance.now(), locked: false, travel: 0 } : null;
             }}
@@ -601,7 +631,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
               start.travel = travel;
               sheet.setAttribute("data-dragging", "");
               setPreviewIndex(canPreview ? target : undefined);
-              sheet.parentElement?.style.setProperty("--drag-x", `${travel}px`);
+              sheet.closest<HTMLElement>(`.${styles.story}`)?.style.setProperty("--drag-x", `${travel}px`);
               sheet.style.transition = "none";
               sheet.style.transform = `translateX(${travel}px)`;
             }}
@@ -618,10 +648,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
               const velocity = Math.abs(dx) / Math.max(1, performance.now() - start.time);
               const swipe = start.locked && (Math.abs(dx) > 56 || (Math.abs(dx) > 24 && velocity > .45)) && Math.abs(dx) > Math.abs(dy) * 1.5;
               const target = index + (dx < 0 ? 1 : -1);
-              if (swipe && dx < 0 && guessPrompt) {
-                setPreviewIndex(undefined);
-                reveal("");
-              } else if (swipe && target >= 0 && target < slides.length) {
+              if (swipe && !(dx < 0 && guessPrompt) && target >= 0 && target < slides.length) {
                 setPreviewIndex(undefined);
                 navigate(target, start.travel);
               } else {

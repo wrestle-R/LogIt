@@ -790,7 +790,7 @@ class WrappedActivity : Activity() {
                         val sources = listOf(
                             Triple("Estimated by phone", sleep.estimated, 0xff716098.toInt()),
                             Triple("Imported from Health Connect", sleep.imported, accent),
-                            Triple("Entered or edited by you", sleep.edited, 0xff946277.toInt()),
+                            Triple("Entered or edited by you", sleep.edited, 0xffad718b.toInt()),
                         ).filter { it.second > 0 }
                         addView(row().apply {
                             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -974,9 +974,9 @@ class WrappedActivity : Activity() {
                 if (section == Section.COVER) setPadding(dp(22), dp(4), dp(22), dp(4))
             }, if (section == Section.COVER) LinearLayout.LayoutParams(-2, -2) else LinearLayout.LayoutParams(0, -2, 1f))
         })
-        gestureAction = { direction ->
-            if (guessing && direction > 0) reveal("") else navigate(position + direction, swipeTurn = true)
-        }
+        canSwipeBack = position > 0
+        canSwipeForward = position < sections.lastIndex && !guessing
+        gestureAction = { direction -> navigate(position + direction, swipeTurn = true) }
         if (!::stage.isInitialized) {
             stage = FrameLayout(this)
             setContentView(stage)
@@ -1041,6 +1041,9 @@ class WrappedActivity : Activity() {
     }
 
     private var gestureAction: (Int) -> Unit = {}
+    private var canSwipeBack = false
+    private var canSwipeForward = false
+    private fun canTurn(dx: Float): Boolean = if (dx < 0) canSwipeForward else canSwipeBack
     private var draggingChapter = false
     private fun settleDrag() {
         if (::sheet.isInitialized) sheet.animate().translationX(0f).rotation(0f)
@@ -1069,7 +1072,7 @@ class WrappedActivity : Activity() {
                     else if (abs(dx) > dp(12) && abs(dx) > abs(dy) * 1.5f) draggingChapter = true
                     if (draggingChapter && ValueAnimator.areAnimatorsEnabled()) {
                         sheet.animate().cancel()
-                        sheet.translationX = dx
+                        sheet.translationX = dx * (if (canTurn(dx)) 1f else .2f)
                         sheet.rotation = 0f
                     }
                 }
@@ -1081,7 +1084,7 @@ class WrappedActivity : Activity() {
                     val dx = event.x - start.first
                     val dy = event.y - start.second
                     val swipe = abs(dx) > dp(48) && abs(dx) > abs(dy) * 1.5f
-                    if (swipe && draggingChapter) {
+                    if (swipe && draggingChapter && canTurn(dx)) {
                         val cancel = MotionEvent.obtain(event)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
@@ -1094,7 +1097,7 @@ class WrappedActivity : Activity() {
                         return true
                     }
                 }
-                settleDrag()
+                if (draggingChapter) settleDrag()
             }
         }
         return super.dispatchTouchEvent(event)

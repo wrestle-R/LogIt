@@ -33,11 +33,11 @@
   background: var(--surface); color: var(--ink);
 }
 .story:has(.progress) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
-:is(.story, .scroll, .preview)[data-section="cover"] { --surface: var(--orange); --accent: var(--black); }
-:is(.story, .scroll, .preview)[data-section="top"] { --surface: #ffe38b; --accent: #1c1713; }
-:is(.story, .scroll, .preview)[data-section="streak"] { --surface: var(--black); --ink: var(--paper); --accent: #ff7659; }
-:is(.story, .scroll, .preview)[data-section="months"] { --surface: #ffd9c3; --accent: #a82d1a; }
-:is(.story, .scroll, .preview)[data-section="recap"] { --surface: var(--blue); --ink: var(--paper); --accent: var(--paper); }
+:is(.story, .scroll, .preview, .swipeSurface)[data-section="cover"] { --surface: var(--orange); --accent: var(--black); }
+:is(.story, .scroll, .preview, .swipeSurface)[data-section="top"] { --surface: #ffe38b; --accent: #1c1713; }
+:is(.story, .scroll, .preview, .swipeSurface)[data-section="streak"] { --surface: var(--black); --ink: var(--paper); --accent: #ff7659; }
+:is(.story, .scroll, .preview, .swipeSurface)[data-section="months"] { --surface: #ffd9c3; --accent: #a82d1a; }
+:is(.story, .scroll, .preview, .swipeSurface)[data-section="recap"] { --surface: var(--blue); --ink: var(--paper); --accent: var(--paper); }
 .story :is(button, select):focus-visible, .launch:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
 .header, .progress, .ticketStrip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; border-top: 1px dashed var(--ticket-rule); padding-top: .55rem; margin-top: .15rem; }
@@ -70,7 +70,7 @@
 .progress button[aria-current="step"] .marker { height: 4px; background: var(--accent); }
 
 .stage { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
-.stage:has(> .scroll[data-more="true"])::after { content: ""; position: absolute; z-index: 2; pointer-events: none; inset: auto 0 0; height: .55rem; background: linear-gradient(transparent, var(--surface)); }
+.stage:has(> .scroll[data-more="true"])::after { content: ""; position: absolute; z-index: 2; pointer-events: none; inset: auto 0 0; height: 1.25rem; background: linear-gradient(transparent, var(--surface)); }
 .scroll { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
 .leaving { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .leaving .scroll { height: 100%; overflow: hidden; pointer-events: none; background: var(--surface); color: var(--ink); }
@@ -240,7 +240,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .slide[data-direction="back"] { --offset: -1.2rem; }
   .slide[data-direction="forward"] { --offset: 1.2rem; }
-  .copy > * { animation: story-copy 420ms var(--ease-out) both; }
+  .copy > * { animation: story-copy 360ms var(--ease-out) both; }
   .copy h2 { animation-delay: 40ms; }
   .copy .number { animation: number-land 700ms var(--ease-out) 90ms both; }
   .copy .number small { animation: story-copy 350ms var(--ease-out) 300ms both; }
@@ -264,11 +264,11 @@
   .copy .guess { animation: none; }
   .guess > p { animation: story-copy 330ms var(--ease-out) 100ms both; }
   .guess button { animation: ballot-land 600ms var(--ease-out) both; animation-delay: calc(190ms + var(--tile) * 90ms); }
-  .copy .cardScene { animation: card-land 760ms var(--ease-out) 100ms both; }
+  .copy .cardScene { animation: card-land 520ms var(--ease-out) 100ms both; }
   .slide[data-section="top"] .leaders li { animation: story-copy 430ms var(--ease-out) both; }
-  .slide[data-section="top"] .leaders li:nth-child(1) { animation-delay: 460ms; }
-  .slide[data-section="top"] .leaders li:nth-child(2) { animation-delay: 540ms; }
-  .slide[data-section="top"] .leaders li:nth-child(n + 3) { animation-delay: 620ms; }
+  .slide[data-section="top"] .leaders li:nth-child(1) { animation-delay: 145ms; }
+  .slide[data-section="top"] .leaders li:nth-child(2) { animation-delay: 180ms; }
+  .slide[data-section="top"] .leaders li:nth-child(n + 3) { animation-delay: 215ms; }
   .rankTrack i { transform-origin: left; animation: rank-in 600ms var(--ease-out) 580ms both; }
 
   .streakTrail span { animation: streak-stamp 440ms var(--ease-out) both; animation-delay: calc(300ms + var(--tile) * 25ms); }
@@ -276,19 +276,19 @@
   .barTrack > span { transform-origin: bottom; animation: chart-in 720ms var(--ease-out) both; animation-delay: calc(170ms + var(--tile) * 32ms); }
   .monthPicker { animation: story-copy 400ms var(--ease-out) 780ms both; }
 
-  .copy .recapPoster { transform-origin: top center; animation: ticket-feed 1050ms var(--ease-out) both; }
-  .ticketYear { animation: story-copy 400ms var(--ease-out) 230ms both; }
-  .recapLead { animation: story-copy 440ms var(--ease-out) 320ms both; }
+  .copy .recapPoster { transform-origin: top center; animation: ticket-feed 480ms var(--ease-out) both; }
+  .ticketYear { animation: story-copy 370ms var(--ease-out) 95ms both; }
+  .recapLead { animation: story-copy 380ms var(--ease-out) 120ms both; }
   .recap > div { animation: story-copy 440ms var(--ease-out) both; }
-  .recap > div:nth-child(1) { animation-delay: 420ms; }
-  .recap > div:nth-child(2) { animation-delay: 480ms; }
-  .recap > div:nth-child(3) { animation-delay: 540ms; }
-  .recap > div:nth-child(4) { animation-delay: 600ms; }
-  .recapPeaks { animation: story-copy 400ms var(--ease-out) 710ms both; }
+  .recap > div:nth-child(1) { animation-delay: 140ms; }
+  .recap > div:nth-child(2) { animation-delay: 160ms; }
+  .recap > div:nth-child(3) { animation-delay: 180ms; }
+  .recap > div:nth-child(4) { animation-delay: 200ms; }
+  .recapPeaks { animation: story-copy 380ms var(--ease-out) 220ms both; }
   .ticketStrip span { animation: ink-strike 240ms var(--ease-out) both; }
-  .ticketStrip span:nth-child(3n) { animation-delay: 820ms; }
-  .ticketStrip span:nth-child(3n + 1) { animation-delay: 880ms; }
-  .ticketStrip span:nth-child(3n + 2) { animation-delay: 940ms; }
+  .ticketStrip span:nth-child(3n) { animation-delay: 290ms; }
+  .ticketStrip span:nth-child(3n + 1) { animation-delay: 320ms; }
+  .ticketStrip span:nth-child(3n + 2) { animation-delay: 350ms; }
 
 }
 .footer button, .guess button { transition: scale 140ms var(--ease-out); }
@@ -301,7 +301,7 @@
   .footer button:active, .guess button:active { scale: none; }
 }
 @keyframes story-copy {
-  from { transform: translate(var(--offset, 0), 12px); opacity: .25; }
+  from { transform: translate(var(--offset, 0), 8px); opacity: .72; }
   to { transform: none; opacity: 1; }
 }
 @keyframes headline-rise {
@@ -331,12 +331,12 @@
   to { transform: none; opacity: 1; }
 }
 @keyframes ballot-land {
-  from { transform: translate(28px, 12px) rotate(4deg); opacity: .3; }
+  from { transform: translate(14px, 8px) rotate(3deg); opacity: .7; }
   70% { transform: translate(-2px, 0) rotate(-.5deg); opacity: 1; }
   to { transform: none; opacity: 1; }
 }
 @keyframes card-land {
-  from { transform: perspective(1000px) translateY(50px) rotateY(-32deg) rotateZ(-8deg) scale(.92); opacity: .25; }
+  from { transform: perspective(1000px) translateY(23px) rotateY(-22deg) rotateZ(-5deg) scale(.96); opacity: .72; }
   70% { transform: perspective(1000px) translateY(-3px) rotateY(2deg) rotateZ(1deg) scale(1.01); opacity: 1; }
   to { transform: none; opacity: 1; }
 }
@@ -348,7 +348,7 @@
 @keyframes chart-in { from { transform: scaleY(.04); opacity: .3; } to { transform: scaleY(1); opacity: 1; } }
 @keyframes rank-in { from { transform: scaleX(.05); } to { transform: scaleX(1); } }
 @keyframes ticket-feed {
-  from { transform: perspective(1000px) translateY(-32px) rotateX(-12deg) rotate(3deg); clip-path: inset(0 0 92%); opacity: .5; }
+  from { transform: perspective(1000px) translateY(-14px) rotateX(-8deg) rotate(2deg); clip-path: inset(0 0 9%); opacity: .72; }
   60% { transform: perspective(1000px) translateY(3px) rotateX(0) rotate(-.5deg); opacity: 1; }
   to { transform: none; clip-path: inset(0); opacity: 1; }
 }
@@ -386,7 +386,7 @@
   .motionPrint i { animation: print-orbit 18s linear infinite; }
   .motionPrint i:nth-child(2) { animation-direction: reverse; animation-duration: 24s; }
   .motionPrint i:nth-child(3) { animation-duration: 12s; }
-  .titleWord > span { animation: word-turn 750ms var(--ease-out) both; animation-delay: calc(80ms + var(--word) * 75ms); }
+  .titleWord > span { animation: word-turn 350ms var(--ease-out) both; animation-delay: calc(35ms + var(--word) * 22ms); }
   .coverPattern { animation: paper-sweep 1150ms var(--ease-out) 80ms both, print-drift 9s ease-in-out 1230ms infinite alternate; }
   .coverStamp { animation: cover-stamp 720ms var(--ease-out) 480ms both, stamp-rock 6s ease-in-out 1200ms infinite; }
   .cardFront::after { content: ""; pointer-events: none; position: absolute; inset: -50%; background: linear-gradient(110deg, transparent 40%, #ffffff55 49%, transparent 58%); animation: card-flash 5s var(--ease-out) 600ms infinite; }
@@ -399,15 +399,15 @@
 }
 @keyframes print-orbit { to { transform: rotate(360deg); } }
 @keyframes word-turn {
-  from { transform: perspective(600px) translateY(100%) rotateX(-70deg) rotate(-4deg); opacity: .1; }
+  from { transform: perspective(600px) translateY(22%) rotateX(-20deg) rotate(-2deg); opacity: .7; }
   to { transform: none; opacity: 1; }
 }
 @keyframes print-drift { to { transform: translate(3%, -3%) rotate(3deg) scale(1.04); } }
 @keyframes stamp-rock { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(5deg) translateY(-5px); } 88% { transform: rotate(-2deg); } }
 @keyframes card-flash { 0% { transform: translateX(-60%); opacity: 0; } 10% { opacity: .65; } 30%, 100% { transform: translateX(60%); opacity: 0; } }
 
-:is(.story, .scroll, .preview)[data-section="weekdays"] { --surface: #dbe4c4; --accent: #314924; }
-:is(.story, .scroll, .preview)[data-section="sleep"] { --surface: #e1d9f3; --accent: #4a3577; }
+:is(.story, .scroll, .preview, .swipeSurface)[data-section="weekdays"] { --surface: #dbe4c4; --accent: #314924; }
+:is(.story, .scroll, .preview, .swipeSurface)[data-section="sleep"] { --surface: #e1d9f3; --accent: #4a3577; }
 .weekdayPrint, .sleepPrint {
   background: var(--paper); color: var(--black);
   border: 1px solid currentColor; box-shadow: 4px 4px 0 var(--accent);
@@ -432,7 +432,7 @@
 .sleepStrip { display: flex; gap: 2px; height: .55rem; margin-top: .65rem; }
 .sleepStrip i { flex-basis: 0; }
 .sleepPrint dt { display: flex; align-items: baseline; gap: .45rem; }
-.sleepPrint dt i { flex: 0 0 .5rem; height: .5rem; }
+.sleepPrint dt i { flex: 0 0 .625rem; height: .625rem; }
 .sleepPrint dl { margin: .75rem 0 0; }
 .sleepPrint dl > div {
   display: flex; justify-content: space-between; gap: .5rem; border-top: 1px dashed #1c171355;
@@ -441,9 +441,9 @@
 .sleepPrint dd { margin: 0; font-weight: 850; }
 [data-section="sleep"] > .motionPrint i { border-radius: 50%; border-style: dotted; }
 @media (prefers-reduced-motion: no-preference) {
-  .weekdayPrint li { animation: ballot-land 540ms var(--ease-out) both; animation-delay: calc(130ms + var(--tile) * 45ms); }
+  .weekdayPrint li { animation: ballot-land 540ms var(--ease-out) both; animation-delay: calc(45ms + var(--tile) * 23ms); }
   .weekdayTrack i { animation: rank-in 740ms var(--ease-out) both; animation-delay: calc(270ms + var(--tile) * 45ms); }
-  .sleepPrint { transform-origin: top center; animation: ballot-land 660ms var(--ease-out) 120ms both; }
+  .sleepPrint { transform-origin: top center; animation: ballot-land 470ms var(--ease-out) 75ms both; }
   .sleepStrip { transform-origin: left; animation: rank-in 690ms var(--ease-out) 340ms both; }
 }
 
@@ -458,11 +458,10 @@
   position: absolute; inset: 0; overflow: hidden; pointer-events: none;
   transform: translateX(calc(var(--preview-side) * 100% + var(--drag-x, 0px)));
 }
-.stage[data-settling] .preview { transition: transform 300ms var(--ease-out); }
+.story[data-settling] :is(.preview, .previewSurface) { transition: transform 300ms var(--ease-out); }
 .preview *, .preview *::before, .preview *::after { animation: none !important; transition: none !important; }
 .scroll .copy, .preview .copy { position: relative; }
 @media (prefers-reduced-motion: no-preference) {
-  .story { transition: background-color 300ms ease, color 300ms ease; }
   .marker { transition: height 240ms ease, background-color 240ms ease; }
   .story .stage > .scroll[data-swipe] { animation: swipe-arrive 360ms var(--ease-out) !important; }
 }
@@ -480,9 +479,35 @@
 @media (max-height: 500px) and (min-width: 600px) {
   .weekdayPrint ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; }
   .weekdayPrint li:nth-child(2) { border-top: 0; }
-  .sleepPrint dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; }
+  .sleepPrint { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 1.2rem; }
+  .sleepPrint dl { margin-top: .35rem; }
+  .sleepPrint dl > div { padding-block: .21rem; }
+  .sleepStrip { margin-top: .15rem; }
+  .weekdayPrint li { padding-block: .11rem; line-height: 1.24; }
+  .slide[data-section="weekdays"] .copy { padding-block: .3rem .15rem; }
+  .slide[data-section="weekdays"] h2 { margin-bottom: .18rem; }
+  .slide[data-section="weekdays"] .hero { font-size: 2.3rem; margin-block: 0; }
+  .slide[data-section="weekdays"] :is(.period, .note) { margin-block: .18rem; }
+  .weekdayPrint { margin-block: .28rem; }
+  .slide[data-section="weekdays"] .note { margin-bottom: 0; }
 }
 .story .stage > .scroll[data-dragging] { animation: none !important; }
-@media (max-height: 500px) and (min-width: 600px) {
-  .slide[data-section="weekdays"] .hero { font-size: 2.3rem; }
+
+.turnBackdrop, .swipeSurface { position: absolute; inset: 0; pointer-events: none; }
+.turnBackdrop, .previewSurface { z-index: -1; }
+.swipeSurface {
+  --surface: var(--paper);
+  --ink: var(--black);
+  --accent: var(--blue);
+  background-color: var(--surface);
 }
+.previewSurface { transform: translateX(calc(var(--preview-side) * 100% + var(--drag-x, 0px))); }
+.story:is([data-preview], :has(.turnBackdrop > i)) :is(.brand, .header button, .back, .replay) {
+  border-radius: 2rem;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.story:is([data-preview], :has(.turnBackdrop > i)) .marker {
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.story[data-empty] .motionPrint { opacity: .028; }
