@@ -32,6 +32,7 @@ import { auth, db } from "@/lib/firebase";
 import { count, total, dayKey, change, streak, shiftDay, monday, goalProgress, leastUsedColour } from "@/lib/model.mjs";
 import { Introduction } from "@/components/introduction";
 import { Statistics } from "@/components/statistics";
+import { Wrapped } from "@/components/wrapped";
 import { Button } from "@/components/ui/button";
 import { SkeuoButton } from "@/components/ui/skeuo-button";
 import { DeveloperSettings } from "@/components/developer/settings";
@@ -821,6 +822,7 @@ export default function Dashboard() {
           </section>
           {(user || demo) && (
             <div className="filters">
+              {loaded && <Wrapped key={demo ? "demo" : user?.uid} activities={habits} today={today} demo={demo} />}
               <Button variant="outline" onClick={() => setStatsOpen(true)}>View statistics</Button>
               {user && <Button data-intro="reminders" variant="outline" onClick={() => setRemindersOpen(true)}>Goal reminders</Button>}
               {user && <Button variant="outline" onClick={() => setIntroductionOwner(introductionKey)}>Introduction</Button>}
