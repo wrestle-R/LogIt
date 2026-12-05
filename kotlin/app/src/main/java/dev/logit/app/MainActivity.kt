@@ -55,6 +55,8 @@ class MainActivity : Activity() {
         healthScope.launch(Dispatchers.IO) { PhoneTracking.run(applicationContext, onReturn = true) }
         PhoneTracking.syncSleep()
         AppUpdates.refresh(this) { render() }
+        reviewUpdateIntent()
+        UpdateNotifications.offer(this)
         checkHealth(force = true)
         healthScope.launch {
             while (isActive) {
@@ -75,6 +77,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode == UpdateNotifications.permissionRequest) UpdateNotifications.permissionResult(this, results.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
         if (requestCode == GoalReminders.permissionRequest) {
             GoalReminders.setEnabled(this, results.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
         }
@@ -86,6 +89,7 @@ class MainActivity : Activity() {
         focus = intent.getStringExtra("habit")
         render()
         routeLog()
+        reviewUpdateIntent()
     }
 
     override fun onDestroy() {
@@ -231,7 +235,10 @@ class MainActivity : Activity() {
                 }
         section.addView(addButton, LinearLayout.LayoutParams(-2, dp(44)))
         root.addView(section)
-        root.addView(quietAction("Your ${Dates.today().take(4)} Wrapped\nSee your year in logs") {
+        val wrappedYear = releasedWrappedYear(java.time.LocalDate.parse(Dates.today()))
+        val wrappedOwner = Store.trackingOwner() ?: "demo"
+        val wrappedSeen = getSharedPreferences("wrapped", MODE_PRIVATE).getBoolean("seen:$wrappedOwner:$wrappedYear", false)
+        if (!wrappedSeen && hasWrappedData(Store.habits, wrappedYear)) root.addView(quietAction("Your $wrappedYear Wrapped\nYour year. One story.") {
             startActivity(Intent(this, WrappedActivity::class.java))
         }.apply {
             setPadding(dp(14), dp(9), dp(14), dp(9))
@@ -712,6 +719,12 @@ class MainActivity : Activity() {
 
     private fun add() = editActivity()
 
+    private fun reviewUpdateIntent() {
+        if (!intent.getBooleanExtra("reviewUpdate", false)) return
+        intent.removeExtra("reviewUpdate")
+        window.decorView.post { if (resumed && !isFinishing) AppUpdates.show(this) }
+    }
+
     private fun settings() {
         val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val dialog = PrettyDialog.Builder(this).setView(menu).setCompact().create()
@@ -727,7 +740,15 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(dp(44), dp(44)))
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
 
+        val wrappedToday = java.time.LocalDate.parse(Dates.today())
+        val replayYear = wrappedReplayYear(Store.habits, wrappedToday)
+        val wrappedWaiting = wrappedToday < java.time.LocalDate.of(wrappedToday.year, 12, 25)
         val options = listOf<Pair<String, () -> Unit>>(
+            (if (replayYear != null) "Replay $replayYear Wrapped" else if (wrappedWaiting) "Wrapped · Opens December 25" else "Wrapped · No recap yet") to {
+                if (replayYear != null) startActivity(Intent(this, WrappedActivity::class.java).putExtra("wrappedYear", replayYear))
+                else toast(if (wrappedWaiting) "Your Wrapped opens December 25." else "Log activities to build your Wrapped.")
+            },
+            "Update notifications" to { UpdateNotifications.settings(this) },
             "Statistics" to { openDetails("statistics") },
             "Tracking" to { openTracking("tracking") },
             "Goal reminders" to { openDetails("reminders") },

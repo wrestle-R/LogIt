@@ -25,4 +25,14 @@ class AppUpdatesTest {
         assertNull(cachedReleaseVersion("v0.3.8", "0.3.8", "0.3.7", now, now))
         assertNull(cachedReleaseVersion("v0.3.9", "0.3.8", "0.3.7", now, now))
     }
+    @Test fun updateNotificationsOnlyAnnounceANewerVersionOnce() {
+        assertEquals(true, shouldNotifyUpdate("0.6.0", "v0.6.1", ""))
+        assertEquals(false, shouldNotifyUpdate("0.6.0", "v0.6.1", "0.6.1"))
+        assertEquals(false, shouldNotifyUpdate("0.6.0", "v0.6.1", "v0.7.0"))
+        assertEquals(false, shouldNotifyUpdate("0.6.1", "v0.6.1", ""))
+        assertEquals(false, shouldNotifyUpdate("0.6.1", "v0.6.0", ""))
+        assertEquals(false, shouldNotifyUpdate("0.6.0", "v0.7.0-beta", ""))
+        assertEquals(true, shouldNotifyUpdate("0.6.0", "v0.7.0", "v0.6.1"))
+    }
+
 }

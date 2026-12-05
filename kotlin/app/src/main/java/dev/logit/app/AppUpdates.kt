@@ -121,6 +121,17 @@ object AppUpdates {
     private fun installedVersion(context: Context): String =
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
+    internal fun checkForNotification(context: Context): Boolean = try {
+        val installed = installedVersion(context)
+        val response = lookup(installed)
+        if (response.unavailable != null) false else {
+            Store.prefs.edit().putString(versionKey, response.release?.tag)
+                .putString(checkedForKey, installed).putLong(checkedAtKey, System.currentTimeMillis()).apply()
+            UpdateNotifications.publish(context, installed, response.release?.tag)
+            true
+        }
+    } catch (_: Exception) { false }
+
     fun availableVersion(activity: Activity): String? {
         val prefs = Store.prefs
         return cachedReleaseVersion(
@@ -139,6 +150,7 @@ object AppUpdates {
         visibleActivity = activity
         onRefresh = done
         displayedVersion = availableVersion(activity)
+        UpdateNotifications.publish(activity, installedVersion(activity), displayedVersion)
         done()
         displayInstallState()
         val prefs = Store.prefs
@@ -175,6 +187,7 @@ object AppUpdates {
                     val checkedAt = if (response.unavailable == null) System.currentTimeMillis() else 0L
                     retryAfter = if (checkedAt != 0L) 0L else SystemClock.elapsedRealtime() + UPDATE_RETRY_INTERVAL
                     lastRelease = response.release
+                    UpdateNotifications.publish(Store.context, installed, response.release?.tag)
                     Store.prefs.edit()
                         .putString(versionKey, response.release?.tag)
                         .putString(checkedForKey, installed)

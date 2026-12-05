@@ -97,6 +97,7 @@ class LogItApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        UpdateNotifications.schedule(this)
         androidx.core.content.ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 Store.notifyChanged()

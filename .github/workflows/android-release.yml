@@ -52,13 +52,24 @@ jobs:
               xml.SubElement(resources, "string", name=name, translatable="false").text = pairs[name]
           xml.ElementTree(resources).write("kotlin/app/src/main/res/values/firebase_ci.xml", encoding="utf-8")
           '
-      - name: Run unit tests and assemble the unsigned APK
+      - name: Run unit tests, lint, and assemble the unsigned APK
         working-directory: kotlin
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease
+      - name: Record build provenance
+        run: |
+          python3 - <<'PYCODE'
+          import hashlib, json, os, pathlib, re
+          apk = pathlib.Path("kotlin/app/build/outputs/apk/release/app-release-unsigned.apk")
+          gradle = pathlib.Path("kotlin/app/build.gradle.kts").read_text()
+          manifest = {"sourceSha": os.environ["GITHUB_SHA"], "version": re.search(r'versionName = "([^"]+)"', gradle)[1], "versionCode": int(re.search(r'versionCode = (\d+)', gradle)[1]), "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "bytes": apk.stat().st_size}
+          apk.with_name("provenance.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          PYCODE
       - uses: actions/upload-artifact@v4
         with:
           name: logit-unsigned-${{ github.sha }}
-          path: kotlin/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: |
+            kotlin/app/build/outputs/apk/release/app-release-unsigned.apk
+            kotlin/app/build/outputs/apk/release/provenance.json
           if-no-files-found: error
       - name: Assemble a debug APK for device testing
         if: inputs.debug_apk
