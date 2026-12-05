@@ -3,6 +3,7 @@ import { SkipForward, Volume2, VolumeX } from "lucide-react";
 import styles from "./wrapped.module.css";
 
 const songs = [
+  { file: "chill-cc0.mp3", title: "Chill · CC0", artist: "Alex McCulloch" },
   { file: "miracle.mp3", title: "Miracle", artist: "Benjamin Steer" },
   { file: "am-i-dreaming.mp3", title: "Am I Dreaming", artist: "Metro Boomin, A$AP Rocky, Roisee" },
   { file: "glimpse-of-us.mp3", title: "Glimpse of Us", artist: "Joji" },
@@ -80,7 +81,7 @@ export function WrappedSoundtrack() {
         wanted.current = !playing;
         if (playing) player.pause(); else { setFailed(false); play(player); }
       }}>{playing ? <Volume2 size={18} aria-hidden /> : <VolumeX size={18} aria-hidden />}</button>
-    <button type="button" aria-label="Next song" title="Next song" onClick={next}><SkipForward size={18} aria-hidden /></button>
+    <button type="button" aria-label="Next song" title="Next highlight" onClick={next}><SkipForward size={18} aria-hidden /></button>
     <span className={styles.sr} role="status">{failed ? "Soundtrack unavailable. Try the next song." : `${playing ? "Playing" : "Paused"}: ${song.title} by ${song.artist}`}</span>
   </div>;
 }

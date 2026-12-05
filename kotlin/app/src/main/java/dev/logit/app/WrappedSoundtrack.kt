@@ -12,8 +12,8 @@ import android.media.MediaPlayer
 
 /** Owned by the activity, so chapter renders never replace the player. */
 internal class WrappedSoundtrack(private val context: Context, private val changed: () -> Unit) {
-    private val files = listOf("miracle.mp3", "am-i-dreaming.mp3", "glimpse-of-us.mp3", "unsweetened-lemonade.mp3")
-    private val titles = listOf("Miracle · Benjamin Steer", "Am I Dreaming · Metro Boomin, A\$AP Rocky, Roisee", "Glimpse of Us · Joji", "Unsweetened Lemonade · Amélie Farren")
+    private val files = listOf("chill-cc0.mp3", "miracle.mp3", "am-i-dreaming.mp3", "glimpse-of-us.mp3", "unsweetened-lemonade.mp3")
+    private val titles = listOf("Chill · CC0 · Alex McCulloch", "Miracle · Benjamin Steer", "Am I Dreaming · Metro Boomin, A\$AP Rocky, Roisee", "Glimpse of Us · Joji", "Unsweetened Lemonade · Amélie Farren")
     private val manager = context.getSystemService(AudioManager::class.java)
     private var player: MediaPlayer? = null
     private var prepared = false
