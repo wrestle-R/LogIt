@@ -77,6 +77,44 @@ class WrappedActivity : Activity() {
     private lateinit var stage: FrameLayout
     private lateinit var scroll: ScrollView
     private var excludedSwipeTargets = mutableListOf<View>()
+    private val chapterAnimators = mutableListOf<Animator>()
+
+    private fun arrive(view: View, delay: Long, duration: Long, rise: Int = 14, tilt: Float = 0f, scale: Float = 1f) {
+        val finalRotation = view.rotation
+        view.alpha = .25f
+        view.translationY = dp(rise).toFloat()
+        view.rotation = finalRotation + tilt
+        view.scaleX = scale
+        view.scaleY = scale
+        view.animate().alpha(1f).translationY(0f).rotation(finalRotation).scaleX(1f).scaleY(1f)
+            .setStartDelay(delay).setDuration(duration)
+            .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+    }
+
+    private fun revealNumber(view: TextView, value: Int) {
+        val format = number
+        view.contentDescription = format.format(value)
+        view.text = format.format(0)
+        chapterAnimators.add(ValueAnimator.ofInt(0, value).apply {
+            duration = 900
+            startDelay = 100
+            interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
+            addUpdateListener { view.text = format.format(it.animatedValue as Int) }
+            start()
+        })
+    }
+
+    private fun cancelMotion(view: View) {
+        view.animate().cancel()
+        if (view is ViewGroup) view.children.forEach(::cancelMotion)
+    }
+
+    override fun onDestroy() {
+        chapterAnimators.toList().forEach { it.cancel() }
+        chapterAnimators.clear()
+        if (::stage.isInitialized) cancelMotion(stage)
+        super.onDestroy()
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -170,9 +208,10 @@ class WrappedActivity : Activity() {
         private val months = (1..12).map { LocalDate.of(recap.year, it, 1) }
         private val peak = recap.busiestDay?.logs ?: 1L
         private val calendarInk = ink
-        private var fill = 1f
-        private val reveal = ValueAnimator.ofFloat(.3f, 1f).apply {
-            duration = 470
+        private var fill = if (playMotion) 0f else 1f
+        private val reveal = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1100
+            startDelay = 170
             addUpdateListener {
                 fill = it.animatedValue as Float
                 invalidate()
@@ -209,7 +248,7 @@ class WrappedActivity : Activity() {
                     val shade = if (count == 0L) 0 else (86 + 169 * ceil(count.toDouble() * 4 / peak) / 4).toInt()
                     paint.color = if (count == 0L) 0xffe0d5bc.toInt() else accent
                     if (count > 0L) {
-                        val wave = ((fill - index * .027f) / .70f).coerceIn(.28f, 1f)
+                        val wave = ((fill * 480 - index * 23 - i * 3) / 100).coerceIn(.12f, 1f)
                         paint.alpha = (shade * wave).toInt()
                     }
                     val column = (offset + i) % 7
@@ -223,6 +262,9 @@ class WrappedActivity : Activity() {
     }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     private fun render(announce: String? = null, direction: Int = 1) {
+        chapterAnimators.toList().forEach { it.cancel() }
+        chapterAnimators.clear()
+        if (::stage.isInitialized) cancelMotion(stage)
         val playMotion = ValueAnimator.areAnimatorsEnabled() && (announce != null || !::scroll.isInitialized)
         val departing = if (playMotion && ::scroll.isInitialized && scroll.isLaidOut) scroll else null
         val outgoingBounds = departing?.let { Rect(it.left, it.top, it.right, it.bottom) }
@@ -396,10 +438,16 @@ class WrappedActivity : Activity() {
                 val coverSize = if (compact) 47f else 59f
                 title("Your year\nin logs.", if (resources.configuration.fontScale > 1.3f) coverSize * .83f else coverSize)
                 content.addView(FrameLayout(this).apply {
+                    tag = "story-art"
                     addView(ImageView(context).apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         setImageResource(R.drawable.wrapped_print)
+                        if (playMotion) {
+                            translationX = -dp(64).toFloat()
+                            arrive(this, 90, 1150, rise = 64, tilt = -9f, scale = 1.14f)
+                            animate().translationX(0f)
+                        }
                     }, FrameLayout.LayoutParams(-1, -1))
                     addView(stack().apply {
                         rotation = -6f
@@ -411,6 +459,7 @@ class WrappedActivity : Activity() {
                             letterSpacing = -.07f
                         })
                         if (current) addView(label("Through ${date(today)}", 12f, WrappedPrint.paper))
+                        if (playMotion) arrive(this, 480, 700, rise = -24, tilt = 9f, scale = 1.15f)
                     }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
                         marginEnd = dp(8)
                     })
@@ -420,16 +469,7 @@ class WrappedActivity : Activity() {
                 title(if (recap.logs == 0L) "No logs in $year" else "You logged on")
                 if (recap.logs > 0) {
                     hero(number.format(recap.days), if (resources.configuration.screenHeightDp <= 650) 58f else 76f)
-                    if (playMotion) (heroStat as? TextView)?.let { numberView ->
-                        numberView.contentDescription = number.format(recap.days)
-                        ValueAnimator.ofInt(0, recap.days).apply {
-                            duration = 480
-                            interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
-                            val format = number
-                            addUpdateListener { numberView.text = format.format(it.animatedValue as Int) }
-                            start()
-                        }
-                    }
+                    if (playMotion) (heroStat as? TextView)?.let { revealNumber(it, recap.days) }
                     lineText(if (recap.days == 1) "day" else "days", 19f, ink, bold = true)
                     lineText("${quantity(recap.logs, "log")} across ${quantity(recap.activities, "activity", "activities")}.")
                     if (recap.hasStory) {
@@ -463,7 +503,7 @@ class WrappedActivity : Activity() {
                 if (canGuess && guess == null) {
                     title("What did you log most?")
                     lineText("Pick an activity to reveal your top card.", 15f, muted)
-                    recap.leaders.sortedBy { it.id }.forEach { leader ->
+                    recap.leaders.sortedBy { it.id }.forEachIndexed { index, leader ->
                         content.addView(control(leader.name, choice = true) { reveal(leader.id) }.apply {
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
                             val tile = Theme.shape(WrappedPrint.paper, 0f).apply {
@@ -473,6 +513,8 @@ class WrappedActivity : Activity() {
                             setCompoundDrawablesRelative(tile, null, null, null)
                             compoundDrawablePadding = dp(11)
                             contentDescription = leader.name
+                            tag = "story-art"
+                            if (playMotion) arrive(this, 190L + index * 90L, 600, rise = 18, tilt = 4f)
                         }.also(excludedSwipeTargets::add), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
                     }
                 } else {
@@ -487,10 +529,12 @@ class WrappedActivity : Activity() {
                             "${quantity(winner.logs, "log")} · ${share(winner.logs, recap.logs)} of your logs",
                             quantity(winner.streak.days, "day"), range(winner.streak), winner.streak.days,
                         ).apply {
+                            tag = "story-art"
                             if (playMotion) {
-                                rotationY = -35f
-                                animate().rotationY(0f).setDuration(496)
-                                    .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+                                cameraDistance = dp(1400).toFloat()
+                                rotationY = -32f
+                                arrive(this, 100, 760, rise = 48, tilt = -8f, scale = .94f)
+                                animate().rotationY(0f)
                             }
                         }.also(excludedSwipeTargets::add), LinearLayout.LayoutParams(-1, -2).apply {
                             topMargin = dp(12)
@@ -519,6 +563,7 @@ class WrappedActivity : Activity() {
                 title("Longest streak")
                 val compact = resources.configuration.screenHeightDp <= 650
                 hero(number.format(streak.days), if (compact) 64f else 78f)
+                if (playMotion) (heroStat as? TextView)?.let { revealNumber(it, streak.days) }
                 lineText("days in a row", 21f, ink, bold = true)
                 lineText(range(streak), 15f, ink, bold = true)
                 lineText("At least one log each day", 14f, muted)
@@ -528,14 +573,12 @@ class WrappedActivity : Activity() {
                     content.addView(row().apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                         setPadding(0, dp(2), 0, 0)
+                        tag = "story-art"
                         for (index in start until minOf(start + stampsPerRow, stamps)) {
                             addView(View(this@WrappedActivity).apply {
                                 setBackgroundColor(if (index % 4 == 0) WrappedPrint.paper else accent)
                                 if (playMotion) {
-                                    alpha = .25f
-                                    translationY = dp(5).toFloat()
-                                    animate().alpha(1f).translationY(0f).setStartDelay(100L + index * 14L)
-                                        .setDuration(220).start()
+                                    arrive(this, 300L + index * 25L, 440, rise = -18, tilt = -14f, scale = .85f)
                                 }
                             }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(4) })
                         }
@@ -599,8 +642,8 @@ class WrappedActivity : Activity() {
                                         addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
                                             view.pivotY = view.height.toFloat()
                                         }
-                                        animate().alpha(1f).scaleY(1f).setDuration(460)
-                                            .setStartDelay(90L + index * 16L)
+                                        animate().alpha(1f).scaleY(1f).setDuration(720)
+                                            .setStartDelay(170L + index * 32L)
                                             .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
                                     }
                                 }, LinearLayout.LayoutParams(-1, dp((64.0 * logs / peakLogs).toInt().coerceAtLeast(2))))
@@ -632,6 +675,7 @@ class WrappedActivity : Activity() {
                         if (strong) typeface = posterTypeface
                     }
                 val poster = stack().apply {
+                    tag = "story-art"
                     setBackgroundColor(WrappedPrint.paper)
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                 }
@@ -733,6 +777,16 @@ class WrappedActivity : Activity() {
                         }
                     })
                 }
+                if (playMotion) {
+                    arrive(poster, 0, 1050, rise = -32, tilt = 3f)
+                    poster.rotationX = -12f
+                    poster.cameraDistance = dp(1400).toFloat()
+                    poster.animate().rotationX(0f)
+                    poster.children.forEachIndexed { index, view ->
+                        if (view !is TextView && view !is LinearLayout) return@forEachIndexed
+                        arrive(view, 230L + index.coerceAtMost(12) * 55L, 440, rise = 10)
+                    }
+                }
                 content.addView(poster, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             }
         }
@@ -789,8 +843,8 @@ class WrappedActivity : Activity() {
             departing.layout(outgoingBounds.left, outgoingBounds.top, outgoingBounds.right, outgoingBounds.bottom)
             val width = outgoingBounds.width()
             val height = outgoingBounds.height()
-            ValueAnimator.ofInt(0, width).apply {
-                duration = 180
+            chapterAnimators.add(ValueAnimator.ofInt(0, width).apply {
+                duration = 300
                 interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
                 addUpdateListener {
                     val offset = it.animatedValue as Int
@@ -803,25 +857,24 @@ class WrappedActivity : Activity() {
                     }
                 })
                 start()
-            }
+            })
         }
         ViewCompat.requestApplyInsets(root)
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()
         if (playMotion) {
             content.children.forEachIndexed { index, view ->
-                val isLargeStat = view === heroStat &&
-                    (section == Section.COVER || section == Section.OVERVIEW || section == Section.STREAK)
-                view.alpha = if (isLargeStat) .7f else .42f
-                view.translationX = if (isLargeStat) 0f else (dp(16) * direction).toFloat()
-                view.translationY = dp(if (isLargeStat) 19 else 7).toFloat()
-                if (isLargeStat) {
-                    view.scaleX = .92f
-                    view.scaleY = .92f
+                if (view.tag == "story-art") return@forEachIndexed
+                val isHero = view === heroStat
+                val isHeading = view === slideHeading
+                val delay = when {
+                    isHeading -> 40L
+                    isHero -> 90L
+                    else -> 220L + index.coerceAtMost(6) * 70L
                 }
-                view.animate().alpha(1f).translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
-                    .setDuration(if (isLargeStat) 460L else 230L)
-                    .setStartDelay(if (isLargeStat) 0 else index.coerceAtMost(4) * 38L)
-                    .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+                arrive(view, delay, if (isHero) 700 else 420,
+                    rise = if (isHero) 22 else 12,
+                    tilt = if (isHero) -4f else 0f,
+                    scale = if (isHero) .94f else 1f)
             }
         }
         val accessibility = getSystemService(AccessibilityManager::class.java)
