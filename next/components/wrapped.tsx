@@ -103,7 +103,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   </ul>;
   const historyNote = <p className={styles.note}>Includes activities you still track.</p>;
   const slides: Slide[] = [{
-    id: "opening", label: "Year", title: logs ? "You logged on" : `No logs in ${year}`, tone: "paper",
+    id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`, tone: "paper",
     body: logs ? <>
       <div className={styles.number} data-hero="overview">{number.format(days)}<small>{days === 1 ? "day" : "days"}</small></div>
       {!sparse && <YearGrid year={year} loggedDates={recap.loggedDates} today={today} />}
@@ -118,6 +118,15 @@ function WrappedStory({ activities, today, demo, onDone }: {
       ? <button className={styles.inlineAction} onClick={() => reset(wrapped.years[1])}>View {wrapped.years[1]} recap</button>
       : <p>Log an activity to start building your recap.</p>,
   }];
+  if (days > 1) {
+    slides.unshift({
+      id: "cover", label: "Start", title: "Your year in LogIt", tone: "cover",
+      body: <>
+        <p className={styles.coverYear}>{year}</p>
+        {yearToDate && <p className={styles.period}>Through {formatDate(today)}</p>}
+      </>,
+    });
+  }
   if (top && days > 1) {
     slides.push({
       id: "top", label: "Guess", title: showingGuess ? "What did you log most?" : "Your most-logged activity", tone: "lemon",
@@ -214,7 +223,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const last = index === slides.length - 1;
   const guessPrompt = showingGuess && slide.id === "top";
   const nextLabels: Record<string, string> = {
-    top: canGuess ? "Guess your top activity" : "See top activities", streak: "See your streak",
+    opening: "Start recap", top: canGuess ? "Guess your top activity" : "See top activities", streak: "See your streak",
     months: "See your months", recap: "See your recap",
   };
   function advance() {
@@ -237,6 +246,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
       <Dialog.Content
         className={styles.story}
         data-tone={slide.tone}
+        data-section={slide.id}
         onOpenAutoFocus={event => {
           event.preventDefault();
           result.current?.focus();
@@ -250,6 +260,10 @@ function WrappedStory({ activities, today, demo, onDone }: {
           }
         }}
       >
+        <div className={styles.artwork} aria-hidden>
+          <span>{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</span>
+          <span>{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</span>
+        </div>
         <Dialog.Title asChild><span className={styles.sr}>LogIt Wrapped</span></Dialog.Title>
         <Dialog.Description className={styles.sr}>Your annual recap. Use Previous and Next or the arrow keys.</Dialog.Description>
         <header className={styles.header}>
@@ -276,7 +290,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
         </nav>}
         <div key={`${year}-${slide.id}`} className={styles.scroll}
           onPointerDown={event => {
-            gesture.current = event.pointerType === "touch" && !(event.target as Element).closest("button")
+            gesture.current = event.pointerType === "touch" && !(event.target as Element).closest("button, select, a")
               ? { x: event.clientX, y: event.clientY }
               : null;
           }}
@@ -287,9 +301,14 @@ function WrappedStory({ activities, today, demo, onDone }: {
             if (!start) return;
             const dx = event.clientX - start.x;
             const dy = event.clientY - start.y;
-            if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-              if (dx < 0 && guessPrompt) reveal("");
-              else navigate(index + (dx < 0 ? 1 : -1));
+            const bounds = event.currentTarget.getBoundingClientRect();
+            const tap = Math.abs(dx) < 10 && Math.abs(dy) < 10;
+            const edge = (start.x - bounds.left) / bounds.width;
+            const swipe = Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5;
+            if (swipe || (tap && (edge < .16 || edge > .84))) {
+              const forward = swipe ? dx < 0 : edge > .84;
+              if (forward && guessPrompt) reveal("");
+              else navigate(index + (forward ? 1 : -1));
             }
           }}
         >
