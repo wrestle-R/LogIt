@@ -781,11 +781,16 @@ class WrappedActivity : Activity() {
                     val hours = sleep.averageMinutes / 60
                     val minutes = sleep.averageMinutes % 60
                     val duration = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+                    val spokenDuration = if (hours > 0) "${quantity(hours, "hour")} ${quantity(minutes, "minute")}"
+                        else quantity(minutes, "minute")
                     content.addView(stack().apply {
                         setPadding(dp(14), dp(10), dp(14), dp(10))
                         setBackgroundColor(WrappedPrint.paper)
                         addView(label("Average recorded duration", 13f, ink))
-                        addView(label(duration, 50f, accent).apply { typeface = posterTypeface })
+                        addView(label(duration, 50f, accent).apply {
+                            typeface = posterTypeface
+                            contentDescription = spokenDuration
+                        })
                         addView(label("${quantity(sleep.nights, "night")} recorded", 16f, ink))
                         val sources = listOf(
                             Triple("Estimated by phone", sleep.estimated, 0xff716098.toInt()),

@@ -213,7 +213,7 @@
 .footer button, .inlineAction { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: 2rem; padding: .45rem .8rem; font-weight: 850; font-size: .89rem; cursor: pointer; }
 .footer .primary { flex: 1; min-width: 0; background: var(--ink); color: var(--surface); }
 .footer .primary svg { flex: none; }
-.footer .back { border: 1px solid currentColor; padding: 0; min-width: 48px; }
+.footer .back { align-self: center; flex: 0 0 48px; min-width: 48px; border: 1px solid currentColor; padding: 0; }
 .footer .replay, .inlineAction { border: 1px solid currentColor; }
 .footer .replay:last-child { flex: 1; min-width: 0; }
 .footer button:hover, .inlineAction:hover { box-shadow: inset 0 0 0 1px currentColor; }
@@ -244,7 +244,6 @@
   .copy > * { animation: story-copy 360ms var(--ease-out) both; }
   .copy h2 { animation-delay: 40ms; }
   .copy .number { animation: number-land 420ms var(--ease-out) 90ms both; }
-  .copy .number small { animation: story-copy 350ms var(--ease-out) 300ms both; }
   .copy > .period { animation-duration: 260ms; }
   .copy > .note { animation-delay: 650ms; }
 
@@ -254,13 +253,13 @@
   .coverPattern { animation: paper-sweep 1150ms var(--ease-out) 80ms both; }
   .coverStamp { animation: cover-stamp 720ms var(--ease-out) 480ms both; }
 
-  .copy .yearGrid { animation: story-copy 400ms var(--ease-out) 280ms both; }
-  .calendarMonth { animation: month-board 500ms var(--ease-out) both; animation-delay: calc(290ms + var(--tile) * 40ms); }
+  .copy .yearGrid { --offset: 0px; animation: story-copy 360ms var(--ease-out) 85ms both; }
+  .calendarMonth { animation: month-board 500ms var(--ease-out) both; animation-delay: calc(95ms + var(--tile) * 18ms); }
   .calendarMonth i[data-logged="true"] {
     animation: calendar-ink 280ms var(--ease-out) both;
-    animation-delay: calc(350ms + var(--tile) * 40ms + var(--cell) * 7ms);
+    animation-delay: calc(145ms + var(--tile) * 20ms + var(--cell) * 7ms);
   }
-  .yearGrid figcaption { animation: story-copy 320ms var(--ease-out) 950ms both; }
+  .yearGrid figcaption { animation: story-copy 320ms var(--ease-out) 365ms both; }
 
   .copy .guess { animation: none; }
   .guess > p { animation: story-copy 330ms var(--ease-out) 100ms both; }
@@ -324,11 +323,11 @@
   to { transform: none; opacity: 1; }
 }
 @keyframes month-board {
-  from { transform: translateY(12px) rotateX(-28deg); opacity: .25; }
+  from { transform: translateY(8px) rotateX(-20deg); opacity: .67; }
   to { transform: none; opacity: 1; }
 }
 @keyframes calendar-ink {
-  from { transform: scale(.65); opacity: .15; }
+  from { transform: scale(.75); opacity: .56; }
   to { transform: none; opacity: 1; }
 }
 @keyframes ballot-land {
