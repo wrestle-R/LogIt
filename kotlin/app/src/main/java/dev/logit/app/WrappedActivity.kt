@@ -649,7 +649,7 @@ class WrappedActivity : Activity() {
                 }
                 fun rule() = object : View(this) {
                     private val pen = Paint().apply {
-                        color = 0x8048392c
+                        color = 0x8048392c.toInt()
                         strokeWidth = dp(1).toFloat()
                         pathEffect = DashPathEffect(floatArrayOf(dp(4).toFloat(), dp(3).toFloat()), 0f)
                     }
