@@ -273,6 +273,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const slide = slides[index];
   const last = index === slides.length - 1;
   const guessPrompt = showingGuess && slide.id === "top";
+  const scene = `${year}-${slide.id}-${guessPrompt}`;
   const nextLabels: Record<string, string> = {
     opening: "Start recap", top: canGuess ? "Take a guess" : "See top activities", streak: "See your streak",
     months: "See your months", recap: "See your recap",
@@ -311,7 +312,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
           }
         }}
       >
-        <StoryArtwork key={`${year}-${slide.id}-${guessPrompt}`} />
+        <StoryArtwork key={`art-${scene}`} />
         <Dialog.Title asChild><span className={styles.sr}>LogIt Wrapped</span></Dialog.Title>
         <Dialog.Description className={styles.sr}>Your annual recap. Use Previous and Next or the arrow keys.</Dialog.Description>
         <header className={styles.header}>
@@ -336,7 +337,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
             data-passed={position <= index} onClick={() => navigate(position)}
           ><span className={styles.marker} aria-hidden />{label}</button>)}
         </nav>}
-        <div key={`${year}-${slide.id}-${guessPrompt}`} className={styles.scroll}
+        <div key={`content-${scene}`} className={styles.scroll}
           onPointerDown={event => {
             gesture.current = event.pointerType === "touch" && !(event.target as Element).closest("button, select, a")
               ? { x: event.clientX, y: event.clientY }
