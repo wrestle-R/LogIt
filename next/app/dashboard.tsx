@@ -32,6 +32,7 @@ import { auth, db } from "@/lib/firebase";
 import { count, total, dayKey, change, streak, shiftDay, monday, goalProgress, leastUsedColour } from "@/lib/model.mjs";
 import { Introduction } from "@/components/introduction";
 import { Statistics } from "@/components/statistics";
+import type { WrappedSleepSummary } from "@/lib/wrapped";
 import { Wrapped } from "@/components/wrapped";
 import { Button } from "@/components/ui/button";
 import { SkeuoButton } from "@/components/ui/skeuo-button";
@@ -96,6 +97,7 @@ type Habit = {
   name: string;
   completions: string[];
   dailyCounts?: Record<string, number>;
+  sleepSummaries?: Record<string, WrappedSleepSummary>;
   order: number;
   color?: number;
   longestStreak?: number;

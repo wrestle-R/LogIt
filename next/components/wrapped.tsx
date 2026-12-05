@@ -22,6 +22,52 @@ const formatRange = (start: string, end: string) =>
 const quantity = (count: number, word: string, plural = word + "s") =>
   `${number.format(count)} ${count === 1 ? word : plural}`;
 
+const weekdayName = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
+const weekdays = Array.from({ length: 7 }, (_, index) => weekdayName.format(new Date(Date.UTC(2024, 0, index + 1))));
+
+function WeekdayPrint({ report }: { report: NonNullable<WrappedRecap["weekdays"]> }) {
+  const { start, end, days, quiet, quietest } = report;
+  const lead = !quiet ? "You logged every day"
+    : days < 14 ? "A short stretch of history"
+    : quietest.length === 7 ? "Every weekday tied"
+    : quietest.length === 1 ? weekdays[quietest[0]] : `${quietest.length} weekdays tied`;
+  return <>
+    <p className={styles.hero}>{lead}</p>
+    <p className={styles.period}>{formatRange(start, end)} · {quantity(days, "completed date")}</p>
+    <ul className={styles.weekdayPrint} aria-label="Dates without activity logs by weekday">
+      {report.weekdays.filter(row => row.dates > 0).map(({ weekday, quiet, dates }, index) => (
+        <li key={weekday} data-quietest={quietest.includes(weekday)}
+          style={{ "--tile": index, "--rate": `${100 * quiet / dates}%` } as CSSProperties}>
+          <span>{weekdays[weekday]}</span>
+          <span className={styles.weekdayTrack} aria-hidden><i /></span>
+          <span aria-label={`${quiet} of ${dates} dates without logs`}>{quiet}/{dates}</span>
+        </li>
+      ))}
+    </ul>
+    <p className={styles.note}>Dates with no activity logs since your first recorded log. Activities can be done without being logged.</p>
+    {days < 14 && <p className={styles.note}>Quietest weekdays are ranked after two full weeks.</p>}
+  </>;
+}
+
+function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
+  const hours = Math.floor(sleep.averageMinutes / 60);
+  const minutes = sleep.averageMinutes % 60;
+  const duration = hours ? `${hours}h ${minutes}m` : `${minutes}m`;
+  const sources = [
+    ["Estimated by phone", sleep.estimated],
+    ["Imported from Health Connect", sleep.imported],
+    ["Entered or edited by you", sleep.edited],
+  ] as const;
+  return <div className={styles.sleepPrint}>
+    <p className={styles.period}>Average recorded duration</p>
+    <p className={styles.hero}><StoryDigits value={duration} /></p>
+    <p>{quantity(sleep.nights, "night")} recorded</p>
+    <dl>{sources.filter(([, count]) => count > 0).map(([label, count]) =>
+      <div key={label}><dt>{label}</dt><dd>{number.format(count)}</dd></div>
+    )}</dl>
+  </div>;
+}
+
 function StoryDigits({ value }: { value: string }) {
   return <span className={styles.digits}>
     <span className={styles.sr}>{value}</span>
@@ -330,6 +376,18 @@ function WrappedStory({ activities, today, demo, onDone }: {
       </>,
     });
   }
+  if (recap.weekdays) {
+    slides.push({
+      id: "weekdays", label: "Weekdays", title: "Your quietest weekdays",
+      body: <WeekdayPrint report={recap.weekdays} />,
+    });
+  }
+  if (recap.sleep) {
+    slides.push({
+      id: "sleep", label: "Sleep", title: "Your sleep in logs",
+      body: <SleepPrint sleep={recap.sleep} />,
+    });
+  }
   if (recap.chapters.story) {
     const shownTies = Math.min(2, leadersTied);
     slides.push({
@@ -398,7 +456,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }, [scene]);
   const nextLabels: Record<string, string> = {
     opening: "Start recap", top: canGuess ? "Take a guess" : "See top activities", streak: "See your streak",
-    months: "See your months", recap: "See your recap",
+    months: "See your months", weekdays: "See your weekdays", sleep: "See your sleep", recap: "See your recap",
   };
   function advance() {
     if (guessPrompt) reveal("");

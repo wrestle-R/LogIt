@@ -405,3 +405,34 @@
 @keyframes print-drift { to { transform: translate(3%, -3%) rotate(3deg) scale(1.04); } }
 @keyframes stamp-rock { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(5deg) translateY(-5px); } 88% { transform: rotate(-2deg); } }
 @keyframes card-flash { 0% { transform: translateX(-60%); opacity: 0; } 10% { opacity: .65; } 30%, 100% { transform: translateX(60%); opacity: 0; } }
+
+.story[data-section="weekdays"] { --surface: #dbe4c4; --accent: #314924; }
+.story[data-section="sleep"] { --surface: #e1d9f3; --accent: #4a3577; }
+.weekdayPrint, .sleepPrint {
+  background: var(--paper); color: var(--black);
+  border: 1px solid currentColor; box-shadow: 4px 4px 0 var(--accent);
+}
+.weekdayPrint { list-style: none; margin: .75rem 4px .7rem 0; padding: .25rem .65rem; }
+.weekdayPrint li {
+  display: grid; grid-template-columns: minmax(5.3rem, auto) 1fr 3.2rem; gap: .5rem; align-items: center;
+  padding: .3rem 0; font-size: .84rem;
+}
+.weekdayPrint li + li { border-top: 1px dashed #1c171340; }
+.weekdayPrint li[data-quietest="true"] { font-weight: 850; color: var(--accent); }
+.weekdayPrint li > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.weekdayTrack { display: block; height: .47rem; background: #1c171318; }
+.weekdayTrack i { display: block; width: var(--rate); height: 100%; background: currentColor; transform-origin: left; }
+.sleepPrint { margin: .85rem 4px .4rem 0; padding: .7rem 1rem; }
+.sleepPrint .hero { font-size: clamp(3rem, 14vw, 6.5rem); }
+.sleepPrint dl { margin: .75rem 0 0; }
+.sleepPrint dl > div {
+  display: flex; justify-content: space-between; gap: .5rem; border-top: 1px dashed #1c171355;
+  padding: .45rem 0; font-size: .86rem;
+}
+.sleepPrint dd { margin: 0; font-weight: 850; }
+.story[data-section="sleep"] .motionPrint i { border-radius: 50%; border-style: dotted; }
+@media (prefers-reduced-motion: no-preference) {
+  .weekdayPrint li { animation: ballot-land 540ms var(--ease-out) both; animation-delay: calc(130ms + var(--tile) * 45ms); }
+  .weekdayTrack i { animation: rank-in 740ms var(--ease-out) both; animation-delay: calc(270ms + var(--tile) * 45ms); }
+  .sleepPrint { transform-origin: top center; animation: ticket-feed 820ms var(--ease-out) both; }
+}

@@ -33,6 +33,14 @@ const questions = [
     answer: "Wrapped compares total logs. The month chapter appears when at least two months have logs. It marks the current month as in progress and shows all peak months in the chart. If peak days tie, the summary shows the earliest date and tells you how many days tied.",
   },
   {
+    question: "How do you find my quietest weekdays?",
+    answer: "Wrapped looks at complete dates in the recap year, starting with your first observed activity log or January 1, whichever is later. Each weekday compares dates with no activity logs against all its dates in that window. A tie stays a tie. Shorter windows show counts, and the ranking starts after 14 dates. An empty window has no weekday chapter. A date without a log says nothing about which activities you planned or did.",
+  },
+  {
+    question: "When does the sleep chapter appear?",
+    answer: "On the web it appears when the year has saved sleep summaries. Android also shows it for the current year when sleep tracking is enabled and there are no nights to summarize yet. The chapter uses up to one completed sleep interval per recorded date, including valid nights that ended today. It counts edited entries, Health Connect imports and phone estimates separately.",
+  },
+  {
     question: "Can anyone else see my stats here?",
     answer: "This page explains the rules. Your personal recap opens inside your signed-in LogIt dashboard or app. A local demo uses its own sample history.",
   },

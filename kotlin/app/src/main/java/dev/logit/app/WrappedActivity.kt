@@ -32,6 +32,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import java.text.NumberFormat
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.DateTimeFormatter
@@ -53,6 +54,8 @@ class WrappedActivity : Activity() {
         ACTIVITY("Guess", WrappedPrint.yellow, WrappedPrint.ink, WrappedPrint.cobalt, "Guess your top activity"),
         STREAK("Streak", WrappedPrint.ink, WrappedPrint.paper, 0xffff7659.toInt(), "See your streak"),
         MONTHS("Months", WrappedPrint.peach, WrappedPrint.ink, 0xffa82d1a.toInt(), "See your months"),
+        WEEKDAYS("Weekdays", 0xffdbe4c4.toInt(), WrappedPrint.ink, 0xff314924.toInt(), "See your weekdays"),
+        SLEEP("Sleep", 0xffe1d9f3.toInt(), WrappedPrint.ink, 0xff4a3577.toInt(), "See your sleep"),
         RECAP("Recap", WrappedPrint.cobalt, WrappedPrint.paper, WrappedPrint.paper, "See your recap"),
     }
 
@@ -71,6 +74,7 @@ class WrappedActivity : Activity() {
     private var pickedMonth: Int? = null
     private lateinit var today: LocalDate
     private lateinit var history: Wrapped
+    private var sleepEnabled = false
     private var lastHabits: List<Habit>? = null
     private val refresh: () -> Unit = { runOnUiThread { refreshHistory() } }
     private var gesture: Pair<Float, Float>? = null
@@ -151,10 +155,12 @@ class WrappedActivity : Activity() {
         }
         val day = LocalDate.parse(Dates.today())
         val habits = Store.habitsFor(account)
-        if (::today.isInitialized && day == today && habits == lastHabits) return
+        val enabled = PhoneTracking.sleep(account) != null
+        if (::today.isInitialized && day == today && habits == lastHabits && enabled == sleepEnabled) return
+        sleepEnabled = enabled
         today = day
         lastHabits = habits
-        history = Wrapped(habits, day)
+        history = Wrapped(habits, day, sleepEnabled)
         render()
     }
 
@@ -316,6 +322,8 @@ class WrappedActivity : Activity() {
             if (recap.hasStory) add(Section.ACTIVITY)
             if (recap.hasStreak) add(Section.STREAK)
             if (recap.hasMonths) add(Section.MONTHS)
+            if (recap.weekdays != null) add(Section.WEEKDAYS)
+            if (recap.showSleep) add(Section.SLEEP)
             if (recap.hasStory) add(Section.RECAP)
         }
         val position = sections.indexOf(activeSection).coerceAtLeast(0)
@@ -701,6 +709,92 @@ class WrappedActivity : Activity() {
                 }.also(excludedSwipeTargets::add)
                 content.addView(picker, LinearLayout.LayoutParams(-1, -2))
                 select(initial)
+            }
+            Section.WEEKDAYS -> {
+                val report = requireNotNull(recap.weekdays)
+                fun weekday(index: Int) = DayOfWeek.of(index + 1).getDisplayName(TextStyle.FULL, Locale.getDefault())
+                title("Your quietest weekdays")
+                hero(when {
+                    report.quiet == 0 -> "You logged every day"
+                    report.days < 14 -> "A short stretch of history"
+                    report.quietest.size == 7 -> "Every weekday tied"
+                    report.quietest.size == 1 -> weekday(report.quietest.single())
+                    else -> "${report.quietest.size} weekdays tied"
+                }, 38f)
+                val period = if (report.start == report.end) date(report.start)
+                    else "${date(report.start)} to ${date(report.end)}"
+                lineText("$period · ${quantity(report.days, "completed date")}", 13f, muted)
+                content.addView(stack().apply {
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                    setBackgroundColor(WrappedPrint.paper)
+                    report.weekdays.filter { it.dates > 0 }.forEachIndexed { index, item ->
+                        addView(row().apply {
+                            minimumHeight = dp(26)
+                            contentDescription = "${weekday(item.index)}. ${item.quiet} of ${item.dates} dates without logs."
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                            val peak = item.index in report.quietest
+                            val color = if (peak) accent else ink
+                            addView(label(weekday(item.index), 14f, color).apply {
+                                if (peak) typeface = Theme.semibold
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            }, LinearLayout.LayoutParams(0, -2, 2f))
+                            addView(LinearLayout(this@WrappedActivity).apply {
+                                setBackgroundColor(0x201c1713)
+                                weightSum = item.dates.toFloat()
+                                if (item.quiet > 0) addView(View(this@WrappedActivity).apply {
+                                    setBackgroundColor(color)
+                                    if (playMotion) {
+                                        pivotX = 0f
+                                        scaleX = 0f
+                                        animate().scaleX(1f).setStartDelay(270L + index * 45L).setDuration(740).start()
+                                    }
+                                }, LinearLayout.LayoutParams(0, -1, item.quiet.toFloat()))
+                            }, LinearLayout.LayoutParams(0, dp(6), 2f))
+                            addView(label("${item.quiet}/${item.dates}", 14f, color).apply {
+                                gravity = Gravity.END
+                                if (peak) typeface = Theme.semibold
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            }, LinearLayout.LayoutParams(0, -2, 1f))
+                            if (playMotion) arrive(this, 130L + index * 45L, 540, rise = 16, tilt = 3f)
+                        })
+                    }
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(6) })
+                lineText("Dates with no activity logs since your first recorded log. Activities can be done without being logged.", 13f, muted)
+                if (report.days < 14) lineText("Quietest weekdays are ranked after two full weeks.", 13f, muted)
+            }
+            Section.SLEEP -> {
+                title("Your sleep in logs")
+                val sleep = recap.sleep
+                if (sleep == null) {
+                    hero("No nights recorded", 38f)
+                    lineText("Sleep tracking is enabled. Saved nights will appear here.")
+                } else {
+                    val hours = sleep.averageMinutes / 60
+                    val minutes = sleep.averageMinutes % 60
+                    val duration = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+                    content.addView(stack().apply {
+                        setPadding(dp(14), dp(10), dp(14), dp(10))
+                        setBackgroundColor(WrappedPrint.paper)
+                        addView(label("Average recorded duration", 13f, ink))
+                        addView(label(duration, 50f, accent).apply { typeface = posterTypeface })
+                        addView(label("${quantity(sleep.nights, "night")} recorded", 16f, ink))
+                        listOf(
+                            "Estimated by phone" to sleep.estimated,
+                            "Imported from Health Connect" to sleep.imported,
+                            "Entered or edited by you" to sleep.edited,
+                        ).filter { it.second > 0 }.forEach { (source, count) ->
+                            addView(View(this@WrappedActivity).apply {
+                                setBackgroundColor(0x401c1713)
+                            }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(6) })
+                            addView(row().apply {
+                                minimumHeight = dp(29)
+                                addView(label(source, 14f, ink), LinearLayout.LayoutParams(0, -2, 1f))
+                                addView(label(count.toString(), 14f, ink).apply { typeface = Theme.semibold })
+                            })
+                        }
+                        if (playMotion) arrive(this, 170L, 700, rise = -25, tilt = 4f)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                }
             }
             Section.RECAP -> {
                 fun posterText(text: String, size: Float, color: Int, strong: Boolean = false) =
