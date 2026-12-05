@@ -52,3 +52,32 @@ test("reports all tied leaders even when the recap only shows the first four", (
   assert.deepEqual(recap.busiestMonths, [0, 1]);
   assert.deepEqual(recap.busiestDay, { day: "2025-01-01", logs: 10, ties: 2 });
 });
+
+test("unlocks chapters independently for mixed histories", () => {
+  const today = "2026-02-02";
+  const jan30 = "2026-01-30";
+  const jan31 = "2026-01-31";
+  const feb1 = "2026-02-01";
+  const read = (dailyCounts: Record<string, number>) => ({ id: "read", name: "Read", dailyCounts });
+  const walk = (dailyCounts: Record<string, number>) => ({ id: "walk", name: "Walk", dailyCounts });
+  const cases = [
+    { activities: [], expected: [false, false, false, false] },
+    { activities: [read({ [jan30]: 300 }), walk({ [jan30]: 6 })], expected: [false, false, false, false] },
+    { activities: [read({ [jan30]: 1, [jan31]: 1 })], expected: [true, false, true, false] },
+    { activities: [read({ [jan30]: 6 }), walk({ [feb1]: 2 })], expected: [true, true, false, true] },
+    { activities: [read({ [jan31]: 2 }), walk({ [feb1]: 2 })], expected: [true, false, true, true] },
+    { activities: [read({ [jan31]: 3 }), walk({ [feb1]: 2 })], expected: [true, true, true, true] },
+  ];
+  for (const { activities, expected: [story, guess, streak, months] } of cases) {
+    assert.deepEqual(prepareWrapped(activities, today).recap(2026).chapters, { story, guess, streak, months });
+  }
+});
+
+test("does not offer an empty past year or carry a December streak into January", () => {
+  const habits = [{ id: "walk", name: "Walk", completions: ["2024-02-30", "2025-12-31", "2026-01-01", "2026-01-02"] }];
+  const wrapped = prepareWrapped(habits, "2026-01-01");
+  assert.deepEqual(wrapped.years, [2026, 2025]);
+  assert.equal(wrapped.recap(2025).streak?.days, 1);
+  assert.equal(wrapped.recap(2026).streak?.days, 1);
+  assert.equal(wrapped.recap(2026).chapters.story, false);
+});
