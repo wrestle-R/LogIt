@@ -472,10 +472,12 @@ class WrappedActivity : Activity() {
                     return "${month(index)} · $count" + if (current && index == today.monthValue - 1) " so far" else ""
                 }
                 val monthLabels = mutableListOf<TextView>()
+                val monthControls = mutableListOf<View>()
                 lateinit var picker: Button
                 fun select(index: Int) {
                     pickedMonth = index
                     picker.text = "${caption(index)}  ⌄"
+                    monthControls.forEachIndexed { month, view -> view.isSelected = month == index }
                     monthLabels.forEachIndexed { month, view ->
                         view.setTextColor(if (month == index) accent else muted)
                         view.paint.isUnderlineText = month == index
@@ -510,6 +512,7 @@ class WrappedActivity : Activity() {
                                 }, LinearLayout.LayoutParams(-1, dp((64.0 * logs / peakLogs).toInt().coerceAtLeast(2))))
                             }, LinearLayout.LayoutParams(-1, dp(64)).apply { marginStart = dp(1); marginEnd = dp(1) })
                             addView(View(this@WrappedActivity).apply { setBackgroundColor(muted) }, LinearLayout.LayoutParams(-1, dp(1)))
+                            monthControls.add(this)
                             addView(label(month(index, TextStyle.NARROW), 11f, muted).apply {
                                 gravity = Gravity.CENTER
                                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
