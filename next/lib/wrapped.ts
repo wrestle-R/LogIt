@@ -82,6 +82,7 @@ export function prepareWrapped(activities: readonly Activity[], today: string) {
         yearToDate: year === currentYear,
         logs: months.reduce((sum, count) => sum + count, 0),
         days: totals.size,
+        loggedDates: new Set(totals.keys()),
         activities: leaders.length,
         leaders: leaders.slice(0, 4),
         leadersTied: leaders.filter(leader => leader.logs === leaders[0]?.logs).length,
