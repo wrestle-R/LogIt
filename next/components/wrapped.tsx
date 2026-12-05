@@ -83,8 +83,10 @@ function ActivityCard({ activity, total }: { activity: WrappedRecap["leaders"][n
 
 function StoryArtwork() {
   return <div className={styles.artwork} aria-hidden>
-    <div className={styles.orbit}><span /><span /><span /><span /></div>
-    <div className={styles.orbit}><span /><span /><span /><span /></div>
+    {[0, 1].map(corner => <div key={corner} className={styles.artTiles}>
+      {Array.from({ length: 20 }, (_, index) =>
+        <i key={index} data-lit={(index * 7 + corner) % 11 < 3} style={{ "--tile": index } as CSSProperties} />)}
+    </div>)}
   </div>;
 }
 
@@ -93,7 +95,7 @@ export function Wrapped({ activities, today, demo }: { activities: Activities; t
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger className={styles.launch}>
-        <span className={styles.launchYear} aria-hidden>{today.slice(0, 4)}</span>
+        <span className={styles.launchMark} aria-hidden>{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</span>
         <span><strong>Your {today.slice(0, 4)} Wrapped</strong><small>See your year in logs</small></span>
         <ArrowRight size={20} aria-hidden />
       </Dialog.Trigger>
@@ -315,6 +317,13 @@ function WrappedStory({ activities, today, demo, onDone }: {
         <StoryArtwork key={`art-${scene}`} />
         <Dialog.Title asChild><span className={styles.sr}>LogIt Wrapped</span></Dialog.Title>
         <Dialog.Description className={styles.sr}>Your annual recap. Use Previous and Next or the arrow keys.</Dialog.Description>
+        {slides.length > 1 && <nav className={styles.progress} aria-label="Recap sections">
+          {slides.map(({ id, label }, position) => <button
+            key={id} type="button" aria-current={position === index ? "step" : undefined}
+            aria-label={`Step ${position + 1}: ${label}`} title={label}
+            data-passed={position <= index} onClick={() => navigate(position)}
+          ><span className={styles.marker} aria-hidden /></button>)}
+        </nav>}
         <header className={styles.header}>
           <div className={styles.brand}>
             <span>LogIt Wrapped{demo ? " · Demo" : ""}</span>
@@ -330,13 +339,6 @@ function WrappedStory({ activities, today, demo, onDone }: {
             <Dialog.Close aria-label="Close Wrapped"><X size={20} aria-hidden /></Dialog.Close>
           </div>
         </header>
-        {slides.length > 1 && <nav className={styles.progress} aria-label="Recap sections">
-          {slides.map(({ id, label }, position) => <button
-            key={id} type="button" aria-current={position === index ? "step" : undefined}
-            aria-label={`Step ${position + 1}: ${label}`}
-            data-passed={position <= index} onClick={() => navigate(position)}
-          ><span className={styles.marker} aria-hidden />{label}</button>)}
-        </nav>}
         <div key={`content-${scene}`} className={styles.scroll}
           onPointerDown={event => {
             gesture.current = event.pointerType === "touch" && !(event.target as Element).closest("button, select, a")

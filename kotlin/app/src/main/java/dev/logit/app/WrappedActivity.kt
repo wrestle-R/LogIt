@@ -4,6 +4,8 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +19,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -36,24 +39,17 @@ class WrappedActivity : Activity() {
     private enum class Section(
         val title: String,
         val accent: Int,
-        val artwork: IntArray,
         val nextLabel: String,
     ) {
-        COVER("Start", 0xffffb8dc.toInt(),
-            intArrayOf(0xff9e225b.toInt(), 0xffeb467f.toInt(), 0xffff9467.toInt()), ""),
-        OVERVIEW("Logs", 0xffb9caff.toInt(),
-            intArrayOf(0xff29228f.toInt(), 0xff4f6bff.toInt(), 0xffa396ff.toInt()), "Start recap"),
-        ACTIVITY("Guess", 0xfff5eb81.toInt(),
-            intArrayOf(0xff586b33.toInt(), 0xffb3ca4e.toInt(), 0xfff2ee89.toInt()), "Guess your top activity"),
-        STREAK("Streak", 0xffadc9ff.toInt(),
-            intArrayOf(0xff27397b.toInt(), 0xff3a67f4.toInt(), 0xff5fdedc.toInt()), "See your streak"),
-        MONTHS("Months", 0xffffc29c.toInt(),
-            intArrayOf(0xffa5382d.toInt(), 0xffe9603f.toInt(), 0xffffa370.toInt()), "See your months"),
-        RECAP("Recap", 0xffe9c6ff.toInt(),
-            intArrayOf(0xff462e80.toInt(), 0xff7152ce.toInt(), 0xffe298db.toInt()), "See your recap"),
+        COVER("Start", 0xffdbff5b.toInt(), ""),
+        OVERVIEW("Logs", 0xff91f4b5.toInt(), "Start recap"),
+        ACTIVITY("Guess", 0xfff8d779.toInt(), "Guess your top activity"),
+        STREAK("Streak", 0xff81eeef.toInt(), "See your streak"),
+        MONTHS("Months", 0xffffab79.toInt(), "See your months"),
+        RECAP("Recap", 0xff91f4b5.toInt(), "See your recap"),
     }
 
-    private val surface = 0xff14141b.toInt()
+    private val surface = 0xff0d0e10.toInt()
     private val ink = 0xfff8f4e7.toInt()
     private val muted = 0xffd4d1df.toInt()
     private val line = 0xff858291.toInt()
@@ -152,7 +148,7 @@ class WrappedActivity : Activity() {
         background = android.graphics.drawable.RippleDrawable(
             ColorStateList.valueOf(if (filled) 0x30ffffff else 0x30171822),
             if (choice) Theme.shape(0xfff5eb81.toInt(), dp(9).toFloat())
-            else Theme.shape(if (filled) ink else wash, dp(9).toFloat()),
+            else Theme.shape(if (filled) ink else wash, dp(24).toFloat()),
             null,
         )
         setOnClickListener { action() }
@@ -244,13 +240,28 @@ class WrappedActivity : Activity() {
         val root = stack()
         val frame = FrameLayout(this).apply {
             setBackgroundColor(surface)
-            val angle = when (section) {
-                Section.STREAK -> -48f
-                Section.RECAP -> 14f
-                else -> -29f
+            if (section == Section.COVER) {
+                addView(ImageView(context).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageResource(R.drawable.wrapped_cover)
+                    if (playMotion) {
+                        alpha = .55f
+                        scaleX = 1.04f
+                        scaleY = 1.04f
+                        animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(680)
+                            .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+                    }
+                }, FrameLayout.LayoutParams(-1, -1))
+                addView(View(context).apply {
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        intArrayOf(surface, 0x000d0e10, 0x000d0e10, surface),
+                    )
+                }, FrameLayout.LayoutParams(-1, -1))
+            } else {
+                addView(WrappedArtwork(context, accent, playMotion), FrameLayout.LayoutParams(-1, -1))
             }
-            addView(WrappedArtwork(context, section.artwork, accent, section == Section.COVER, angle, playMotion),
-                FrameLayout.LayoutParams(-1, -1))
             addView(root, FrameLayout.LayoutParams(-1, -1))
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -258,6 +269,32 @@ class WrappedActivity : Activity() {
             view.setPadding(bars.left + dp(16), bars.top + dp(6), bars.right + dp(16), bars.bottom + dp(8))
             insets
         }
+        if (sections.size > 1) {
+            root.addView(row().apply {
+                sections.forEachIndexed { index, item ->
+                    val currentSection = index == position
+                    addView(FrameLayout(this@WrappedActivity).apply {
+                        tag = "step-${item.name}"
+                        isSelected = currentSection
+                        isFocusable = true
+                        contentDescription = "${chapterLabel(item)}, step ${index + 1} of ${sections.size}"
+                        val barColor = when {
+                            currentSection -> accent
+                            index < position -> 0xffacb2a7.toInt()
+                            else -> 0xff3c413d.toInt()
+                        }
+                        addView(View(context).apply {
+                            background = Theme.shape(barColor, dp(2).toFloat())
+                        }, FrameLayout.LayoutParams(-1, dp(if (currentSection) 4 else 3), Gravity.CENTER).apply {
+                            marginStart = dp(2)
+                            marginEnd = dp(2)
+                        })
+                        setOnClickListener { navigate(index) }
+                    }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                }
+            })
+        }
+
         root.addView(row().apply {
             addView(stack().apply {
                 addView(label("LogIt Wrapped", 17f, ink).apply {
@@ -281,59 +318,30 @@ class WrappedActivity : Activity() {
                 LinearLayout.LayoutParams(dp(48), -2).apply { marginStart = dp(6) })
         })
 
-        if (sections.size > 1) {
-            root.addView(row().apply {
-                sections.forEachIndexed { index, item ->
-                    val currentSection = index == position
-                    addView(TextView(this@WrappedActivity).apply {
-                        text = chapterLabel(item)
-                        textSize = 11f
-                        typeface = Theme.medium
-                        gravity = Gravity.CENTER
-                        setTextColor(ink)
-                        setPadding(dp(1), dp(5), dp(1), 0)
-                        minHeight = dp(48)
-                        tag = "step-${item.name}"
-                        isSelected = currentSection
-                        isFocusable = true
-                        contentDescription = "${chapterLabel(item)}, step ${index + 1} of ${sections.size}"
-                        val bar = Theme.shape(if (index <= position) accent else line, dp(2).toFloat())
-                        bar.setBounds(0, 0, dp(25), dp(if (currentSection) 5 else 3))
-                        setCompoundDrawables(null, bar, null, null)
-                        compoundDrawablePadding = dp(5)
-                        setOnClickListener { navigate(index) }
-                    }, LinearLayout.LayoutParams(0, -2, 1f))
-                }
-            })
-        }
-
         excludedSwipeTargets.clear()
         scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val content = stack().apply {
-            gravity = if (section == Section.COVER) Gravity.CENTER else Gravity.CENTER_VERTICAL
-            setPadding(dp(5), dp(16), dp(5), dp(16))
+            gravity = if (section == Section.COVER) Gravity.TOP else Gravity.CENTER_VERTICAL
+            setPadding(dp(5), dp(if (section == Section.COVER) 44 else 16), dp(5), dp(20))
         }
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         fun lineText(text: String, size: Float = 16f, color: Int = ink, bold: Boolean = false) {
             content.addView(label(text, size, color).apply {
-                if (section == Section.COVER) gravity = Gravity.CENTER
                 if (bold) typeface = Theme.semibold
             })
         }
         fun title(text: String) {
             content.addView(label(text, 25f, ink).apply {
                 typeface = Theme.semibold
-                if (section == Section.COVER) gravity = Gravity.CENTER
                 if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
                 slideHeading = this
             })
         }
         fun hero(text: String, size: Float = 55f) {
             content.addView(label(text, size, accent).apply {
-                typeface = Theme.semibold
-                if (section == Section.COVER) gravity = Gravity.CENTER
+                typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(Theme.regular, 850, false) else Theme.semibold
                 letterSpacing = -.045f
                 includeFontPadding = false
                 heroStat = this
@@ -437,7 +445,7 @@ class WrappedActivity : Activity() {
                     repeat(streak.days.coerceAtMost(14)) { index ->
                         addView(View(this@WrappedActivity).apply {
                             background = Theme.shape(
-                                if (index % 3 == 2) section.artwork.last() else accent,
+                                if (index % 3 == 2) 0xff6ee7e9.toInt() else accent,
                                 dp(4).toFloat(),
                             )
                             if (playMotion) {
@@ -446,7 +454,7 @@ class WrappedActivity : Activity() {
                                 scaleY = .85f
                                 translationY = dp(6).toFloat()
                                 animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                                    .setDuration(240).setStartDelay(150L + index * 38L)
+                                    .setDuration(240).setStartDelay(80L + index * 18L)
                                     .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
                             }
                         }, LinearLayout.LayoutParams(0, dp(14), 1f).apply { marginEnd = dp(4) })
@@ -509,7 +517,7 @@ class WrappedActivity : Activity() {
                                             view.pivotY = view.height.toFloat()
                                         }
                                         animate().alpha(1f).scaleY(1f).setDuration(460)
-                                            .setStartDelay(145L + index * 35L)
+                                            .setStartDelay(90L + index * 16L)
                                             .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
                                     }
                                 }, LinearLayout.LayoutParams(-1, dp((64.0 * logs / peakLogs).toInt().coerceAtLeast(2))))
@@ -579,7 +587,7 @@ class WrappedActivity : Activity() {
         }
 
         root.addView(row().apply {
-            setBackgroundColor(surface)
+            setPadding(0, dp(5), 0, 0)
             if (position > 0) {
                 addView(control("←") { navigate(position - 1) }.apply {
                     tag = "previous"
@@ -619,7 +627,7 @@ class WrappedActivity : Activity() {
             content.children.forEachIndexed { index, view ->
                 val isLargeStat = view === heroStat &&
                     (section == Section.COVER || section == Section.OVERVIEW || section == Section.STREAK)
-                view.alpha = 0f
+                view.alpha = .4f
                 view.translationX = if (isLargeStat) 0f else (dp(16) * direction).toFloat()
                 view.translationY = dp(if (isLargeStat) 19 else 7).toFloat()
                 if (isLargeStat) {
@@ -628,7 +636,7 @@ class WrappedActivity : Activity() {
                 }
                 view.animate().alpha(1f).translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
                     .setDuration(if (isLargeStat) 540L else 265L)
-                    .setStartDelay(index.coerceAtMost(4) * 55L)
+                    .setStartDelay(index.coerceAtMost(3) * 26L)
                     .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
             }
         }
