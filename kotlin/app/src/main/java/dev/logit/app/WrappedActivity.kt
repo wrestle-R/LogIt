@@ -1,5 +1,6 @@
 package dev.logit.app
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -112,6 +113,9 @@ class WrappedActivity : Activity() {
     }
 
     private val number get() = NumberFormat.getIntegerInstance()
+    private fun share(part: Long, total: Long) = NumberFormat.getPercentInstance().apply {
+        maximumFractionDigits = 1
+    }.format(part.toDouble() / total)
     private fun date(day: LocalDate) = day.format(DateTimeFormatter.ofPattern("MMM d"))
     private fun range(streak: WrappedStreak) =
         if (streak.start == streak.end) date(streak.start) else "${date(streak.start)} – ${date(streak.end)}"
@@ -335,7 +339,7 @@ class WrappedActivity : Activity() {
                         if (picked != null) lineText(if (picked.id == winner.id) "You got it." else "You picked ${picked.name}.", 15f, muted)
                     }
                     hero(if (recap.leadersTied > 1) "${recap.leadersTied} activities tied" else winner.name, 40f)
-                    lineText(quantity(winner.logs, "log") + if (recap.leadersTied > 1) " each" else "")
+                    lineText(quantity(winner.logs, "log") + if (recap.leadersTied > 1) " each" else " · ${share(winner.logs, recap.logs)} of your logs")
                     leaderboard(recap.leaders.drop(if (recap.leadersTied > 1) 0 else 1))
                 }
             }
@@ -413,17 +417,26 @@ class WrappedActivity : Activity() {
             }
             Section.RECAP -> {
                 title("Your $year in LogIt")
+                winner?.let {
+                    lineText("Most logged", 13f, muted)
+                    hero(if (recap.leadersTied > 1) "${recap.leadersTied} activities tied" else it.name, 37f)
+                    lineText(quantity(it.logs, "log") + if (recap.leadersTied > 1) " each" else "", 15f)
+                }
                 listOf(
                     "Days logged" to number.format(recap.days),
                     "Total logs" to number.format(recap.logs),
                     "Longest streak" to quantity(checkNotNull(recap.streak).days, "day"),
-                    "Most logged" to if (recap.leadersTied > 1) "${recap.leadersTied} activities tied" else winner?.name.orEmpty(),
+                    "Activities logged" to number.format(recap.activities),
                 ).forEach { (name, value) ->
                     lineText(name, 13f, muted)
                     lineText(value, 25f, accent, bold = true)
                 }
-                recap.busiestMonths.singleOrNull()?.let { index ->
-                    lineText("Peak month · ${month(index)} · ${quantity(recap.months[index], "log")}", 14f)
+                val peaks = recap.busiestMonths
+                if (peaks.isNotEmpty()) {
+                    val names = if (peaks.size > 2) "${peaks.size} months tied" else peaks.joinToString(" & ") { month(it) }
+                    val label = if (peaks.size > 1) "Peak months" else "Peak month"
+                    val count = quantity(recap.months[peaks.first()], "log") + if (peaks.size > 1) " each" else ""
+                    lineText("$label · $names · $count", 14f)
                 }
                 recap.busiestDay?.let { day ->
                     lineText("Peak day · ${quantity(day.logs, "log")} on ${date(day.day)}" +
@@ -455,6 +468,11 @@ class WrappedActivity : Activity() {
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()
+        if (announce != null && ValueAnimator.areAnimatorsEnabled()) {
+            content.alpha = .7f
+            content.translationY = dp(8).toFloat()
+            content.animate().alpha(1f).translationY(0f).setDuration(200).start()
+        }
         val accessibility = getSystemService(AccessibilityManager::class.java)
         if (announce != null && accessibility?.isEnabled == true) root.post {
             if (accessibility.isTouchExplorationEnabled) {

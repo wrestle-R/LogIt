@@ -8,6 +8,7 @@ type Activities = Parameters<typeof prepareWrapped>[0];
 type Slide = { id: string; label: string; title: string; tone: string; body: ReactNode };
 
 const number = new Intl.NumberFormat();
+const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const month = new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" });
 const narrowMonth = new Intl.DateTimeFormat(undefined, { month: "narrow", timeZone: "UTC" });
@@ -56,6 +57,8 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const monthCount = yearToDate ? Number(today.slice(5, 7)) : months.length;
   const top = leaders[0];
   const peakMonth = busiestMonths[0];
+  const peakNames = busiestMonths.map(index => month.format(monthDate(index)));
+  const peakSummary = peakNames.length > 2 ? `${peakNames.length} months tied` : peakNames.join(" & ");
   const selectedMonth = pickedMonth ?? peakMonth;
   const monthCaption = (index: number) => `${month.format(monthDate(index))} · ${quantity(months[index], "log")}${yearToDate && index === monthCount - 1 ? " so far" : ""}`;
   function reset(yearToShow: number) {
@@ -100,7 +103,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
       </div> : <>
         {pickedActivity && canGuess && <p>{guess === top.id ? "You got it." : `You picked ${pickedActivity.name}.`}</p>}
         <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
-        <p>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
+        <p>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ` · ${percent.format(top.logs / logs)} of your logs`}</p>
         {leaders.length > 1 && shortlist(leaders.slice(leadersTied > 1 ? 0 : 1))}
       </>,
     });
@@ -122,7 +125,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   if (hasMultipleMonths) {
     slides.push({
       id: "months", label: "Months", title: busiestMonths.length > 1 ? "Months tied for most logs" : "Most logged month", tone: "blue", body: <>
-        <p className={styles.hero}>{busiestMonths.length > 2 ? `${busiestMonths.length} months tied` : busiestMonths.map(index => month.format(monthDate(index))).join(" & ")}</p>
+        <p className={styles.hero}>{peakSummary}</p>
         <p>{quantity(months[peakMonth], "log")}{busiestMonths.length > 1 ? " each" : ""}</p>
         <ol className={styles.chart} aria-label="Logs by month">
           {months.map((logsInMonth, index) => {
@@ -157,13 +160,18 @@ function WrappedStory({ activities, today, demo, onDone }: {
   if (logs && !sparse) {
     slides.push({
       id: "recap", label: "Recap", title: `Your ${year} in LogIt`, tone: "peach", body: <>
+        {top && <div className={styles.recapLead}>
+          <p>Most logged</p>
+          <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
+          <p>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
+        </div>}
         <dl className={styles.recap}>
           <div><dt>Days logged</dt><dd>{number.format(days)}</dd></div>
           <div><dt>Total logs</dt><dd>{number.format(logs)}</dd></div>
           <div><dt>Longest streak</dt><dd>{quantity(streak?.days ?? 0, "day")}</dd></div>
-          {top && <div><dt>Most logged</dt><dd>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</dd></div>}
+          <div><dt>Activities logged</dt><dd>{number.format(recap.activities)}</dd></div>
         </dl>
-        {busiestMonths.length === 1 && <p>Peak month · {month.format(monthDate(peakMonth))} · {quantity(months[peakMonth], "log")}</p>}
+        {peakSummary && <p>{busiestMonths.length > 1 ? "Peak months" : "Peak month"} · {peakSummary} · {quantity(months[peakMonth], "log")}{busiestMonths.length > 1 ? " each" : ""}</p>}
         {busiestDay && <p>Peak day · {quantity(busiestDay.logs, "log")} on {formatDate(busiestDay.day)}{busiestDay.ties > 1 ? ` · One of ${busiestDay.ties} days tied` : ""}</p>}
         <button className={styles.inlineAction} onClick={() => {
           reset(year);
