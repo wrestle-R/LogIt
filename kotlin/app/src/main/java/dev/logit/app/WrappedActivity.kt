@@ -1,0 +1,422 @@
+package dev.logit.app
+
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.Month
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.abs
+
+class WrappedActivity : Activity() {
+    private enum class Section(val title: String, val accent: Int) {
+        OVERVIEW("Overview", 0xffd9fa7f.toInt()),
+        ACTIVITY("Activity", 0xffd9fa7f.toInt()),
+        STREAK("Streak", 0xffe7d6ff.toInt()),
+        MONTHS("Months", 0xffcee4ff.toInt()),
+        RECAP("Recap", 0xffffc29e.toInt()),
+    }
+
+    private val surface = 0xff221937.toInt()
+    private val ink = 0xfffff7ef.toInt()
+    private val muted = 0xffcbbbdc.toInt()
+    private val line = 0xff706080.toInt()
+
+    private var owner: String? = null
+    private var pickedYear: Int? = null
+    private var position = 0
+    private var guess: String? = null
+    private lateinit var today: LocalDate
+    private lateinit var history: Wrapped
+    private var gesture: Pair<Float, Float>? = null
+    private lateinit var scroll: ScrollView
+    private var excludedSwipeTargets = mutableListOf<View>()
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        owner = Store.trackingOwner()
+        if (owner == null || (state != null && owner != state.getString("owner"))) {
+            finish()
+            return
+        }
+        pickedYear = state?.getInt("year")?.takeUnless { it == 0 }
+        position = state?.getInt("position") ?: 0
+        guess = state?.getString("guess")
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        window.statusBarColor = surface
+        window.navigationBarColor = surface
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (isFinishing) return
+        val account = owner
+        if (account == null || account != Store.trackingOwner()) {
+            finish()
+            return
+        }
+        today = LocalDate.parse(Dates.today())
+        history = Wrapped(Store.habitsFor(account), today)
+        render()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("owner", owner)
+        pickedYear?.let { outState.putInt("year", it) }
+        outState.putInt("position", position)
+        outState.putString("guess", guess)
+        super.onSaveInstanceState(outState)
+    }
+
+    private val number get() = NumberFormat.getIntegerInstance()
+    private fun date(day: LocalDate) = day.format(DateTimeFormatter.ofPattern("MMM d"))
+    private fun range(streak: WrappedStreak) =
+        if (streak.start == streak.end) date(streak.start) else "${date(streak.start)} – ${date(streak.end)}"
+    private fun month(index: Int, style: TextStyle = TextStyle.FULL) =
+        Month.of(index + 1).getDisplayName(style, Locale.getDefault())
+    private fun quantity(value: Number, noun: String, plural: String = noun + "s") =
+        "${number.format(value)} ${if (value.toLong() == 1L) noun else plural}"
+
+    private fun stack() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+
+    private fun control(text: String, filled: Boolean = false, action: () -> Unit) = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        textSize = 14f
+        typeface = Theme.medium
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = dp(48)
+        minimumHeight = dp(48)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        setTextColor(if (filled) surface else ink)
+        background = android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(if (filled) 0x3011081c else 0x50ffffff),
+            Theme.bordered(if (filled) ink else surface, if (filled) ink else line, dp(10).toFloat(), dp(1)),
+            null,
+        )
+        setOnClickListener { action() }
+    }
+
+    private fun render(announce: String? = null) {
+        val year = pickedYear?.takeIf { it in history.years } ?: history.years.first()
+        val recap = history.recap(year)
+        val current = year == today.year
+        val winner = recap.leaders.firstOrNull()
+        val canGuess = recap.days > 1 && recap.leadersTied == 1 && recap.leaders.size > 1
+        val sections = buildList {
+            add(Section.OVERVIEW)
+            if (recap.days > 1) add(Section.ACTIVITY)
+            if ((recap.streak?.days ?: 0) > 1) add(Section.STREAK)
+            if (recap.months.count { it > 0 } > 1) add(Section.MONTHS)
+            if (recap.days > 1) add(Section.RECAP)
+        }
+        position = position.coerceIn(sections.indices)
+        val section = sections[position]
+        val accent = section.accent
+
+        fun navigate(target: Int) {
+            if (target !in sections.indices || target == position) return
+            if (canGuess && guess == null && target > sections.indexOf(Section.ACTIVITY)) guess = ""
+            position = target
+            render("${sections[target].title}, step ${target + 1} of ${sections.size}")
+        }
+
+        fun reveal(choice: String) {
+            guess = choice
+            val feedback = when (choice) {
+                "" -> "Most logged"
+                winner?.id -> "You got it"
+                else -> "Your most logged activity"
+            }
+            render("$feedback: ${winner?.name}, ${quantity(winner?.logs ?: 0, "log")}")
+        }
+
+        val root = stack().apply { setBackgroundColor(surface) }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left + dp(16), bars.top + dp(6), bars.right + dp(16), bars.bottom + dp(8))
+            insets
+        }
+        root.addView(row().apply {
+            addView(label("LogIt Wrapped", 17f, ink).apply { typeface = Theme.semibold }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(control(year.toString()) {
+                PrettyDialog.Builder(this@WrappedActivity)
+                    .setTitle("Recap year")
+                    .setItems(history.years.map { if (it == today.year) "$it · Year to date" else it.toString() }.toTypedArray()) { _, index ->
+                        pickedYear = history.years[index]
+                        position = 0
+                        guess = null
+                        render("${pickedYear} recap")
+                    }
+                    .show()
+            }.apply { contentDescription = "Recap year, $year" })
+            addView(control("×") { finish() }.apply { contentDescription = "Close Wrapped"; textSize = 22f },
+                LinearLayout.LayoutParams(dp(48), -2).apply { marginStart = dp(6) })
+        })
+
+        if (sections.size > 1) {
+            root.addView(row().apply {
+                sections.forEachIndexed { index, item ->
+                    val currentSection = index == position
+                    addView(TextView(this@WrappedActivity).apply {
+                        text = item.title
+                        textSize = 11f
+                        typeface = Theme.medium
+                        gravity = Gravity.CENTER
+                        setTextColor(if (currentSection) accent else ink)
+                        setPadding(dp(1), dp(5), dp(1), 0)
+                        minHeight = dp(48)
+                        isSelected = currentSection
+                        isFocusable = true
+                        contentDescription = "${item.title}, step ${index + 1} of ${sections.size}"
+                        val bar = Theme.shape(if (index <= position) accent else line, dp(2).toFloat())
+                        bar.setBounds(0, 0, dp(25), dp(if (currentSection) 5 else 3))
+                        setCompoundDrawables(null, bar, null, null)
+                        setOnClickListener { navigate(index) }
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                }
+            })
+        }
+
+        excludedSwipeTargets.clear()
+        scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
+        val content = stack().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), dp(16), dp(5), dp(16))
+        }
+        scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        fun lineText(text: String, size: Float = 16f, color: Int = ink, bold: Boolean = false) {
+            content.addView(label(text, size, color).apply {
+                if (bold) typeface = Theme.semibold
+            })
+        }
+        fun title(text: String) {
+            content.addView(label(text, 25f, ink).apply {
+                typeface = Theme.semibold
+                if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+            })
+        }
+        fun hero(text: String, size: Float = 55f) {
+            content.addView(label(text, size, accent).apply {
+                typeface = Theme.semibold
+                letterSpacing = -.045f
+                includeFontPadding = false
+            })
+        }
+        if (section == Section.OVERVIEW || section == Section.RECAP) {
+            content.addView(object : View(this) {
+                private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                override fun onDraw(canvas: Canvas) {
+                    val size = dp(11).toFloat()
+                    val gap = dp(4).toFloat()
+                    for (column in 0 until 15) {
+                        for (row in 0 until 3) {
+                            paint.color = if ((column * 5 + row * 3 + position) % 7 < 3) accent else line
+                            paint.alpha = if (paint.color == accent) 255 else 100
+                            val left = column * (size + gap)
+                            val top = row * (size + gap)
+                            canvas.drawRoundRect(left, top, left + size, top + size, 3f, 3f, paint)
+                        }
+                    }
+                }
+            }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(-1, dp(50)))
+        }
+        if (section == Section.OVERVIEW) {
+            lineText(if (current) "Year to date · Through ${date(today)}" else year.toString(), 14f, muted)
+        }
+        when (section) {
+            Section.OVERVIEW -> {
+                title(if (recap.logs == 0L) "No logs in $year" else "Days you logged")
+                if (recap.logs > 0) {
+                    hero(number.format(recap.days))
+                    lineText("${quantity(recap.logs, "log")} across ${quantity(recap.activities, "activity", "activities")}.")
+                    if (recap.days == 1) recap.busiestDay?.let { day ->
+                        lineText(date(day.day) + if (recap.activities == 1 && winner != null) " · ${winner.name}" else "")
+                    }
+                    lineText("Includes activities you still track.", 13f, muted)
+                    if (sections.size > 1) lineText("Swipe or use Next.", 13f, muted)
+                } else if (history.years.size > 1) {
+                    val previous = history.years[1]
+                    content.addView(control("View $previous recap") {
+                        pickedYear = previous
+                        position = 0
+                        guess = null
+                        render("$previous recap")
+                    })
+                } else {
+                    lineText("Log an activity to start building your recap.")
+                }
+            }
+            Section.ACTIVITY -> if (winner != null) {
+                if (canGuess && guess == null) {
+                    title("Guess your most logged activity")
+                    lineText("Pick one to reveal your result.", 15f, muted)
+                    recap.leaders.sortedBy { it.id }.forEach { leader ->
+                        content.addView(control(leader.name) { reveal(leader.id) }.also(excludedSwipeTargets::add),
+                            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+                    }
+                    content.addView(control("Skip guess") { reveal("") }.also(excludedSwipeTargets::add),
+                        LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+                } else {
+                    title("Most logged")
+                    if (canGuess && !guess.isNullOrEmpty()) {
+                        val picked = recap.leaders.firstOrNull { it.id == guess }
+                        if (picked != null) lineText(if (picked.id == winner.id) "You got it." else "You picked ${picked.name}.", 15f, muted)
+                    }
+                    hero(if (recap.leadersTied > 1) "${recap.leadersTied} activities tied" else winner.name, 40f)
+                    lineText(quantity(winner.logs, "log") + if (recap.leadersTied > 1) " each" else "")
+                    recap.leaders.drop(if (recap.leadersTied > 1) 0 else 1).forEach { leader ->
+                        content.addView(row().apply {
+                            addView(label(leader.name, 15f, ink), LinearLayout.LayoutParams(0, -2, 1f))
+                            addView(label(quantity(leader.logs, "log"), 14f, muted))
+                        })
+                    }
+                }
+            }
+            Section.STREAK -> {
+                val streak = checkNotNull(recap.streak)
+                val activity = checkNotNull(recap.activityStreak)
+                title("Longest streak")
+                hero(quantity(streak.days, "day"), 46f)
+                lineText("Logging at least one activity each day · ${range(streak)}")
+                if (activity.streak == streak) {
+                    lineText("${activity.name} was logged every day of this streak.", 15f)
+                } else {
+                    lineText(activity.name, 17f, ink, bold = true)
+                    lineText("Best streak for one activity · ${quantity(activity.streak.days, "day")} · ${range(activity.streak)}", 15f)
+                }
+                lineText("Streaks count days within $year.", 13f, muted)
+            }
+            Section.MONTHS -> {
+                val peaks = recap.busiestMonths
+                val peakLogs = recap.months[peaks.first()]
+                title(if (peaks.size > 1) "Months tied for most logs" else "Most logged month")
+                hero(if (peaks.size > 2) "${peaks.size} months tied" else peaks.joinToString(" & ") { month(it) }, 40f)
+                lineText(quantity(peakLogs, "log") + if (peaks.size > 1) " each" else "")
+                val selected = label("Tap a month to see its logs.", 14f, muted).apply {
+                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                }
+                content.addView(row().apply {
+                    recap.months.forEachIndexed { index, logs ->
+                        val available = !current || index < today.monthValue
+                        val count = quantity(logs, "log") + if (current && index == today.monthValue - 1) " so far" else ""
+                        val caption = "${month(index)} · $count"
+                        addView(stack().apply {
+                            gravity = Gravity.CENTER_HORIZONTAL
+                            if (available) {
+                                contentDescription = caption
+                                isFocusable = true
+                                setOnClickListener { selected.text = caption }
+                            } else importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                            addView(LinearLayout(this@WrappedActivity).apply {
+                                gravity = Gravity.BOTTOM
+                                if (available && logs > 0) addView(View(this@WrappedActivity).apply {
+                                    setBackgroundColor(if (index in peaks) accent else line)
+                                }, LinearLayout.LayoutParams(-1, dp((64.0 * logs / peakLogs).toInt().coerceAtLeast(2))))
+                            }, LinearLayout.LayoutParams(-1, dp(64)).apply { marginStart = dp(1); marginEnd = dp(1) })
+                            addView(label(month(index, TextStyle.NARROW), 11f, if (available) ink else line).apply {
+                                gravity = Gravity.CENTER
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            })
+                        }, LinearLayout.LayoutParams(0, -2, 1f))
+                    }
+                })
+                content.addView(selected)
+            }
+            Section.RECAP -> {
+                title("Your $year in LogIt")
+                listOf(
+                    "Days logged" to number.format(recap.days),
+                    "Total logs" to number.format(recap.logs),
+                    "Longest streak" to quantity(checkNotNull(recap.streak).days, "day"),
+                    "Most logged" to if (recap.leadersTied > 1) "${recap.leadersTied} activities tied" else winner?.name.orEmpty(),
+                ).forEach { (name, value) ->
+                    lineText(name, 13f, muted)
+                    lineText(value, 25f, accent, bold = true)
+                }
+                recap.busiestDay?.let { day ->
+                    lineText("${quantity(day.logs, "log")} on ${date(day.day)}" +
+                        if (day.ties > 1) " · One of ${day.ties} days tied" else "", 14f)
+                }
+                content.addView(control("Replay") {
+                    guess = null
+                    position = 0
+                    render("Overview, step 1 of ${sections.size}")
+                }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            }
+        }
+
+        root.addView(row().apply {
+            if (sections.size > 1) {
+                addView(control("Previous") { navigate(position - 1) }.apply {
+                    isEnabled = position > 0
+                    if (!isEnabled) alpha = .55f
+                })
+            }
+            addView(View(this@WrappedActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            val isLast = position == sections.lastIndex
+            val next = if (isLast) "Done" else if (section == Section.ACTIVITY && canGuess && guess == null) "Skip & continue" else "Next"
+            addView(control(next, filled = true) { if (isLast) finish() else navigate(position + 1) })
+        })
+        gestureAction = { direction -> navigate(position + direction) }
+        setContentView(root)
+        ViewCompat.requestApplyInsets(root)
+        if (announce != null) root.post { root.announceForAccessibility(announce) }
+    }
+
+    private var gestureAction: (Int) -> Unit = {}
+    private fun View.containsTouch(event: MotionEvent): Boolean {
+        val bounds = android.graphics.Rect()
+        return getGlobalVisibleRect(bounds) && bounds.contains(event.rawX.toInt(), event.rawY.toInt())
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!::scroll.isInitialized) return super.dispatchTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> gesture =
+                if (scroll.containsTouch(event) && excludedSwipeTargets.none { it.containsTouch(event) }) event.x to event.y else null
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> gesture = null
+            MotionEvent.ACTION_UP -> {
+                val start = gesture
+                gesture = null
+                if (start != null) {
+                    val dx = event.x - start.first
+                    val dy = event.y - start.second
+                    if (abs(dx) > dp(48) && abs(dx) > abs(dy) * 1.5f) {
+                        val cancel = MotionEvent.obtain(event)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        gestureAction(if (dx < 0) 1 else -1)
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+}

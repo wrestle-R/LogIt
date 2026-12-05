@@ -231,6 +231,14 @@ class MainActivity : Activity() {
                 }
         section.addView(addButton, LinearLayout.LayoutParams(-2, dp(44)))
         root.addView(section)
+        root.addView(quietAction("LogIt Wrapped") {
+            startActivity(Intent(this, WrappedActivity::class.java))
+        }.apply {
+            setPadding(dp(12), 0, dp(12), 0)
+            minimumHeight = dp(48)
+            setTextColor(Theme.text)
+            background = Theme.bordered(Theme.card, Theme.controlBorder, dp(12).toFloat(), dp(1))
+        }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
         if (Store.hasPendingDeletes()) root.addView(label("Deleting activity…", 14f, Theme.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         })
