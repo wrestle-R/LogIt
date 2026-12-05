@@ -3,7 +3,7 @@ package dev.logit.app
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
-import android.view.View
+import android.view.HapticFeedbackConstants
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.PathInterpolator
 import android.widget.Button
@@ -61,6 +61,7 @@ internal class WrappedActivityCard(
 
     private fun flip() {
         animate().cancel()
+        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         flipped = !flipped
         if (!ValueAnimator.areAnimatorsEnabled()) {
             rotationY = 0f

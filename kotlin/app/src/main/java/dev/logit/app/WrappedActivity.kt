@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -228,6 +229,7 @@ class WrappedActivity : Activity() {
         }
 
         fun reveal(choice: String) {
+            scroll.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             guess = choice
             val feedback = when (choice) {
                 "" -> "Most logged"
