@@ -21,6 +21,15 @@ const formatRange = (start: string, end: string) =>
 const quantity = (count: number, word: string, plural = word + "s") =>
   `${number.format(count)} ${count === 1 ? word : plural}`;
 
+function StoryDigits({ value }: { value: string }) {
+  return <span className={styles.digits}>
+    <span className={styles.sr}>{value}</span>
+    <span aria-hidden>
+      {Array.from(value, (digit, index) => <span key={index} style={{ "--tile": index } as CSSProperties}>{digit}</span>)}
+    </span>
+  </span>;
+}
+
 function YearGrid({ year, loggedDates, today }: { year: number; loggedDates: ReadonlySet<string>; today: string }) {
   return <figure className={styles.yearGrid}>
     <div aria-hidden className={styles.calendar}>
@@ -137,7 +146,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const slides: Slide[] = [{
     id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`, tone: "paper",
     body: logs ? <>
-      <div className={styles.number} data-hero="overview">{number.format(days)}<small>{days === 1 ? "day" : "days"}</small></div>
+      <div className={styles.number} data-hero="overview"><StoryDigits value={number.format(days)} /><small>{days === 1 ? "day" : "days"}</small></div>
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
       {!sparse && <YearGrid year={year} loggedDates={recap.loggedDates} today={today} />}
       {sparse && busiestDay && <>
@@ -154,7 +163,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     slides.unshift({
       id: "cover", label: "Start", title: "Your year in LogIt", tone: "cover",
       body: <>
-        <p className={styles.coverYear}>{year}</p>
+        <p className={styles.coverYear}><StoryDigits value={String(year)} /></p>
         {yearToDate && <p className={styles.period}>Through {formatDate(today)}</p>}
       </>,
     });
@@ -185,7 +194,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     const sameRun = streak.start === activityStreak.start && streak.end === activityStreak.end;
     slides.push({
       id: "streak", label: "Streak", title: "Longest streak", tone: "cobalt", body: <>
-        <div className={styles.number}>{number.format(streak.days)}<small>days in a row</small></div>
+        <div className={styles.number}><StoryDigits value={number.format(streak.days)} /><small>days in a row</small></div>
         <div className={styles.streakTrail} aria-hidden>
           {Array.from({ length: Math.min(14, streak.days) }, (_, index) =>
             <span key={index} style={{ "--tile": index } as CSSProperties} />)}

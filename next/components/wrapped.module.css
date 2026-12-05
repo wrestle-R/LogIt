@@ -79,7 +79,7 @@
 .progress button[data-passed="true"] .marker { background: var(--ink); }
 .progress button[aria-current="step"] .marker { height: 5px; }
 
-.scroll { overflow: auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
+.scroll { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
 .slide { min-height: 100%; display: grid; align-items: center; }
 .copy { padding: clamp(1.35rem, 4.6vh, 3rem) clamp(1.15rem, 5vw, 3rem); overflow-wrap: anywhere; }
 .copy h2 { margin: 0 0 .65rem; font-size: clamp(1.5rem, 4.6vw, 2.7rem); font-weight: 800; line-height: 1.02; letter-spacing: -.05em; text-wrap: balance; }
@@ -282,7 +282,14 @@
 .cardFaces strong { font-size: clamp(2rem, 7vw, 3.75rem); font-weight: 900; letter-spacing: -.06em; line-height: 1; }
 .cardFaces > span > span:last-child { font-size: .92rem; font-weight: 650; }
 
+.digits { display: inline-block; padding-block: .07em; margin-block: -.07em; overflow: clip; }
+.digits > [aria-hidden] > span { display: inline-block; }
+
 @media (prefers-reduced-motion: no-preference) {
+  .digits > [aria-hidden] > span {
+    animation: digit-arrival .52s var(--ease-out) both;
+    animation-delay: calc(60ms + var(--tile) * 48ms);
+  }
   .slide[data-direction="back"] { --offset: -1rem; }
   .slide[data-direction="forward"] { --offset: 1rem; }
   .copy > * { animation: chapter .27s var(--ease-out) both; }
@@ -326,5 +333,9 @@
 }
 @keyframes card-arrival {
   from { transform: perspective(900px) rotateX(16deg) rotateZ(-5deg) translateY(1.15rem) scale(.93); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes digit-arrival {
+  from { transform: translateY(90%) rotate(-9deg); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
