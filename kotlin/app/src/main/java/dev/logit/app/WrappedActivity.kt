@@ -410,6 +410,27 @@ class WrappedActivity : Activity() {
                 title("Longest streak")
                 hero(number.format(streak.days), 78f)
                 lineText("days in a row", 21f, ink, bold = true)
+                content.addView(row().apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    setPadding(0, dp(9), 0, dp(9))
+                    repeat(streak.days.coerceAtMost(14)) { index ->
+                        addView(View(this@WrappedActivity).apply {
+                            background = Theme.shape(
+                                if (index % 3 == 2) section.artwork.last() else accent,
+                                dp(4).toFloat(),
+                            )
+                            if (playMotion) {
+                                alpha = 0f
+                                scaleX = .85f
+                                scaleY = .85f
+                                translationY = dp(6).toFloat()
+                                animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                                    .setDuration(240).setStartDelay(150L + index * 38L)
+                                    .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+                            }
+                        }, LinearLayout.LayoutParams(0, dp(14), 1f).apply { marginEnd = dp(4) })
+                    }
+                }, LinearLayout.LayoutParams(-1, -2))
                 lineText(range(streak), 15f, ink, bold = true)
                 lineText("Logging at least one activity each day")
                 if (activity.streak == streak) {
