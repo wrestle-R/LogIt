@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
@@ -21,6 +22,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.Month
@@ -188,7 +190,8 @@ class WrappedActivity : Activity() {
         }
     }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    private fun render(announce: String? = null) {
+    private fun render(announce: String? = null, direction: Int = 1) {
+        val playMotion = ValueAnimator.areAnimatorsEnabled() && (announce != null || !::scroll.isInitialized)
         val focused = currentFocus?.tag as? String
         var slideHeading: TextView? = null
         val year = pickedYear?.takeIf { it in history.years } ?: history.years.first()
@@ -218,8 +221,9 @@ class WrappedActivity : Activity() {
         fun navigate(target: Int) {
             if (target !in sections.indices || target == position) return
             if (canGuess && guess == null && target > sections.indexOf(Section.ACTIVITY)) guess = ""
+            val direction = if (target > position) 1 else -1
             position = target
-            render("${sections[target].title}, step ${target + 1} of ${sections.size}")
+            render("${sections[target].title}, step ${target + 1} of ${sections.size}", direction)
         }
 
         fun reveal(choice: String) {
@@ -240,7 +244,7 @@ class WrappedActivity : Activity() {
                 Section.RECAP -> 14f
                 else -> -29f
             }
-            addView(WrappedArtwork(context, section.artwork, accent, section == Section.COVER, angle),
+            addView(WrappedArtwork(context, section.artwork, accent, section == Section.COVER, angle, playMotion),
                 FrameLayout.LayoutParams(-1, -1))
             addView(root, FrameLayout.LayoutParams(-1, -1))
         }
@@ -556,10 +560,15 @@ class WrappedActivity : Activity() {
         setContentView(frame)
         ViewCompat.requestApplyInsets(root)
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()
-        if (announce != null && ValueAnimator.areAnimatorsEnabled()) {
-            content.alpha = .7f
-            content.translationY = dp(8).toFloat()
-            content.animate().alpha(1f).translationY(0f).setDuration(200).start()
+        if (playMotion) {
+            content.children.forEachIndexed { index, view ->
+                view.alpha = 0f
+                view.translationX = (dp(16) * direction).toFloat()
+                view.translationY = dp(7).toFloat()
+                view.animate().alpha(1f).translationX(0f).translationY(0f)
+                    .setDuration(265).setStartDelay(index.coerceAtMost(4) * 55L)
+                    .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+            }
         }
         val accessibility = getSystemService(AccessibilityManager::class.java)
         if (announce != null && accessibility?.isEnabled == true) root.post {

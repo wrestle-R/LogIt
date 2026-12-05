@@ -1,6 +1,5 @@
 package dev.logit.app
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -17,6 +16,7 @@ internal class WrappedArtwork(
     accent: Int,
     private val cover: Boolean,
     private val angle: Float,
+    private val playMotion: Boolean,
 ) : FrameLayout(context) {
     private val upper = Orbit(context, colors, accent, cover)
     private val lower = Orbit(context, colors, accent, cover)
@@ -46,10 +46,6 @@ internal class WrappedArtwork(
         val y = height - (h * .78f).toInt()
         upper.layout(x, -(h * .14f).toInt(), x + w, (h * .86f).toInt())
         lower.layout(-(w * .36f).toInt(), y, (w * .64f).toInt(), y + h)
-        if (!ValueAnimator.areAnimatorsEnabled()) {
-            upper.rotation = angle
-            lower.rotation = angle - 8f
-        }
     }
 
     override fun onAttachedToWindow() {
@@ -60,7 +56,7 @@ internal class WrappedArtwork(
 
     private fun enter(orbit: Orbit, tilt: Float, direction: Float, delay: Long) {
         orbit.rotation = tilt
-        if (!ValueAnimator.areAnimatorsEnabled()) return
+        if (!playMotion) return
         orbit.alpha = 0f
         orbit.rotation = tilt + 27f
         orbit.scaleX = .78f
