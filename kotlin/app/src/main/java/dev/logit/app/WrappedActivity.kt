@@ -399,9 +399,24 @@ class WrappedActivity : Activity() {
                         val picked = recap.leaders.firstOrNull { it.id == guess }
                         if (picked != null) lineText(if (picked.id == winner.id) "You got it." else "You picked ${picked.name}.", 15f, muted)
                     }
-                    hero(if (recap.leadersTied > 1) "${recap.leadersTied} activities tied" else winner.name, 40f)
-                    lineText(quantity(winner.logs, "log") + if (recap.leadersTied > 1) " each" else " · ${share(winner.logs, recap.logs)} of your logs")
+                    if (recap.leadersTied == 1) {
+                        content.addView(WrappedActivityCard(
+                            this, winner.name,
+                            "${quantity(winner.logs, "log")} · ${share(winner.logs, recap.logs)} of your logs",
+                            quantity(winner.streak.days, "day"), range(winner.streak),
+                        ).also(excludedSwipeTargets::add), LinearLayout.LayoutParams(-1, -2).apply {
+                            topMargin = dp(12)
+                            bottomMargin = dp(10)
+                        })
+                    } else {
+                        hero("${recap.leadersTied} activities tied", 40f)
+                        lineText("${quantity(winner.logs, "log")} each")
+                    }
                     leaderboard(recap.leaders.drop(if (recap.leadersTied > 1) 0 else 1))
+                    if (recap.leadersTied > recap.leaders.size) {
+                        val remaining = quantity(recap.leadersTied - recap.leaders.size, "more activity", "more activities")
+                        lineText("And $remaining tied.", 13f, muted)
+                    }
                 }
             }
             Section.STREAK -> {
