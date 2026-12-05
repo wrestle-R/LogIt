@@ -77,6 +77,9 @@ export function prepareWrapped(activities: readonly Activity[], today: string) {
       )[0];
 
       const peak = Math.max(...months);
+      const story = totals.size >= 2;
+      const streak = longestStreak(totals.keys());
+      const leadersTied = leaders.filter(leader => leader.logs === leaders[0]?.logs).length;
       return {
         year,
         yearToDate: year === currentYear,
@@ -85,9 +88,15 @@ export function prepareWrapped(activities: readonly Activity[], today: string) {
         loggedDates: new Set(totals.keys()),
         activities: leaders.length,
         leaders: leaders.slice(0, 4),
-        leadersTied: leaders.filter(leader => leader.logs === leaders[0]?.logs).length,
+        leadersTied,
         activityStreak: activityStreak ? { name: activityStreak.name, ...activityStreak.streak } : null,
-        streak: longestStreak(totals.keys()),
+        streak,
+        chapters: {
+          story,
+          guess: story && leadersTied === 1 && leaders.length > 1,
+          streak: (streak?.days ?? 0) > 1,
+          months: months.filter(logs => logs > 0).length > 1,
+        },
         months,
         busiestMonths: months.flatMap((logs, index) => logs > 0 && logs === peak ? [index] : []),
         busiestDay: busiestDay ? { day: busiestDay[0], logs: busiestDay[1], ties: [...totals.values()].filter(logs => logs === busiestDay[1]).length } : null,
