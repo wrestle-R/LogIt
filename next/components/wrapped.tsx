@@ -3,6 +3,7 @@ import { Dialog } from "radix-ui";
 import { ArrowLeft, ArrowRight, Repeat2, X } from "lucide-react";
 import { prepareWrapped, type WrappedRecap } from "@/lib/wrapped";
 import styles from "./wrapped.module.css";
+import { WrappedSoundtrack } from "./wrapped-soundtrack";
 
 type Activities = Parameters<typeof prepareWrapped>[0];
 type Slide = { id: string; label: string; title: string; body: ReactNode };
@@ -591,6 +592,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
             <span>LogIt Wrapped{demo ? " · Demo" : ""}</span>
           </div>
           <div>
+            <WrappedSoundtrack />
             <Dialog.Close aria-label="Close Wrapped"><X size={20} aria-hidden /></Dialog.Close>
           </div>
         </header>

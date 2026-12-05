@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from "react";
+import { SkipForward, Volume2, VolumeX } from "lucide-react";
+import styles from "./wrapped.module.css";
+
+const songs = [
+  { file: "miracle.mp3", title: "Miracle", artist: "Benjamin Steer" },
+  { file: "am-i-dreaming.mp3", title: "Am I Dreaming", artist: "Metro Boomin, A$AP Rocky, Roisee" },
+  { file: "glimpse-of-us.mp3", title: "Glimpse of Us", artist: "Joji" },
+  { file: "unsweetened-lemonade.mp3", title: "Unsweetened Lemonade", artist: "Amélie Farren" },
+];
+
+export function WrappedSoundtrack() {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const index = useRef(0);
+  const wanted = useRef(true);
+  const playAttempt = useRef(0);
+  const [selected, setSelected] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  function play(player: HTMLAudioElement) {
+    if (document.hidden || !wanted.current) return;
+    const attempt = ++playAttempt.current;
+    void player.play().catch(() => {
+      // Browsers that require a separate audio gesture retain a usable play control.
+      if (audio.current === player && attempt === playAttempt.current) setPlaying(false);
+    });
+  }
+  function next() {
+    const player = audio.current;
+    if (!player) return;
+    index.current = (index.current + 1) % songs.length;
+    setSelected(index.current);
+    setFailed(false);
+    player.src = "/wrapped-audio/" + songs[index.current].file;
+    player.load();
+    play(player);
+  }
+  useEffect(() => {
+    const player = new Audio("/wrapped-audio/" + songs[0].file);
+    audio.current = player;
+    player.volume = .35;
+    player.preload = "metadata";
+    const onPlay = () => { setPlaying(true); setFailed(false); };
+    const onPause = () => setPlaying(false);
+    const onError = () => { setPlaying(false); setFailed(true); };
+    const onEnded = () => next();
+    const onVisibility = () => { if (document.hidden) player.pause(); else play(player); };
+    const onPageHide = () => player.pause();
+    player.addEventListener("playing", onPlay);
+    player.addEventListener("pause", onPause);
+    player.addEventListener("error", onError);
+    player.addEventListener("ended", onEnded);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onVisibility);
+    play(player);
+    return () => {
+      audio.current = null;
+      player.removeEventListener("playing", onPlay);
+      player.removeEventListener("pause", onPause);
+      player.removeEventListener("error", onError);
+      player.removeEventListener("ended", onEnded);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onVisibility);
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+    };
+  }, []);
+  const song = songs[selected];
+  return <div className={styles.soundtrack} aria-label="Wrapped soundtrack">
+    <span className={styles.soundtrackName} title={`${song.title} · ${song.artist}`}>{song.title}</span>
+    <button type="button" aria-label={playing ? "Mute soundtrack" : "Play soundtrack"}
+      title={`${playing ? "Mute" : "Play"} · ${song.title} · ${song.artist}`}
+      onClick={() => {
+        const player = audio.current;
+        if (!player) return;
+        wanted.current = !playing;
+        if (playing) player.pause(); else { setFailed(false); play(player); }
+      }}>{playing ? <Volume2 size={18} aria-hidden /> : <VolumeX size={18} aria-hidden />}</button>
+    <button type="button" aria-label="Next song" title="Next song" onClick={next}><SkipForward size={18} aria-hidden /></button>
+    <span className={styles.sr} role="status">{failed ? "Soundtrack unavailable. Try the next song." : `${playing ? "Playing" : "Paused"}: ${song.title} by ${song.artist}`}</span>
+  </div>;
+}
