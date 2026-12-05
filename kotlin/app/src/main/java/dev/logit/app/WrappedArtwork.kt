@@ -37,7 +37,7 @@ internal class WrappedArtwork(
             val column = index % 5
             val row = index / 5
             val x = column * pitch
-            val y = row * pitch + wrappedDp(64)
+            val y = row * pitch + wrappedDp(116)
             val tileAlpha = if (index * 7 % 11 < 3) 38 else 11
             tile.color = (accent and 0x00ffffff) or (tileAlpha shl 24)
             canvas.drawRoundRect(width - x - size, y, width - x, y + size, corner, corner, tile)

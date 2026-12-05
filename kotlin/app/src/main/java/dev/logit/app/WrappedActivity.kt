@@ -144,10 +144,10 @@ class WrappedActivity : Activity() {
         minHeight = dp(48)
         minimumHeight = dp(48)
         setPadding(dp(10), dp(4), dp(10), dp(4))
-        setTextColor(if (filled || choice) surface else ink)
+        setTextColor(if (filled) surface else ink)
         background = android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(if (filled) 0x30ffffff else 0x30171822),
-            if (choice) Theme.shape(0xfff5eb81.toInt(), dp(9).toFloat())
+            ColorStateList.valueOf(if (choice) 0x48f8d779 else if (filled) 0x40161812 else 0x30ffffff),
+            if (choice) Theme.bordered(0xff201f1a.toInt(), 0xff625945.toInt(), dp(13).toFloat(), dp(1))
             else Theme.shape(if (filled) ink else wash, dp(24).toFloat()),
             null,
         )
@@ -347,12 +347,32 @@ class WrappedActivity : Activity() {
                 heroStat = this
             })
         }
-        fun leaderboard(leaders: List<WrappedLeader>) {
+        fun leaderboard(leaders: List<WrappedLeader>, topLogs: Long? = null) {
             leaders.forEach { leader ->
                 content.addView(row().apply {
                     addView(label(leader.name, 15f, ink), LinearLayout.LayoutParams(0, -2, 1f))
                     addView(label(quantity(leader.logs, "log"), 14f, muted).apply { setPadding(dp(8), 0, 0, 0) })
                 })
+                if (topLogs != null) {
+                    content.addView(object : View(this) {
+                        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                        override fun onDraw(canvas: Canvas) {
+                            paint.color = wash
+                            canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), height / 2f, height / 2f, paint)
+                            paint.color = 0xffd6e6a9.toInt()
+                            val extent = (leader.logs.toDouble() / topLogs * width).toFloat()
+                            canvas.drawRoundRect(0f, 0f, extent, height.toFloat(), height / 2f, height / 2f, paint)
+                        }
+                    }.apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        if (playMotion) {
+                            pivotX = 0f
+                            scaleX = .12f
+                            animate().scaleX(1f).setDuration(400).setStartDelay(130)
+                                .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+                        }
+                    }, LinearLayout.LayoutParams(-1, dp(3)).apply { bottomMargin = dp(5) })
+                }
             }
         }
         if (section == Section.OVERVIEW) {
@@ -400,10 +420,16 @@ class WrappedActivity : Activity() {
             Section.ACTIVITY -> if (winner != null) {
                 if (canGuess && guess == null) {
                     title("What did you log most?")
-                    lineText("Tap your guess to reveal the answer.", 15f, muted)
+                    lineText("Pick an activity to reveal your top card.", 15f, muted)
                     recap.leaders.sortedBy { it.id }.forEach { leader ->
                         content.addView(control(leader.name, choice = true) { reveal(leader.id) }.apply {
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                            val tile = Theme.shape(0xffd1aa59.toInt(), dp(3).toFloat()).apply {
+                                setStroke(dp(1), 0xfff7df9e.toInt())
+                                setBounds(0, 0, dp(17), dp(17))
+                            }
+                            setCompoundDrawablesRelative(tile, null, null, null)
+                            compoundDrawablePadding = dp(11)
                             contentDescription = leader.name
                         }.also(excludedSwipeTargets::add), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
                     }
@@ -417,16 +443,28 @@ class WrappedActivity : Activity() {
                         content.addView(WrappedActivityCard(
                             this, winner.name,
                             "${quantity(winner.logs, "log")} · ${share(winner.logs, recap.logs)} of your logs",
-                            quantity(winner.streak.days, "day"), range(winner.streak),
-                        ).also(excludedSwipeTargets::add), LinearLayout.LayoutParams(-1, -2).apply {
+                            quantity(winner.streak.days, "day"), range(winner.streak), winner.streak.days,
+                        ).apply {
+                            if (playMotion) {
+                                rotationY = -35f
+                                animate().rotationY(0f).setDuration(496)
+                                    .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+                            }
+                        }.also(excludedSwipeTargets::add), LinearLayout.LayoutParams(-1, -2).apply {
                             topMargin = dp(12)
                             bottomMargin = dp(10)
                         })
                     } else {
-                        hero("${recap.leadersTied} activities tied", 40f)
-                        lineText("${quantity(winner.logs, "log")} each")
+                        content.addView(stack().apply {
+                            setPadding(dp(15), dp(10), dp(15), dp(10))
+                            background = Theme.bordered(0xffe4f48d.toInt(), 0xfffff6c9.toInt(), dp(19).toFloat(), dp(1))
+                            addView(label("${recap.leadersTied} activities tied", 30f, 0xff141510.toInt()).apply {
+                                typeface = Theme.semibold
+                            })
+                            addView(label("${quantity(winner.logs, "log")} each", 15f, 0xff141510.toInt()))
+                        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                     }
-                    leaderboard(recap.leaders.drop(if (recap.leadersTied > 1) 0 else 1))
+                    leaderboard(recap.leaders.drop(if (recap.leadersTied > 1) 0 else 1), winner.logs)
                     if (recap.leadersTied > recap.leaders.size) {
                         val remaining = quantity(recap.leadersTied - recap.leaders.size, "more activity", "more activities")
                         lineText("And $remaining tied.", 13f, muted)

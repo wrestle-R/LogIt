@@ -63,14 +63,22 @@ function ActivityCard({ activity, total }: { activity: WrappedRecap["leaders"][n
         onClick={() => setFlipped(value => !value)} aria-label="Show activity streak">
         <span className={styles.cardFaces} data-flipped={flipped}>
           <span className={styles.cardFront} aria-hidden={flipped}>
-            <span className={styles.cardLabel}>Most logged <Repeat2 size={19} aria-hidden /></span>
+            <span className={styles.cardLabel}>
+              <span>Most logged</span><span className={styles.flipChip}>Streak <Repeat2 size={13} aria-hidden /></span>
+            </span>
             <strong>{activity.name}</strong>
-            <span>{quantity(activity.logs, "log")} · {percent.format(activity.logs / total)} of your logs</span>
+            <span className={styles.cardStats}><b>{quantity(activity.logs, "log")}</b> {percent.format(activity.logs / total)} of your logs</span>
           </span>
           <span className={styles.cardBack} aria-hidden={!flipped}>
-            <span className={styles.cardLabel}>Best streak <Repeat2 size={19} aria-hidden /></span>
+            <span className={styles.cardLabel}>
+              <span>{activity.name}<small>Best streak</small></span><span className={styles.flipChip}>Logs <Repeat2 size={13} aria-hidden /></span>
+            </span>
             <strong>{quantity(activity.streak.days, "day")}</strong>
-            <span>{formatRange(activity.streak.start, activity.streak.end)}</span>
+            <span className={styles.cardStats}>{formatRange(activity.streak.start, activity.streak.end)}
+              <span className={styles.cardStamps} aria-hidden>
+                {Array.from({ length: Math.min(activity.streak.days, 10) }, (_, index) => <i key={index} />)}
+              </span>
+            </span>
           </span>
         </span>
       </button>
@@ -141,8 +149,13 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const options = [...leaders].sort((left, right) => left.id < right.id ? -1 : Number(left.id > right.id));
   const pickedActivity = leaders.find(activity => activity.id === guess);
   const sparse = days === 1;
-  const shortlist = (items: typeof leaders) => <ul className={styles.leaders}>
-    {items.map(activity => <li key={activity.id}><span>{activity.name}</span><strong>{quantity(activity.logs, "log")}</strong></li>)}
+  const shortlist = (items: typeof leaders, targetLogs?: number) => <ul className={styles.leaders}>
+    {items.map(activity => <li key={activity.id}>
+      <span>{activity.name}</span><strong>{quantity(activity.logs, "log")}</strong>
+      {targetLogs !== undefined && <span aria-hidden className={styles.rankTrack}>
+        <i style={{ width: `${activity.logs / targetLogs * 100}%` }} />
+      </span>}
+    </li>)}
   </ul>;
   const historyNote = <p className={styles.note}>Includes activities you still track.</p>;
   const slides: Slide[] = [{
@@ -174,21 +187,25 @@ function WrappedStory({ activities, today, demo, onDone }: {
     slides.push({
       id: "top", label: canGuess ? "Guess" : "Top", title: showingGuess ? "What did you log most?" : "Your most-logged activity", tone: "lemon",
       body: showingGuess ? <div className={styles.guess}>
-        <p>Tap your guess to reveal the answer.</p>
+        <p>Pick an activity to reveal your top card.</p>
         {options.map((activity, index) => <button key={activity.id} onClick={() => reveal(activity.id)}
           style={{ "--tile": index } as CSSProperties}>
-          <span>{activity.name}</span><ArrowRight size={20} aria-hidden />
+          <i aria-hidden /> <span>{activity.name}</span>
         </button>)}
       </div> : <>
-        {pickedActivity && canGuess && <p>{guess === top.id ? "You got it." : `You picked ${pickedActivity.name}.`}</p>}
-        {leadersTied === 1 ? <ActivityCard activity={top} total={logs} /> : <>
+        {pickedActivity && canGuess && <p className={styles.verdict}>{guess === top.id ? "You got it." : `You picked ${pickedActivity.name}.`}</p>}
+        {leadersTied === 1 ? <>
+          <ActivityCard activity={top} total={logs} />
+          {leaders.length > 1 && shortlist(leaders.slice(1), top.logs)}
+        </> : <div className={styles.tiePlaque}>
           <p className={styles.hero}>{leadersTied} activities tied</p>
           <p>{quantity(top.logs, "log")} each</p>
-        </>}
-        {leaders.length > 1 && shortlist(leaders.slice(leadersTied > 1 ? 0 : 1))}
-        {leadersTied > leaders.length && <p className={styles.note}>
-          And {quantity(leadersTied - leaders.length, "more activity", "more activities")} tied.
-        </p>}
+          {shortlist(leaders.slice(0, leadersTied))}
+          {leadersTied > leaders.length && <p className={styles.note}>
+            And {quantity(leadersTied - leaders.length, "more activity", "more activities")} tied.
+          </p>}
+        </div>}
+        {leadersTied > 1 && leadersTied < leaders.length && shortlist(leaders.slice(leadersTied), top.logs)}
       </>,
     });
   }
@@ -301,6 +318,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
         className={styles.story}
         data-tone={slide.tone}
         data-section={slide.id}
+        data-answer={slide.id === "top" && !guessPrompt}
         onOpenAutoFocus={event => {
           event.preventDefault();
           result.current?.focus();
