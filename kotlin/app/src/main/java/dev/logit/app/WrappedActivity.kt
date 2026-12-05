@@ -60,7 +60,7 @@ class WrappedActivity : Activity() {
     private val ink get() = (activeSection ?: Section.OVERVIEW).ink
     private val muted get() = ColorUtils.blendARGB(ink, surface, .2f)
     private val wash get() = ColorUtils.blendARGB(surface, ink, .09f)
-    private val display by lazy {
+    private val posterTypeface by lazy {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(Theme.regular, 900, false) else Typeface.DEFAULT_BOLD
     }
 
@@ -356,7 +356,7 @@ class WrappedActivity : Activity() {
         }
         fun title(text: String, size: Float = 30f) {
             content.addView(label(text, size, ink).apply {
-                typeface = display
+                typeface = posterTypeface
                 letterSpacing = -.048f
                 includeFontPadding = false
                 if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
@@ -365,7 +365,7 @@ class WrappedActivity : Activity() {
         }
         fun hero(text: String, size: Float = 55f) {
             content.addView(label(text, size, accent).apply {
-                typeface = display
+                typeface = posterTypeface
                 letterSpacing = -.065f
                 includeFontPadding = false
                 heroStat = this
@@ -418,7 +418,7 @@ class WrappedActivity : Activity() {
                         setPadding(dp(10), dp(7), dp(10), dp(7))
                         setBackgroundColor(WrappedPrint.ink)
                         addView(label(year.toString(), if (compact) 47f else 59f, WrappedPrint.paper).apply {
-                            typeface = display
+                            typeface = posterTypeface
                             includeFontPadding = false
                             letterSpacing = -.07f
                         })
@@ -641,7 +641,7 @@ class WrappedActivity : Activity() {
                     label(text, size, color).apply {
                         setPadding(0, dp(1), 0, dp(1))
                         includeFontPadding = false
-                        if (strong) typeface = display
+                        if (strong) typeface = posterTypeface
                     }
                 val poster = stack().apply {
                     setBackgroundColor(WrappedPrint.paper)
@@ -660,7 +660,7 @@ class WrappedActivity : Activity() {
                 }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
                 poster.addView(row().apply {
                     addView(posterText(year.toString(), if (resources.configuration.fontScale >= 1.35f) 39f else 52f, WrappedPrint.ink, strong = true).apply {
-                        typeface = display
+                        typeface = posterTypeface
                         letterSpacing = -.085f
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(posterText("Your year\nin LogIt", 13f, WrappedPrint.ink, strong = true))
