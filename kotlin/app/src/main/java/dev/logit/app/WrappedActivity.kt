@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
@@ -66,6 +67,7 @@ class WrappedActivity : Activity() {
     private var lastHabits: List<Habit>? = null
     private val refresh: () -> Unit = { runOnUiThread { refreshHistory() } }
     private var gesture: Pair<Float, Float>? = null
+    private lateinit var stage: FrameLayout
     private lateinit var scroll: ScrollView
     private var excludedSwipeTargets = mutableListOf<View>()
 
@@ -213,6 +215,8 @@ class WrappedActivity : Activity() {
 
     private fun render(announce: String? = null, direction: Int = 1) {
         val playMotion = ValueAnimator.areAnimatorsEnabled() && (announce != null || !::scroll.isInitialized)
+        val departing = if (playMotion && ::scroll.isInitialized && scroll.isLaidOut) scroll else null
+        val outgoingBounds = departing?.let { Rect(it.left, it.top, it.right, it.bottom) }
         val focused = currentFocus?.tag as? String
         var slideHeading: TextView? = null
         var heroStat: View? = null
@@ -280,7 +284,7 @@ class WrappedActivity : Activity() {
                 addView(View(context).apply {
                     background = GradientDrawable(
                         GradientDrawable.Orientation.TOP_BOTTOM,
-                        intArrayOf(surface, 0x000d0e10, 0x000d0e10, surface),
+                        intArrayOf(surface, 0xbe0d0e10.toInt(), 0xac0d0e10.toInt(), 0x170d0e10, 0x000d0e10, surface),
                     )
                 }, FrameLayout.LayoutParams(-1, -1))
             } else {
@@ -415,9 +419,10 @@ class WrappedActivity : Activity() {
                     if (playMotion) (heroStat as? TextView)?.let { numberView ->
                         numberView.contentDescription = number.format(recap.days)
                         ValueAnimator.ofInt(0, recap.days).apply {
-                            duration = 550
+                            duration = 480
                             interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
-                            addUpdateListener { numberView.text = number.format(it.animatedValue as Int) }
+                            val format = number
+                            addUpdateListener { numberView.text = format.format(it.animatedValue as Int) }
                             start()
                         }
                     }
@@ -746,14 +751,31 @@ class WrappedActivity : Activity() {
         gestureAction = { direction ->
             if (guessing && direction > 0) reveal("") else navigate(position + direction)
         }
-        setContentView(frame)
+        if (!::stage.isInitialized) {
+            stage = FrameLayout(this)
+            setContentView(stage)
+        }
+        stage.overlay.clear()
+        stage.removeAllViews()
+        stage.addView(frame, FrameLayout.LayoutParams(-1, -1))
+        if (departing != null && outgoingBounds != null) {
+            (departing.parent as? ViewGroup)?.removeView(departing)
+            departing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            departing.isVerticalScrollBarEnabled = false
+            departing.setBackgroundColor(surface)
+            stage.overlay.add(departing)
+            departing.layout(outgoingBounds.left, outgoingBounds.top, outgoingBounds.right, outgoingBounds.bottom)
+            departing.animate().alpha(0f).translationX((-direction * dp(18)).toFloat()).setDuration(180)
+                .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f))
+                .withEndAction { stage.overlay.remove(departing) }.start()
+        }
         ViewCompat.requestApplyInsets(root)
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()
         if (playMotion) {
             content.children.forEachIndexed { index, view ->
                 val isLargeStat = view === heroStat &&
                     (section == Section.COVER || section == Section.OVERVIEW || section == Section.STREAK)
-                view.alpha = .4f
+                view.alpha = if (isLargeStat) .7f else .42f
                 view.translationX = if (isLargeStat) 0f else (dp(16) * direction).toFloat()
                 view.translationY = dp(if (isLargeStat) 19 else 7).toFloat()
                 if (isLargeStat) {
@@ -761,8 +783,8 @@ class WrappedActivity : Activity() {
                     view.scaleY = .92f
                 }
                 view.animate().alpha(1f).translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
-                    .setDuration(if (isLargeStat) 540L else 265L)
-                    .setStartDelay(index.coerceAtMost(3) * 26L)
+                    .setDuration(if (isLargeStat) 460L else 230L)
+                    .setStartDelay(if (isLargeStat) 0 else index.coerceAtMost(4) * 38L)
                     .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
             }
         }

@@ -80,6 +80,10 @@
 .progress button[aria-current="step"] .marker { height: 4px; background: var(--accent); }
 .progress button:hover .marker { background: var(--ink); }
 
+.stage { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.leaving { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.leaving .scroll { height: 100%; overflow: hidden; pointer-events: none; }
+.leaving .scroll * { animation: none !important; transition: none !important; }
 .scroll { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
 .slide { min-height: 100%; display: grid; align-items: center; }
 .copy { padding: clamp(1.35rem, 4.6vh, 3rem) clamp(1.15rem, 5vw, 3rem); overflow-wrap: anywhere; }
@@ -151,13 +155,9 @@
 .guess button:hover, .guess button:active { border-color: var(--accent); }
 .copy .verdict { font-size: .84rem; color: #f8d779; overflow-wrap: anywhere; }
 .story[data-section="top"] .copy { width: min(100%, 34rem); justify-self: center; }
-.story[data-section="top"] .artwork {
-  background: radial-gradient(ellipse at 50% 48%, #7d623517, transparent 70%);
-}
+.story[data-section="top"] .ambient { background-color: #7d623525; }
 .story[data-answer="true"] { --accent: #dbff5b; }
-.story[data-answer="true"] .artwork {
-  background: radial-gradient(ellipse at 50% 47%, #7a9f472b, transparent 68%);
-}
+.story[data-answer="true"] .ambient { background-color: #7a9f472e; }
 
 .leaders { list-style: none; margin-top: .8rem; padding: 0; }
 .leaders li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; padding: .45rem 0; border-top: 1px solid var(--rule); }
@@ -178,7 +178,7 @@
 .monthPicker { display: grid; gap: .3rem; font-size: .82rem; font-weight: 650; }
 .monthPicker select { min-height: 44px; max-width: 100%; padding: .35rem .65rem; border: 1px solid #7d523e; border-radius: .75rem; background: #251c19; color: var(--ink); color-scheme: dark; }
 
-.story[data-section="recap"] .artTiles { display: none; }
+.story[data-section="recap"] .artTiles { opacity: 0; }
 .recapPoster {
   position: relative;
   overflow: hidden;
@@ -234,7 +234,16 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 68%);
+}
+.ambient, .coverArt { position: absolute; inset: 0; }
+.ambient {
+  background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+  mask-image: radial-gradient(ellipse at 50% 46%, #000, transparent 68%);
+}
+.coverArt {
+  opacity: 0;
+  background: linear-gradient(180deg, #0d0f08 2%, transparent 20% 70%, #0d0e10 100%),
+    url("/wrapped-cover.webp") center 56% / cover no-repeat;
 }
 .artTiles {
   position: absolute;
@@ -247,11 +256,8 @@
 .artTiles:last-child { bottom: 5.8rem; left: -.85rem; transform: rotate(180deg); }
 .artTiles i { aspect-ratio: 1; border: 1px solid #ffffff15; border-radius: .2rem; background: #ffffff05; }
 .artTiles i[data-lit="true"] { background: color-mix(in srgb, var(--accent) 15%, transparent); }
-.story[data-section="cover"] .artwork {
-  background: linear-gradient(180deg, #0d0f08 2%, transparent 20% 70%, #0d0e10 100%),
-    url("/wrapped-cover.webp") center 56% / cover no-repeat;
-}
-.story[data-section="cover"] .artTiles { display: none; }
+.story[data-section="cover"] .coverArt { opacity: 1; }
+.story[data-section="cover"] .artTiles { opacity: 0; }
 .slide[data-section="cover"] { align-items: start; }
 .slide[data-section="cover"] .copy { padding-top: clamp(2rem, 9vh, 5.5rem); }
 .slide[data-section="cover"] h2 { font-size: clamp(1.1rem, 4.5vw, 2rem); color: var(--ink); }
@@ -362,8 +368,8 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .digits > [aria-hidden] > span {
-    animation: digit-arrival .52s var(--ease-out) both;
-    animation-delay: calc(60ms + var(--tile) * 48ms);
+    animation: digit-arrival .4s var(--ease-out) both;
+    animation-delay: calc(var(--tile) * 32ms);
   }
   .slide[data-direction="back"] { --offset: -1rem; }
   .slide[data-direction="forward"] { --offset: 1rem; }
@@ -371,11 +377,21 @@
   .copy > :nth-child(2) { animation-delay: 30ms; }
   .copy > :nth-child(3) { animation-delay: 60ms; }
   .copy > :nth-child(n+4) { animation-delay: 95ms; }
+  .ambient { transition: background-color 420ms var(--ease-out); }
+  .coverArt, .artTiles { transition: opacity 260ms var(--ease-out); }
+  .leaving .scroll { animation: leave-chapter .18s var(--ease-out) both; }
+  .leaving[data-direction="back"] { --exit-shift: 1.15rem; }
+  .leaving[data-direction="forward"] { --exit-shift: -1.15rem; }
   .artTiles i[data-lit="true"] { animation: stamp 280ms var(--ease-out) both; animation-delay: calc(var(--tile) * 7ms); }
-  .streakArt { animation: chain-settle 650ms var(--ease-out) both; }
+  .streakArt { animation: chain-settle 480ms var(--ease-out) 80ms both; }
   .streakTrail span { animation: stamp .24s var(--ease-out) both; animation-delay: calc(80ms + var(--tile) * 18ms); }
   .barTrack > span { transform-origin: bottom; animation: bar-rise .46s var(--ease-out) both; animation-delay: calc(90ms + var(--tile) * 16ms); }
-  .calendarMonth { animation: chapter .24s var(--ease-out) both; animation-delay: calc(130ms + var(--tile) * 33ms); }
+  .calendarMonth { animation: chapter .22s var(--ease-out) both; animation-delay: calc(200ms + var(--tile) * 24ms); }
+  .copy .number { animation-delay: 0ms; }
+  .yearGrid figcaption, .copy .detail, .copy .monthPicker, .slide[data-section="top"] .leaders {
+    animation: chapter .24s var(--ease-out) 300ms both;
+  }
+  .copy .recapPoster { animation: poster-arrive .32s var(--ease-out) 40ms both; }
   .guess button { animation: chapter .24s var(--ease-out) both; animation-delay: calc(var(--tile) * 55ms); }
   .cardScene { animation: card-arrival .52s var(--ease-out) 45ms both; }
   .recapPoster::after { animation: rim-sweep 660ms var(--ease-out) 90ms both; }
@@ -401,7 +417,7 @@
   to { transform: none; opacity: 1; }
 }
 @keyframes digit-arrival {
-  from { transform: translateY(90%) rotate(-9deg); opacity: 0; }
+  from { transform: translateY(32%) rotate(-4deg); opacity: .42; }
   to { transform: none; opacity: 1; }
 }
 
@@ -413,3 +429,12 @@
 }
 
 @keyframes rim-sweep { from { transform: translateX(-112%); } to { transform: translateX(112%); } }
+
+@keyframes leave-chapter {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(var(--exit-shift)); }
+}
+@keyframes poster-arrive {
+  from { opacity: .45; transform: translateY(.4rem) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
