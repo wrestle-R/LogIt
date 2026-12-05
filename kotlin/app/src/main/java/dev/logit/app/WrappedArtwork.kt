@@ -61,8 +61,8 @@ internal class WrappedArtwork(
         orbit.rotation = tilt + 27f
         orbit.scaleX = .78f
         orbit.scaleY = .78f
-        orbit.translationX = dp(56) * direction
-        orbit.translationY = dp(30).toFloat()
+        orbit.translationX = wrappedDp(56) * direction
+        orbit.translationY = wrappedDp(30).toFloat()
         orbit.animate().alpha(1f).rotation(tilt).scaleX(1f).scaleY(1f)
             .translationX(0f).translationY(0f).setStartDelay(delay).setDuration(1280)
             .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
@@ -81,7 +81,7 @@ internal class WrappedArtwork(
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             if (w == 0 || h == 0) return
             paint.shader = LinearGradient(0f, h.toFloat(), w.toFloat(), 0f, spectrum, null, Shader.TileMode.CLAMP)
-            paint.strokeWidth = min(w * .021f, dp(10).toFloat())
+            paint.strokeWidth = min(w * .021f, wrappedDp(10).toFloat())
             paint.alpha = if (cover) 235 else 145
         }
 
@@ -96,3 +96,5 @@ internal class WrappedArtwork(
         }
     }
 }
+
+internal fun View.wrappedDp(size: Int): Int = (size * resources.displayMetrics.density).toInt()

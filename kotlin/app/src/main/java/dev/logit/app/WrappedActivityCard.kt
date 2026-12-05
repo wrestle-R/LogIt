@@ -25,12 +25,12 @@ internal class WrappedActivityCard(
 
     init {
         orientation = VERTICAL
-        minimumHeight = dp(142)
+        minimumHeight = wrappedDp(142)
         isFocusable = true
-        cameraDistance = dp(900).toFloat()
-        setPadding(dp(18), dp(15), dp(18), dp(15))
+        cameraDistance = wrappedDp(900).toFloat()
+        setPadding(wrappedDp(18), wrappedDp(15), wrappedDp(18), wrappedDp(15))
         addView(eyebrow)
-        addView(heading, LayoutParams(-1, -2).apply { topMargin = dp(9); bottomMargin = dp(8) })
+        addView(heading, LayoutParams(-1, -2).apply { topMargin = wrappedDp(9); bottomMargin = wrappedDp(8) })
         addView(detail)
         showFace()
         setOnClickListener { flip() }
@@ -48,8 +48,8 @@ internal class WrappedActivityCard(
         val colors = if (flipped) intArrayOf(0xff34382b.toInt(), 0xff1d261c.toInt())
             else intArrayOf(0xffffdf90.toInt(), 0xfff2f48f.toInt(), 0xffccd981.toInt())
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
-            cornerRadius = dp(18).toFloat()
-            setStroke(dp(1), if (flipped) 0xffcddc7d.toInt() else 0xfffff1bc.toInt())
+            cornerRadius = wrappedDp(18).toFloat()
+            setStroke(wrappedDp(1), if (flipped) 0xffcddc7d.toInt() else 0xfffff1bc.toInt())
         }
         eyebrow.text = if (flipped) "Best streak  ↻" else "Most logged  ↻"
         heading.text = if (flipped) streak else activity
