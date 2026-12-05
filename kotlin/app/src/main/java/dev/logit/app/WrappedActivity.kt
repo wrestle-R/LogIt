@@ -195,6 +195,7 @@ class WrappedActivity : Activity() {
         val playMotion = ValueAnimator.areAnimatorsEnabled() && (announce != null || !::scroll.isInitialized)
         val focused = currentFocus?.tag as? String
         var slideHeading: TextView? = null
+        var heroStat: View? = null
         val year = pickedYear?.takeIf { it in history.years } ?: history.years.first()
         val recap = history.recap(year)
         val current = year == today.year
@@ -335,6 +336,7 @@ class WrappedActivity : Activity() {
                 if (section == Section.COVER) gravity = Gravity.CENTER
                 letterSpacing = -.045f
                 includeFontPadding = false
+                heroStat = this
             })
         }
         fun leaderboard(leaders: List<WrappedLeader>) {
@@ -615,11 +617,18 @@ class WrappedActivity : Activity() {
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()
         if (playMotion) {
             content.children.forEachIndexed { index, view ->
+                val isLargeStat = view === heroStat &&
+                    (section == Section.COVER || section == Section.OVERVIEW || section == Section.STREAK)
                 view.alpha = 0f
-                view.translationX = (dp(16) * direction).toFloat()
-                view.translationY = dp(7).toFloat()
-                view.animate().alpha(1f).translationX(0f).translationY(0f)
-                    .setDuration(265).setStartDelay(index.coerceAtMost(4) * 55L)
+                view.translationX = if (isLargeStat) 0f else (dp(16) * direction).toFloat()
+                view.translationY = dp(if (isLargeStat) 19 else 7).toFloat()
+                if (isLargeStat) {
+                    view.scaleX = .92f
+                    view.scaleY = .92f
+                }
+                view.animate().alpha(1f).translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
+                    .setDuration(if (isLargeStat) 540L else 265L)
+                    .setStartDelay(index.coerceAtMost(4) * 55L)
                     .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
             }
         }
