@@ -29,18 +29,19 @@ import java.util.Locale
 import kotlin.math.abs
 
 class WrappedActivity : Activity() {
-    private enum class Section(val title: String, val accent: Int) {
-        OVERVIEW("Overview", 0xffd9fa7f.toInt()),
-        ACTIVITY("Activity", 0xffd9fa7f.toInt()),
-        STREAK("Streak", 0xffe7d6ff.toInt()),
-        MONTHS("Months", 0xffcee4ff.toInt()),
-        RECAP("Recap", 0xffffc29e.toInt()),
+    private enum class Section(val title: String, val surface: Int, val nextLabel: String) {
+        OVERVIEW("Year", 0xfff8f3e5.toInt(), ""),
+        ACTIVITY("Guess", 0xfff6e971.toInt(), "Guess your top activity"),
+        STREAK("Streak", 0xff243bdb.toInt(), "See your streak"),
+        MONTHS("Months", 0xffffc4aa.toInt(), "See your months"),
+        RECAP("Recap", 0xfff8f3e5.toInt(), "See your recap"),
     }
 
-    private val surface = 0xff221937.toInt()
-    private val ink = 0xfffff7ef.toInt()
-    private val muted = 0xffcbbbdc.toInt()
-    private val line = 0xff8d7ba3.toInt()
+    private var surface = 0xfff8f3e5.toInt()
+    private var ink = 0xff171822.toInt()
+    private var muted = ink
+    private var line = 0xff959081.toInt()
+    private var wash = 0xffebe6d8.toInt()
 
     private var owner: String? = null
     private var pickedYear: Int? = null
@@ -67,12 +68,6 @@ class WrappedActivity : Activity() {
         guess = state?.getString("guess")
         pickedMonth = state?.getInt("month", -1)?.takeUnless { it < 0 }
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
-        window.statusBarColor = surface
-        window.navigationBarColor = surface
     }
 
     override fun onResume() {
@@ -127,7 +122,7 @@ class WrappedActivity : Activity() {
     private fun stack() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
 
-    private fun control(text: String, filled: Boolean = false, action: () -> Unit) = Button(this).apply {
+    private fun control(text: String, filled: Boolean = false, choice: Boolean = false, action: () -> Unit) = Button(this).apply {
         this.text = text
         isAllCaps = false
         textSize = 14f
@@ -139,12 +134,46 @@ class WrappedActivity : Activity() {
         setPadding(dp(10), dp(4), dp(10), dp(4))
         setTextColor(if (filled) surface else ink)
         background = android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(if (filled) 0x3011081c else 0x50ffffff),
-            Theme.bordered(if (filled) ink else surface, if (filled) ink else line, dp(10).toFloat(), dp(1)),
+            ColorStateList.valueOf(if (filled) 0x30ffffff else 0x30171822),
+            if (choice) Theme.bordered(0xfffffdf5.toInt(), ink, dp(9).toFloat(), dp(1))
+            else Theme.shape(if (filled) ink else wash, dp(9).toFloat()),
             null,
         )
         setOnClickListener { action() }
     }
+
+    private fun calendar(recap: WrappedRecap, accent: Int) = object : View(this) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val months = (1..12).map { LocalDate.of(recap.year, it, 1) }
+        private fun cell(width: Int) = ((width / 4f - dp(10)) / 7).coerceIn(1f, dp(13).toFloat())
+        private fun rowHeight(width: Int) = dp(21) + cell(width) * 6
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            setMeasuredDimension(width, (rowHeight(width) * 3).toInt())
+        }
+        override fun onDraw(canvas: Canvas) {
+            val size = cell(width)
+            months.forEachIndexed { index, month ->
+                val left = index % 4 * width / 4f
+                val top = index / 4 * rowHeight(width)
+                paint.color = ink
+                paint.typeface = Theme.semibold
+                paint.textSize = dp(11).toFloat()
+                canvas.drawText(month.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()), left, top + dp(12), paint)
+                val offset = month.dayOfWeek.value - 1
+                for (i in 0 until month.lengthOfMonth()) {
+                    val day = month.plusDays(i.toLong())
+                    if (day > today) break
+                    paint.color = if (day in recap.loggedDates) accent else 0xffdedaca.toInt()
+                    val column = (offset + i) % 7
+                    val row = (offset + i) / 7
+                    val x = left + column * size
+                    val y = top + dp(17) + row * size
+                    canvas.drawRect(x, y, x + size - 1, y + size - 1, paint)
+                }
+            }
+        }
+    }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     private fun render(announce: String? = null) {
         val focused = currentFocus?.tag as? String
@@ -163,7 +192,29 @@ class WrappedActivity : Activity() {
         }
         position = position.coerceIn(sections.indices)
         val section = sections[position]
-        val accent = section.accent
+        val onBlue = section == Section.STREAK
+        val guessing = section == Section.ACTIVITY && canGuess && guess == null
+        surface = section.surface
+        ink = if (onBlue) 0xfffffbed.toInt() else 0xff171822.toInt()
+        muted = if (onBlue) 0xffebeaff.toInt() else 0xff4e4b42.toInt()
+        line = if (onBlue) 0xffa1adff.toInt() else 0xff958878.toInt()
+        wash = when (section) {
+            Section.STREAK -> 0xff4056df.toInt()
+            Section.ACTIVITY -> 0xffe9dc66.toInt()
+            Section.MONTHS -> 0xfff2b69e.toInt()
+            else -> 0xffebe6d8.toInt()
+        }
+        val accent = when (section) {
+            Section.OVERVIEW, Section.RECAP -> 0xff253fe4.toInt()
+            Section.MONTHS -> 0xff6a271c.toInt()
+            else -> ink
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !onBlue
+            isAppearanceLightNavigationBars = !onBlue
+        }
+        window.statusBarColor = surface
+        window.navigationBarColor = surface
 
         fun navigate(target: Int) {
             if (target !in sections.indices || target == position) return
@@ -194,9 +245,8 @@ class WrappedActivity : Activity() {
                     typeface = Theme.semibold
                     setPadding(0, 0, 0, 0)
                 })
-                if (current) addView(label("Year to date", 12f, accent).apply { setPadding(0, 0, 0, 0) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(control(year.toString()) {
+            addView(control("$year ⌄") {
                 PrettyDialog.Builder(this@WrappedActivity)
                     .setTitle("Recap year")
                     .setItems(history.years.map { if (it == today.year) "$it · Year to date" else it.toString() }.toTypedArray()) { _, index ->
@@ -221,7 +271,7 @@ class WrappedActivity : Activity() {
                         textSize = 11f
                         typeface = Theme.medium
                         gravity = Gravity.CENTER
-                        setTextColor(if (currentSection) accent else ink)
+                        setTextColor(ink)
                         setPadding(dp(1), dp(5), dp(1), 0)
                         minHeight = dp(48)
                         tag = "step-${item.name}"
@@ -231,6 +281,7 @@ class WrappedActivity : Activity() {
                         val bar = Theme.shape(if (index <= position) accent else line, dp(2).toFloat())
                         bar.setBounds(0, 0, dp(25), dp(if (currentSection) 5 else 3))
                         setCompoundDrawables(null, bar, null, null)
+                        compoundDrawablePadding = dp(5)
                         setOnClickListener { navigate(index) }
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                 }
@@ -273,32 +324,21 @@ class WrappedActivity : Activity() {
                 })
             }
         }
-        if (section == Section.OVERVIEW || section == Section.RECAP) {
-            content.addView(object : View(this) {
-                private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-                override fun onDraw(canvas: Canvas) {
-                    val size = dp(11).toFloat()
-                    val gap = dp(4).toFloat()
-                    for (column in 0 until 15) {
-                        for (row in 0 until 3) {
-                            paint.color = if ((column * 5 + row * 3 + position) % 7 < 3) accent else line
-                            paint.alpha = if (paint.color == accent) 255 else 100
-                            val left = column * (size + gap)
-                            val top = row * (size + gap)
-                            canvas.drawRoundRect(left, top, left + size, top + size, 3f, 3f, paint)
-                        }
-                    }
-                }
-            }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(-1, dp(50)))
-        }
         if (section == Section.OVERVIEW) {
-            lineText(if (current) "Year to date · Through ${date(today)}" else year.toString(), 14f, muted)
+            lineText(if (current) "Year to date · Through ${date(today)}" else "January to December $year", 13f, muted)
         }
         when (section) {
             Section.OVERVIEW -> {
-                title(if (recap.logs == 0L) "No logs in $year" else "Days you logged")
+                title(if (recap.logs == 0L) "No logs in $year" else "You logged on")
                 if (recap.logs > 0) {
-                    hero(number.format(recap.days), 82f)
+                    hero(number.format(recap.days), 76f)
+                    lineText(if (recap.days == 1) "day" else "days", 19f, ink, bold = true)
+                    if (recap.days > 1) {
+                        content.addView(calendar(recap, accent), LinearLayout.LayoutParams(-1, -2).apply {
+                            topMargin = dp(10)
+                        })
+                        lineText("Each filled square is a day you logged.", 12f, muted)
+                    }
                     lineText("${quantity(recap.logs, "log")} across ${quantity(recap.activities, "activity", "activities")}.")
                     if (recap.days == 1) recap.busiestDay?.let { day ->
                         lineText(date(day.day))
@@ -308,7 +348,6 @@ class WrappedActivity : Activity() {
                         }
                     }
                     lineText("Includes activities you still track.", 13f, muted)
-                    if (sections.size > 1) lineText("Swipe or use Next.", 13f, muted)
                 } else if (history.years.size > 1) {
                     val previous = history.years[1]
                     content.addView(control("View $previous recap") {
@@ -324,16 +363,16 @@ class WrappedActivity : Activity() {
             }
             Section.ACTIVITY -> if (winner != null) {
                 if (canGuess && guess == null) {
-                    title("Guess your most logged activity")
-                    lineText("Pick one to reveal your result.", 15f, muted)
+                    title("What did you log most?")
+                    lineText("Tap your guess to reveal the answer.", 15f, muted)
                     recap.leaders.sortedBy { it.id }.forEach { leader ->
-                        content.addView(control(leader.name) { reveal(leader.id) }.also(excludedSwipeTargets::add),
-                            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+                        content.addView(control(leader.name, choice = true) { reveal(leader.id) }.apply {
+                            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                            contentDescription = leader.name
+                        }.also(excludedSwipeTargets::add), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
                     }
-                    content.addView(control("Skip guess") { reveal("") }.also(excludedSwipeTargets::add),
-                        LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
                 } else {
-                    title("Most logged")
+                    title("Your most-logged activity")
                     if (canGuess && !guess.isNullOrEmpty()) {
                         val picked = recap.leaders.firstOrNull { it.id == guess }
                         if (picked != null) lineText(if (picked.id == winner.id) "You got it." else "You picked ${picked.name}.", 15f, muted)
@@ -347,8 +386,10 @@ class WrappedActivity : Activity() {
                 val streak = checkNotNull(recap.streak)
                 val activity = checkNotNull(recap.activityStreak)
                 title("Longest streak")
-                hero(quantity(streak.days, "day"), 46f)
-                lineText("Logging at least one activity each day · ${range(streak)}")
+                hero(number.format(streak.days), 78f)
+                lineText("days in a row", 21f, ink, bold = true)
+                lineText(range(streak), 15f, ink, bold = true)
+                lineText("Logging at least one activity each day")
                 if (activity.streak == streak) {
                     lineText("${activity.name} was logged every day of this streak.", 15f)
                 } else {
@@ -373,7 +414,7 @@ class WrappedActivity : Activity() {
                 lateinit var picker: Button
                 fun select(index: Int) {
                     pickedMonth = index
-                    picker.text = caption(index)
+                    picker.text = "${caption(index)}  ⌄"
                     monthLabels.forEachIndexed { month, view ->
                         view.setTextColor(if (month == index) accent else muted)
                         view.paint.isUnderlineText = month == index
@@ -432,9 +473,19 @@ class WrappedActivity : Activity() {
                     "Total logs" to number.format(recap.logs),
                     "Longest streak" to quantity(checkNotNull(recap.streak).days, "day"),
                     "Activities logged" to number.format(recap.activities),
-                ).forEach { (name, value) ->
-                    lineText(name, 13f, muted)
-                    lineText(value, 25f, accent, bold = true)
+                ).chunked(2).forEach { pair ->
+                    content.addView(row().apply {
+                        gravity = Gravity.TOP
+                        pair.forEach { (name, value) ->
+                            addView(stack().apply {
+                                setPadding(0, dp(6), dp(8), dp(4))
+                                addView(View(this@WrappedActivity).apply { setBackgroundColor(line) },
+                                    LinearLayout.LayoutParams(-1, dp(1)))
+                                addView(label(name, 13f, muted))
+                                addView(label(value, 24f, ink).apply { typeface = Theme.semibold })
+                            }, LinearLayout.LayoutParams(0, -2, 1f))
+                        }
+                    })
                 }
                 val peaks = recap.busiestMonths
                 if (peaks.isNotEmpty()) {
@@ -447,29 +498,42 @@ class WrappedActivity : Activity() {
                     lineText("Peak day · ${quantity(day.logs, "log")} on ${date(day.day)}" +
                         if (day.ties > 1) " · One of ${day.ties} days tied" else "", 14f)
                 }
-                content.addView(control("Replay") {
-                    guess = null
-                    pickedMonth = null
-                    position = 0
-                    render("Overview, step 1 of ${sections.size}")
-                }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             }
         }
 
         root.addView(row().apply {
-            if (sections.size > 1) {
-                addView(control("Previous") { navigate(position - 1) }.apply {
+            if (position > 0) {
+                addView(control("←") { navigate(position - 1) }.apply {
                     tag = "previous"
-                    isEnabled = position > 0
-                    if (!isEnabled) alpha = .55f
-                })
+                    contentDescription = "Previous chapter"
+                    textSize = 21f
+                }, LinearLayout.LayoutParams(dp(48), -2).apply { marginEnd = dp(8) })
             }
-            addView(View(this@WrappedActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            val isLast = position == sections.lastIndex
-            val next = if (isLast) "Done" else if (section == Section.ACTIVITY && canGuess && guess == null) "Skip & continue" else "Next"
-            addView(control(next, filled = true) { if (isLast) finish() else navigate(position + 1) }.apply { tag = "next" })
+            if (section == Section.RECAP) {
+                addView(control("Replay") {
+                    guess = null
+                    pickedMonth = null
+                    position = 0
+                    render("Year, step 1 of ${sections.size}")
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+            }
+            val next = sections.getOrNull(position + 1)
+            val label = when {
+                guessing -> "Reveal answer"
+                next == Section.ACTIVITY && !canGuess -> "See top activities"
+                else -> next?.nextLabel ?: "Back to LogIt"
+            }
+            addView(control(label, filled = !guessing, choice = guessing) {
+                when {
+                    guessing -> reveal("")
+                    next == null -> finish()
+                    else -> navigate(position + 1)
+                }
+            }.apply { tag = "next" }, LinearLayout.LayoutParams(0, -2, 1f))
         })
-        gestureAction = { direction -> navigate(position + direction) }
+        gestureAction = { direction ->
+            if (guessing && direction > 0) reveal("") else navigate(position + direction)
+        }
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()

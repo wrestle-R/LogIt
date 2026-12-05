@@ -231,14 +231,14 @@ class MainActivity : Activity() {
                 }
         section.addView(addButton, LinearLayout.LayoutParams(-2, dp(44)))
         root.addView(section)
-        root.addView(quietAction("Your ${Dates.today().take(4)} Wrapped\nExplore your year in activities") {
+        root.addView(quietAction("Your ${Dates.today().take(4)} Wrapped\nSee your year in logs") {
             startActivity(Intent(this, WrappedActivity::class.java))
         }.apply {
             setPadding(dp(14), dp(9), dp(14), dp(9))
             minimumHeight = dp(56)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setTextColor(0xffd9fa7f.toInt())
-            background = Theme.shape(0xff221937.toInt(), dp(12).toFloat())
+            setTextColor(0xfffffdf5.toInt())
+            background = Theme.shape(0xff243eec.toInt(), dp(12).toFloat())
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         if (Store.hasPendingDeletes()) root.addView(label("Deleting activity…", 14f, Theme.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
