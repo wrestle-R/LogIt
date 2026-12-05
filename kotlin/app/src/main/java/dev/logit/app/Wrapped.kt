@@ -25,6 +25,12 @@ internal data class WrappedSleep(
     val shortest: WrappedSleepNight,
     val longest: WrappedSleepNight,
 )
+internal data class WrappedDayHighlight(val day: LocalDate, val logs: Long, val names: List<String>, val ties: Int = 1)
+internal data class WrappedDoubleAct(val names: List<String>, val days: Int)
+internal data class WrappedComeback(val start: LocalDate, val end: LocalDate, val days: Int, val logs: Long, val ties: Int)
+internal data class WrappedRhythmGroup(val dates: Int, val logged: Int)
+internal data class WrappedRhythm(val weekday: WrappedRhythmGroup, val weekend: WrappedRhythmGroup)
+internal data class WrappedHighlights(val firstMark: WrappedDayHighlight?, val peakDay: WrappedDayHighlight?, val doubleAct: WrappedDoubleAct?, val comeback: WrappedComeback?, val rhythm: WrappedRhythm?)
 internal data class WrappedRecap(
     val year: Int,
     val logs: Long,
@@ -41,6 +47,7 @@ internal data class WrappedRecap(
     val weekdays: WrappedWeekdays?,
     val sleep: WrappedSleep?,
     val showSleep: Boolean,
+    val highlights: WrappedHighlights,
 ) {
     val hasStory get() = days >= 2
     val hasGuess get() = hasStory && leadersTied == 1 && activities > 1
@@ -104,7 +111,9 @@ internal class Wrapped(
             key.length == 10 && it.toString() == key && it <= today
         }
 
-    fun recap(year: Int): WrappedRecap {
+    private val recaps = mutableMapOf<Int, WrappedRecap>()
+    fun recap(year: Int): WrappedRecap = recaps.getOrPut(year) { buildRecap(year) }
+    private fun buildRecap(year: Int): WrappedRecap {
         val totals = mutableMapOf<LocalDate, Long>()
         val months = MutableList(12) { 0L }
         val leaders = history.mapNotNull { activity ->
@@ -141,6 +150,24 @@ internal class Wrapped(
                 longest = extremeNight(true),
             )
         }
+        val orderedDays = totals.keys.sorted()
+        fun namesOn(day: LocalDate) = history.filter { (it.days[day] ?: 0) > 0 }.map { it.name }
+        val firstMark = orderedDays.firstOrNull()?.takeIf { orderedDays.size >= 2 }?.let { WrappedDayHighlight(it, totals.getValue(it), namesOn(it)) }
+        val peakDay = busiest?.takeIf { it.value > 1 && orderedDays.size >= 2 }?.let { WrappedDayHighlight(it.key, it.value, namesOn(it.key), totals.values.count { count -> count == it.value }) }
+        val topTwo = leaders.take(2)
+        val daysById = history.associate { it.id to it.days.keys }
+        val together = if (topTwo.size == 2) orderedDays.count { day -> topTwo.all { day in daysById.getValue(it.id) } } else 0
+        val doubleAct = if (leaders.count { it.logs == leaders.firstOrNull()?.logs } == 1 && together >= 3) WrappedDoubleAct(topTwo.map { it.name }, together) else null
+        var comeback: WrappedComeback? = null
+        orderedDays.zipWithNext().forEach { (before, after) ->
+            val gap = java.time.temporal.ChronoUnit.DAYS.between(before, after).toInt() - 1
+            val best = comeback
+            if (gap >= 7 && (best == null || gap > best.days)) comeback = WrappedComeback(before, after, gap, totals.getValue(after), 1)
+            else if (best != null && gap == best.days) comeback = best.copy(ties = best.ties + 1)
+        }
+        val weekdays = quietWeekdays(year, totals)
+        fun rhythmGroup(rows: List<WrappedWeekday>) = WrappedRhythmGroup(rows.sumOf { it.dates }, rows.sumOf { it.dates - it.quiet })
+        val rhythm = weekdays?.takeIf { it.days >= 28 && totals.size >= 5 }?.let { WrappedRhythm(rhythmGroup(it.weekdays.take(5)), rhythmGroup(it.weekdays.drop(5))) }
         return WrappedRecap(
             year = year,
             logs = months.sum(),
@@ -154,7 +181,8 @@ internal class Wrapped(
             months = months,
             busiestMonths = months.indices.filter { months[it] > 0 && months[it] == peak },
             busiestDay = busiest?.let { WrappedPeakDay(it.key, it.value, totals.values.count { count -> count == it.value }) },
-            weekdays = quietWeekdays(year, totals),
+            weekdays = weekdays,
+            highlights = WrappedHighlights(firstMark, peakDay, doubleAct, comeback, rhythm),
             sleep = sleep,
             showSleep = sleep != null || (sleepEnabled && year == today.year),
         )

@@ -150,4 +150,23 @@ class WrappedTest {
         assertEquals(single.shortest, single.longest)
     }
 
+    @Test fun extraChaptersUseRecordedOverlapAndReturnedGaps() {
+        val habits = listOf(Habit("a", "Read", counts = mapOf("2026-01-01" to 10L, "2026-01-02" to 1L, "2026-01-03" to 1L, "2026-01-12" to 2L)), Habit("b", "Walk", completions = listOf("2026-01-01", "2026-01-02", "2026-01-03")))
+        val history = Wrapped(habits, LocalDate.parse("2026-02-01"))
+        val recap = history.recap(2026)
+        assertEquals(WrappedDoubleAct(listOf("Read", "Walk"), 3), recap.highlights.doubleAct)
+        assertEquals(WrappedComeback(LocalDate.parse("2026-01-03"), LocalDate.parse("2026-01-12"), 8, 2L, 1), recap.highlights.comeback)
+        assertEquals(11L, recap.highlights.peakDay?.logs)
+        assertEquals(recap, history.recap(2026))
+        assertEquals(true, recap === history.recap(2026))
+        assertNull(Wrapped(emptyList(), LocalDate.parse("2026-12-26")).recap(2026).highlights.firstMark)
+    }
+    @Test fun wrappedUnlocksOnDecember25AndRemainsReplayableNextYear() {
+        assertEquals(2025, releasedWrappedYear(LocalDate.parse("2026-12-24")))
+        assertEquals(2026, releasedWrappedYear(LocalDate.parse("2026-12-25")))
+        assertEquals(2026, releasedWrappedYear(LocalDate.parse("2027-01-01")))
+        assertEquals(2026, releasedWrappedYear(LocalDate.parse("2027-12-24")))
+        assertEquals(2027, releasedWrappedYear(LocalDate.parse("2027-12-25")))
+    }
+
 }

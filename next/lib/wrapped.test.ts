@@ -150,3 +150,33 @@ test("sleep highlights retain tied dates and handle a single saved night", () =>
   const single = prepareWrapped([{ id: "s", name: "S", sleepSummaries: { "2024-01-01": night(7, 1) } }], "2024-01-05").recap(2024).sleep!;
   assert.deepEqual(single.shortest, single.longest);
 });
+
+test("extra chapters use distinct dates, return gaps, and actual top-activity overlap", () => {
+  const recap = prepareWrapped([
+    { id: "a", name: "Read", dailyCounts: { "2026-01-01": 10, "2026-01-02": 1, "2026-01-03": 1, "2026-01-12": 2 } },
+    { id: "b", name: "Walk", completions: ["2026-01-01", "2026-01-02", "2026-01-03"] },
+  ], "2026-02-01").recap(2026);
+  assert.deepEqual(recap.highlights.firstMark, { day: "2026-01-01", names: ["Read", "Walk"] });
+  assert.deepEqual(recap.highlights.doubleAct, { names: ["Read", "Walk"], days: 3 });
+  assert.deepEqual(recap.highlights.comeback, { start: "2026-01-03", end: "2026-01-12", days: 8, logs: 2, ties: 1 });
+  assert.equal(recap.highlights.peakDay?.logs, 11);
+  assert.equal(recap.highlights.rhythm, null);
+});
+
+test("extra chapters remain conditional and do not treat an unfinished gap as a comeback", () => {
+  const empty = prepareWrapped([], "2026-12-26").recap(2026).highlights;
+  assert(Object.values(empty).every(value => value === null));
+  const one = prepareWrapped([{ id: "a", name: "A", completions: ["2026-01-01"] }], "2026-12-26").recap(2026).highlights;
+  assert.equal(one.firstMark, null);
+  assert.equal(one.comeback, null);
+  assert.equal(one.peakDay, null);
+  const tied = prepareWrapped([{ id: "a", name: "A", completions: ["2026-01-01", "2026-01-02", "2026-01-03"] }, { id: "b", name: "B", completions: ["2026-01-01", "2026-01-02", "2026-01-03"] }], "2026-12-26").recap(2026);
+  assert.equal(tied.highlights.doubleAct, null);
+});
+
+test("rhythm compares logged dates against the available weekday and weekend dates", () => {
+  const completions = Array.from({ length: 31 }, (_, i) => `2026-01-${String(i + 1).padStart(2, "0")}`).filter(day => [0, 6].includes(new Date(day + "T00:00:00Z").getUTCDay()));
+  const rhythm = prepareWrapped([{ id: "a", name: "A", completions }], "2026-02-01").recap(2026).highlights.rhythm!;
+  assert.equal(rhythm.weekday.logged, 0);
+  assert.equal(rhythm.weekend.logged, rhythm.weekend.dates);
+});

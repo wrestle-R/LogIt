@@ -154,9 +154,31 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
         imported: inYear.filter(night => night.source === 1).length,
         edited: inYear.filter(night => night.source === 2).length,
       } : null;
+      const orderedDays = [...totals.keys()].sort();
+      const rows = history;
+      const daysById = new Map(rows.map(row => [row.id, row.days]));
+      const namesOn = (day: string) => rows.filter(activity => activity.days.has(day)).map(activity => activity.name);
+      const firstDay = orderedDays[0];
+      const firstMark = story && firstDay ? { day: firstDay, names: namesOn(firstDay) } : null;
+      const peakDay = busiestDay && busiestDay[1] > 1 && story ? { day: busiestDay[0], logs: busiestDay[1], names: namesOn(busiestDay[0]), ties: [...totals.values()].filter(logs => logs === busiestDay[1]).length } : null;
+      const topTwo = leaders.slice(0, 2);
+      const together = topTwo.length === 2 ? orderedDays.filter(day => topTwo.every(leader => daysById.get(leader.id)!.has(day))).length : 0;
+      const doubleAct = leadersTied === 1 && together >= 3 ? { names: topTwo.map(item => item.name), days: together } : null;
+      let comeback: { start: string; end: string; days: number; logs: number; ties: number } | null = null;
+      for (let i = 1; i < orderedDays.length; i++) {
+        const gap = Math.round((Date.parse(orderedDays[i]) - Date.parse(orderedDays[i - 1])) / 86400000) - 1;
+        if (gap >= 7 && (!comeback || gap > comeback.days)) comeback = { start: orderedDays[i - 1], end: orderedDays[i], days: gap, logs: totals.get(orderedDays[i])!, ties: 1 };
+        else if (comeback && gap === comeback.days) comeback.ties++;
+      }
+      const weekdays = year <= currentYear ? quietWeekdays(first, year, today, totals) : null;
+      const rhythm = weekdays && weekdays.days >= 28 && totals.size >= 5 ? {
+        weekday: weekdays.weekdays.slice(0, 5).reduce((sum, row) => ({ dates: sum.dates + row.dates, logged: sum.logged + row.dates - row.quiet }), { dates: 0, logged: 0 }),
+        weekend: weekdays.weekdays.slice(5).reduce((sum, row) => ({ dates: sum.dates + row.dates, logged: sum.logged + row.dates - row.quiet }), { dates: 0, logged: 0 }),
+      } : null;
       return {
         year,
-        weekdays: year <= currentYear ? quietWeekdays(first, year, today, totals) : null,
+        highlights: { firstMark, peakDay, doubleAct, comeback, rhythm },
+        weekdays,
         sleep,
         yearToDate: year === currentYear,
         logs: months.reduce((sum, count) => sum + count, 0),
