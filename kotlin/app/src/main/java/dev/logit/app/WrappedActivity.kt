@@ -55,7 +55,7 @@ class WrappedActivity : Activity() {
         STREAK("Streak", WrappedPrint.ink, WrappedPrint.paper, 0xffff7659.toInt(), "See your streak"),
         MONTHS("Months", WrappedPrint.peach, WrappedPrint.ink, 0xffa82d1a.toInt(), "See your months"),
         WEEKDAYS("Weekdays", 0xffdbe4c4.toInt(), WrappedPrint.ink, 0xff314924.toInt(), "See your weekdays"),
-        SLEEP("Sleep", 0xffe1d9f3.toInt(), WrappedPrint.ink, 0xff4a3577.toInt(), "See your sleep"),
+        SLEEP("Sleep", 0xff272151.toInt(), WrappedPrint.paper, 0xffd8c9ff.toInt(), "See your sleep"),
         RECAP("Recap", WrappedPrint.cobalt, WrappedPrint.paper, WrappedPrint.paper, "See your recap"),
     }
 
@@ -321,7 +321,7 @@ class WrappedActivity : Activity() {
         chapterAnimators.clear()
         if (::stage.isInitialized) cancelMotion(stage)
         val playMotion = ValueAnimator.areAnimatorsEnabled() && (announce != null || !::scroll.isInitialized)
-        val animateContents = playMotion && !swipe
+        val animateContents = playMotion
         val departing = if (playMotion && ::sheet.isInitialized && sheet.isLaidOut) sheet else null
         val outgoingBounds = departing?.let { Rect(it.left, it.top, it.right, it.bottom) }
         val focused = currentFocus?.tag as? String
@@ -349,7 +349,7 @@ class WrappedActivity : Activity() {
         val accent = section.accent
         fun chapterLabel(item: Section) = if (item == Section.ACTIVITY && !canGuess) "Top" else item.title
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            val lightSurface = section != Section.STREAK && section != Section.RECAP
+            val lightSurface = section != Section.STREAK && section != Section.RECAP && section != Section.SLEEP
             isAppearanceLightStatusBars = lightSurface
             isAppearanceLightNavigationBars = lightSurface
         }
@@ -791,53 +791,41 @@ class WrappedActivity : Activity() {
                 if (report.days < 14) lineText("Quietest weekdays are ranked after two full weeks.", 13f, muted)
             }
             Section.SLEEP -> {
-                title("Your sleep in logs")
+                title("You & the snooze button.")
                 val sleep = recap.sleep
                 if (sleep == null) {
                     hero("No nights recorded", 38f)
-                    lineText("Sleep tracking is enabled. Saved nights will appear here.")
+                    lineText("Your sleep story starts with your first saved night.")
                 } else {
-                    val hours = sleep.averageMinutes / 60
-                    val minutes = sleep.averageMinutes % 60
-                    val duration = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
-                    val spokenDuration = if (hours > 0) "${quantity(hours, "hour")} ${quantity(minutes, "minute")}"
-                        else quantity(minutes, "minute")
+                    fun duration(minutes: Int) = "${minutes / 60}h ${minutes % 60}m"
+                    fun spoken(minutes: Int) = "${quantity(minutes / 60, "hour")} ${quantity(minutes % 60, "minute")}"
+                    val same = sleep.shortest.minutes == sleep.longest.minutes
                     content.addView(stack().apply {
-                        setPadding(dp(14), dp(10), dp(14), dp(10))
+                        tag = "story-art"
+                        setPadding(dp(16), dp(16), dp(16), dp(16))
                         setBackgroundColor(WrappedPrint.paper)
-                        addView(label("Average recorded duration", 13f, ink))
-                        addView(label(duration, 50f, accent).apply {
+                        addView(label(if (sleep.nights == 1) "Your one recorded night" else "Longest recorded sleep", 14f, WrappedPrint.ink))
+                        addView(label(duration(sleep.longest.minutes), 52f, 0xff4a3577.toInt()).apply {
                             typeface = posterTypeface
-                            contentDescription = spokenDuration
+                            contentDescription = spoken(sleep.longest.minutes)
                         })
-                        addView(label("${quantity(sleep.nights, "night")} recorded", 16f, ink))
-                        val sources = listOf(
-                            Triple("Estimated by phone", sleep.estimated, 0xff716098.toInt()),
-                            Triple("Imported from Health Connect", sleep.imported, accent),
-                            Triple("Entered or edited by you", sleep.edited, 0xffad718b.toInt()),
-                        ).filter { it.second > 0 }
-                        addView(row().apply {
-                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                            sources.forEach { (_, count, tint) ->
-                                addView(View(this@WrappedActivity).apply { setBackgroundColor(tint) },
-                                    LinearLayout.LayoutParams(0, -1, count.toFloat()).apply { marginEnd = dp(2) })
-                            }
-                        }, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(7) })
-                        sources.forEach { (source, count, tint) ->
-                            addView(View(this@WrappedActivity).apply {
-                                setBackgroundColor(0x401c1713)
-                            }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(6) })
-                            addView(row().apply {
-                                minimumHeight = dp(29)
-                                addView(View(this@WrappedActivity).apply { setBackgroundColor(tint) },
-                                    LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(5) })
-                                addView(label(source, 14f, ink), LinearLayout.LayoutParams(0, -2, 1f))
-                                addView(label(count.toString(), 14f, ink).apply { typeface = Theme.semibold })
-                            })
-                        }
-                        if (animateContents) arrive(this, 170L, 700, rise = -25, tilt = 4f)
-                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-                    lineText("One completed sleep interval per recorded date in this recap year.", 13f, muted)
+                        addView(label("${date(sleep.longest.day)}${if (sleep.longest.ties > 1) " · ${sleep.longest.ties} nights tied" else ""}", 14f, WrappedPrint.ink))
+                        addView(label(if (sleep.nights == 1) "The sleep story starts here." else if (same) "Same duration to the minute." else "Do not disturb. You meant it.", 14f, WrappedPrint.ink))
+                        if (animateContents) arrive(this, 120L, 720, rise = 32, tilt = -5f)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                    if (sleep.nights > 1 && !same) content.addView(stack().apply {
+                        tag = "story-art"
+                        setPadding(dp(16), dp(12), dp(16), dp(12))
+                        setBackgroundColor(WrappedPrint.orange)
+                        addView(label("Shortest recorded sleep", 14f, WrappedPrint.ink))
+                        addView(label(duration(sleep.shortest.minutes), 34f, WrappedPrint.ink).apply {
+                            typeface = posterTypeface; contentDescription = spoken(sleep.shortest.minutes)
+                        })
+                        addView(label("${date(sleep.shortest.day)}${if (sleep.shortest.ties > 1) " · ${sleep.shortest.ties} nights tied" else " · A short night on the record."}", 13f, WrappedPrint.ink))
+                        if (animateContents) arrive(this, 330L, 620, rise = 20, tilt = 4f)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                    lineText("Your nightly average · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
+                    lineText("Based on ${quantity(sleep.nights, "saved night")} in this recap year. Includes estimates and edits.", 13f, muted)
                 }
             }
             Section.RECAP -> {

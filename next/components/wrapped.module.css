@@ -523,3 +523,90 @@
 .soundtrack { display: flex; align-items: center; gap: 0; min-width: 0; }
 .soundtrackName { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .65rem; font-weight: 600; opacity: .8; }
 @media (max-width: 385px) { .soundtrackName { display: none; } }
+
+/* Each chapter has its own printed object and a deliberate reveal. */
+.sleepHighlights { display: grid; gap: .8rem; position: relative; margin: .75rem 4px .65rem 0; }
+.sleepLongest, .sleepShortest { border: 1px solid var(--black); box-shadow: 4px 5px 0 var(--accent); padding: 1rem 1.1rem; color: var(--black); }
+.sleepLongest { background: var(--paper); transform-origin: 15% 85%; }
+.sleepLongest > strong { display: block; font-size: clamp(3rem, 14vw, 5.8rem); letter-spacing: -.07em; line-height: 1.05; color: var(--accent); font-weight: 950; }
+.sleepLongest > p:first-child, .sleepShortest p { font-size: .8rem; font-weight: 750; margin: 0 0 .25rem; }
+.sleepLongest > span, .sleepShortest span { font-size: .8rem; }
+.sleepShortest { background: var(--orange); display: flex; align-items: center; justify-content: space-between; gap: 1rem; transform-origin: 85% 15%; }
+.sleepShortest strong { font-size: clamp(1.9rem, 8vw, 3rem); letter-spacing: -.06em; line-height: 1; font-weight: 950; }
+.sleepShortest > div { min-width: 0; }
+.sleepShortest > div:last-child { max-width: 44%; }
+.sleepAverage { display: flex; justify-content: space-between; gap: .8rem; border-top: 1px dashed var(--rule); padding-top: .6rem; font-size: .85rem; }
+.sleepAverage strong { white-space: nowrap; }
+.sleepOrbit { position: absolute; pointer-events: none; right: 4%; top: -2rem; display: flex; align-items: baseline; gap: .3rem; color: var(--accent); opacity: .13; font-weight: 950; }
+.sleepOrbit span { font-size: 3.5rem; }
+.sleepOrbit span:nth-child(2) { font-size: 5rem; }
+.sleepOrbit span:nth-child(3) { font-size: 7rem; }
+.scroll[data-section="top"] .motionPrint i { clip-path: polygon(50% 0,61% 25%,85% 15%,75% 39%,100% 50%,75% 61%,85% 85%,61% 75%,50% 100%,39% 75%,15% 85%,25% 61%,0 50%,25% 39%,15% 15%,39% 25%); border: 0; background: currentColor; right: -7rem; top: -7rem; }
+.scroll[data-section="opening"] .motionPrint i { border-style: dashed; border-width: 8px; }
+.scroll[data-section="streak"] .motionPrint i { border-width: 18px; border-style: dashed; top: -12rem; right: -12rem; }
+.scroll[data-section="months"] .motionPrint { height: 14rem; }
+.scroll[data-section="months"] .motionPrint i { border-radius: 50%; border-style: double; border-width: 36px; }
+.scroll[data-section="weekdays"] .motionPrint i { border-style: dotted; border-width: 15px; }
+.scroll[data-section="sleep"] .motionPrint { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the sheet readable under the finger; let its artifacts perform on arrival. */
+  .scroll[data-swipe] .copy > *, .scroll[data-swipe] .titleWord > span { animation: none; }
+  .scroll[data-swipe] .cardScene { animation: trophy-deal 850ms var(--ease-out) 180ms both; }
+  .scroll .calendarMonth { animation: calendar-deal 760ms var(--ease-out) both; animation-delay: calc(130ms + var(--tile) * 45ms); }
+  .scroll .calendarMonth i[data-logged="true"] { animation: ink-pop 420ms var(--ease-out) both; animation-delay: calc(300ms + var(--tile) * 45ms + var(--cell) * 8ms); }
+  .scroll .cardScene { animation: trophy-deal 850ms var(--ease-out) 100ms both; }
+  .scroll .guess button { animation: ballot-land 650ms var(--ease-out) both; animation-delay: calc(140ms + var(--tile) * 110ms); }
+  .scroll .streakTrail span { animation: chain-link 620ms var(--ease-out) both, chain-wave 4s ease-in-out infinite; animation-delay: calc(140ms + var(--tile) * 30ms), calc(1600ms + var(--tile) * 65ms); }
+  .scroll .barTrack > span { animation: tower-rise 950ms var(--ease-out) both; animation-delay: calc(180ms + var(--tile) * 48ms); }
+  .scroll .weekdayTrack i { animation: rank-in 950ms var(--ease-out) both; animation-delay: calc(200ms + var(--tile) * 75ms); }
+  .scroll .sleepLongest { animation: night-deal 850ms var(--ease-out) 120ms both; }
+  .scroll .sleepShortest { animation: night-deal 850ms var(--ease-out) 360ms both; animation-direction: normal; }
+  .scroll .sleepOrbit span { animation: snooze-float 5s ease-in-out infinite alternate; }
+  .scroll .sleepOrbit span:nth-child(2) { animation-delay: -1.5s; }
+  .scroll .sleepOrbit span:nth-child(3) { animation-delay: -3s; }
+  .scroll .recapPoster { animation: ticket-feed 1050ms var(--ease-out) both; }
+  .scroll[data-swipe] .recapPoster { animation: ticket-feed 1050ms var(--ease-out) 100ms both; }
+}
+@keyframes calendar-deal {
+  from { transform: perspective(700px) translate(0, 28px) rotateX(-55deg) rotateZ(-5deg); opacity: .5; }
+  70% { transform: perspective(700px) translateY(-2px) rotateX(3deg); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes ink-pop { from { transform: scale(.5) rotate(25deg); opacity: .2; } 70% { transform: scale(1.12); opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes trophy-deal {
+  from { transform: perspective(900px) translate(15%, 35px) rotateY(-38deg) rotateZ(9deg) scale(.92); opacity: .5; }
+  70% { transform: perspective(900px) rotateY(3deg) rotateZ(-2deg) scale(1.02); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes chain-link { from { transform: perspective(500px) translateY(-24px) rotateX(80deg) rotate(-12deg); opacity: .25; } 70% { transform: translateY(2px) rotate(3deg); opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes chain-wave { 0%, 65%, 100% { translate: 0 0; } 80% { translate: 0 -5px; } }
+@keyframes tower-rise { from { transform: scaleY(.08) skewX(-12deg); opacity: .5; } 75% { transform: scaleY(1.03) skewX(2deg); opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes night-deal { from { transform: translateY(35px) rotate(-7deg) scale(.94); opacity: .5; } 70% { transform: translateY(-3px) rotate(1deg); opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes snooze-float { to { transform: translate(-8px, -16px) rotate(8deg); } }
+@media (max-height: 650px) {
+  .sleepHighlights { gap: .65rem; margin-block: .5rem; }
+  .sleepLongest, .sleepShortest { padding: .65rem .8rem; }
+  .sleepLongest > strong { font-size: 3.1rem; }
+  .sleepShortest strong { font-size: 2rem; }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .sleepHighlights { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: stretch; }
+  .sleepShortest { display: block; }
+  .sleepShortest > div:last-child { max-width: none; margin-top: .6rem; }
+  .sleepAverage { grid-column: 1 / -1; margin-block: .3rem 0 !important; }
+}
+:is(.story, .scroll, .preview, .swipeSurface)[data-section="sleep"] { --surface: #272151; --ink: var(--paper); --accent: #d8c9ff; }
+.sleepLongest > strong { color: #4a3577; }
+@media (max-height: 650px) {
+  .sleepHighlights { gap: .55rem; }
+  .sleepLongest, .sleepShortest { padding: .55rem .75rem; }
+  .sleepLongest > strong { font-size: 2.8rem; }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .sleepHighlights { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .65fr); gap: .75rem; }
+  .sleepHighlights:not(:has(.sleepShortest)) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .sleepAverage { grid-column: auto; display: flex; flex-direction: column; justify-content: center; border-top: 0; border-left: 1px dashed var(--rule); padding: .5rem 0 .5rem .75rem; }
+  .sleepAverage strong { font-size: 1.65rem; }
+  .sleepLongest > strong { font-size: 2.65rem; }
+  .slide[data-section="sleep"] h2 { font-size: 1.65rem; }
+}

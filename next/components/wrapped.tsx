@@ -54,36 +54,25 @@ function WeekdayPrint({ report }: { report: NonNullable<WrappedRecap["weekdays"]
 }
 
 function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
-  const hours = Math.floor(sleep.averageMinutes / 60);
-  const minutes = sleep.averageMinutes % 60;
-  const duration = hours ? `${hours}h ${minutes}m` : `${minutes}m`;
-  const spokenDuration = [hours && quantity(hours, "hour"), quantity(minutes, "minute")].filter(Boolean).join(" ");
-  const sources = [
-    ["Estimated by phone", sleep.estimated, "#716098"],
-    ["Imported from Health Connect", sleep.imported, "#4a3577"],
-    ["Entered or edited by you", sleep.edited, "#ad718b"],
-  ] as const;
-  const recorded = sources.filter(([, count]) => count > 0);
+  const duration = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  const same = sleep.shortest.minutes === sleep.longest.minutes;
+  const spoken = (minutes: number) => `${quantity(Math.floor(minutes / 60), "hour")} ${quantity(minutes % 60, "minute")}`;
   return <>
-    <div className={styles.sleepPrint}>
-      <div className={styles.sleepLead}>
-        <p className={styles.period}>Average recorded duration</p>
-        <p className={`${styles.hero} ${styles.sleepDuration}`}>
-          <span className={styles.sr}>{spokenDuration}</span>
-          <span aria-hidden>{duration.split(" ").map(part => <span key={part}>{part.slice(0, -1)}<small>{part.at(-1)}</small></span>)}</span>
-        </p>
-        <p>{quantity(sleep.nights, "night")} recorded</p>
+    <div className={styles.sleepOrbit} aria-hidden><span>z</span><span>z</span><span>Z</span></div>
+    <div className={styles.sleepHighlights}>
+      <div className={styles.sleepLongest}>
+        <p>{sleep.nights === 1 ? "Your one recorded night" : "Longest recorded sleep"}</p>
+        <strong aria-label={spoken(sleep.longest.minutes)}>{duration(sleep.longest.minutes)}</strong>
+        <p>{formatDate(sleep.longest.day)}{sleep.longest.ties > 1 ? ` · ${sleep.longest.ties} nights tied` : ""}</p>
+        <span>{sleep.nights === 1 ? "The sleep story starts here." : same ? "Same duration to the minute." : "Do not disturb. You meant it."}</span>
       </div>
-      <div className={styles.sleepSources}>
-        <div className={styles.sleepStrip} aria-hidden>{recorded.map(([label, count, tint]) =>
-          <i key={label} style={{ background: tint, flexGrow: count }} />
-        )}</div>
-        <dl>{recorded.map(([label, count, tint]) =>
-          <div key={label}><dt><i aria-hidden style={{ background: tint }} />{label}</dt><dd>{number.format(count)}</dd></div>
-        )}</dl>
-      </div>
+      {sleep.nights > 1 && !same && <div className={styles.sleepShortest}>
+        <div><p>Shortest recorded sleep</p><strong aria-label={spoken(sleep.shortest.minutes)}>{duration(sleep.shortest.minutes)}</strong></div>
+        <div><p>{formatDate(sleep.shortest.day)}</p><span>{sleep.shortest.ties > 1 ? `${sleep.shortest.ties} nights tied` : "A short night on the record."}</span></div>
+      </div>}
+      <p className={styles.sleepAverage}>Your nightly average <strong aria-label={spoken(sleep.averageMinutes)}>{duration(sleep.averageMinutes)}</strong></p>
     </div>
-    <p className={styles.note}>One completed sleep interval per recorded date in this recap year.</p>
+    <p className={styles.note}>Based on {quantity(sleep.nights, "saved night")} in this recap year. Includes estimates and edits.</p>
   </>;
 }
 
@@ -97,12 +86,14 @@ function StoryDigits({ value }: { value: string }) {
 }
 
 function CountUp({ value, instant = false }: { value: number; instant?: boolean }) {
+  const revealed = useRef(false);
   const [visible, setVisible] = useState(() =>
     !instant && typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: no-preference)").matches ? 0 : value
   );
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (instant || preference.matches) {
+    if (instant || preference.matches || revealed.current) {
+      revealed.current = true;
       setVisible(value);
       return;
     }
@@ -112,6 +103,7 @@ function CountUp({ value, instant = false }: { value: number; instant?: boolean 
       const progress = Math.max(0, Math.min(1, (now - start) / 900));
       setVisible(Math.round(value * (1 - (1 - progress) ** 3)));
       if (progress < 1) frame = requestAnimationFrame(tick);
+      else revealed.current = true;
     }
     frame = requestAnimationFrame(tick);
     const finish = () => {
@@ -427,7 +419,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }
   if (recap.sleep) {
     slides.push({
-      id: "sleep", label: "Sleep", title: "Your sleep in logs",
+      id: "sleep", label: "Sleep", title: "You & the snooze button.",
       body: <SleepPrint sleep={recap.sleep} />,
     });
   }
@@ -511,10 +503,9 @@ function WrappedStory({ activities, today, demo, onDone }: {
   function navigate(target: number, drag?: number) {
     if (target < 0 || target > slides.length - 1 || target === index) return;
     if (showingGuess && target > slides.findIndex(section => section.id === "top")) setGuess("");
-    const swipe = drag !== undefined;
     const swipeSheet = !keyboardMotion.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setSwipeFrom(swipeSheet ? (incoming.current?.clientWidth ?? 0) * Math.sign(target - index) + (drag ?? 0) : undefined);
-    setInstantMotion(swipe || keyboardMotion.current);
+    setInstantMotion(keyboardMotion.current);
     const nextDirection = target > index ? "forward" : "back";
     leaveScene(nextDirection, swipeSheet);
     setDirection(nextDirection);

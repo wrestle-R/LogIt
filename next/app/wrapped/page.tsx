@@ -8,6 +8,7 @@ export const metadata: Metadata = {
 };
 
 const questions = [
+  { question: "What music plays during Wrapped?", answer: "Wrapped plays short highlight clips. Use the speaker to mute or resume, and Next song to change tracks. Chill is by Alex McCulloch (Pro Sensory), released under CC0 on OpenGameArt.org. The other four tracks are owner-provided song excerpts, not CC0 music. Music stops when you close Wrapped." },
   {
     question: "When can I open Wrapped?",
     answer: "Open Wrapped above your activities in LogIt. Your current-year recap updates as you log, including today. If this year is empty and you have an earlier year with logs, you can open that recap from the empty screen.",
@@ -38,7 +39,7 @@ const questions = [
   },
   {
     question: "When does the sleep chapter appear?",
-    answer: "On the web it appears when the year has saved sleep summaries. Android also shows it for the current year when sleep tracking is enabled and there are no nights to summarize yet. The chapter uses up to one completed sleep interval per recorded date, including valid nights that ended today. It counts edited entries, Health Connect imports and phone estimates separately.",
+    answer: "On the web it appears when the year has saved sleep summaries. Android also shows it for the current year when sleep tracking is enabled and there are no nights to summarize yet. The chapter uses up to one completed sleep interval per recorded date, including valid nights that ended today. It shows your shortest and longest recorded nights with dates, plus the average across saved nights. Ties are preserved; one saved night is shown without inventing a comparison. Estimates and edited entries are included.",
   },
   {
     question: "Can anyone else see my stats here?",
