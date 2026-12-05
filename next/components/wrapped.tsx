@@ -164,6 +164,10 @@ function WrappedStory({ activities, today, demo, onDone }: {
           <p>Most logged</p>
           <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
           <p>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
+          {leadersTied > 1 && shortlist(leaders.slice(0, leadersTied))}
+          {leadersTied > leaders.length && <p className={styles.note}>
+            And {quantity(leadersTied - leaders.length, "more activity", "more activities")} tied.
+          </p>}
         </div>}
         <dl className={styles.recap}>
           <div><dt>Days logged</dt><dd>{number.format(days)}</dd></div>

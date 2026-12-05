@@ -421,6 +421,11 @@ class WrappedActivity : Activity() {
                     lineText("Most logged", 13f, muted)
                     hero(if (recap.leadersTied > 1) "${recap.leadersTied} activities tied" else it.name, 37f)
                     lineText(quantity(it.logs, "log") + if (recap.leadersTied > 1) " each" else "", 15f)
+                    if (recap.leadersTied > 1) leaderboard(recap.leaders.take(recap.leadersTied))
+                    if (recap.leadersTied > recap.leaders.size) {
+                        val remaining = quantity(recap.leadersTied - recap.leaders.size, "more activity", "more activities")
+                        lineText("And $remaining tied.", 13f, muted)
+                    }
                 }
                 listOf(
                     "Days logged" to number.format(recap.days),

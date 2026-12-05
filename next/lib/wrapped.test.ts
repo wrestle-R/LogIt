@@ -41,3 +41,14 @@ test("keeps a zero-log current year selectable without creating a streak or rank
   assert.equal(recap.busiestDay, null);
   assert.equal(recap.logs, 0);
 });
+
+test("reports all tied leaders even when the recap only shows the first four", () => {
+  const activities = ["Read", "Write", "Stretch", "Walk", "Cycle"].map((name, id) => ({
+    id: String(id), name, dailyCounts: { "2025-01-01": 2, "2025-02-01": 2 },
+  }));
+  const recap = prepareWrapped(activities, "2025-03-02").recap(2025);
+  assert.equal(recap.leadersTied, 5);
+  assert.equal(recap.leaders.length, 4);
+  assert.deepEqual(recap.busiestMonths, [0, 1]);
+  assert.deepEqual(recap.busiestDay, { day: "2025-01-01", logs: 10, ties: 2 });
+});
