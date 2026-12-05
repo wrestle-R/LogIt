@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -29,19 +30,31 @@ import java.util.Locale
 import kotlin.math.abs
 
 class WrappedActivity : Activity() {
-    private enum class Section(val title: String, val surface: Int, val nextLabel: String) {
-        OVERVIEW("Year", 0xfff8f3e5.toInt(), ""),
-        ACTIVITY("Guess", 0xfff6e971.toInt(), "Guess your top activity"),
-        STREAK("Streak", 0xff243bdb.toInt(), "See your streak"),
-        MONTHS("Months", 0xffffc4aa.toInt(), "See your months"),
-        RECAP("Recap", 0xfff8f3e5.toInt(), "See your recap"),
+    private enum class Section(
+        val title: String,
+        val accent: Int,
+        val artwork: IntArray,
+        val nextLabel: String,
+    ) {
+        COVER("Start", 0xffffb8dc.toInt(),
+            intArrayOf(0xff9e225b.toInt(), 0xffeb467f.toInt(), 0xffff9467.toInt()), ""),
+        OVERVIEW("Logs", 0xffb9caff.toInt(),
+            intArrayOf(0xff29228f.toInt(), 0xff4f6bff.toInt(), 0xffa396ff.toInt()), "Start recap"),
+        ACTIVITY("Guess", 0xfff5eb81.toInt(),
+            intArrayOf(0xff586b33.toInt(), 0xffb3ca4e.toInt(), 0xfff2ee89.toInt()), "Guess your top activity"),
+        STREAK("Streak", 0xffadc9ff.toInt(),
+            intArrayOf(0xff27397b.toInt(), 0xff3a67f4.toInt(), 0xff5fdedc.toInt()), "See your streak"),
+        MONTHS("Months", 0xffffc29c.toInt(),
+            intArrayOf(0xffa5382d.toInt(), 0xffe9603f.toInt(), 0xffffa370.toInt()), "See your months"),
+        RECAP("Recap", 0xffe9c6ff.toInt(),
+            intArrayOf(0xff462e80.toInt(), 0xff7152ce.toInt(), 0xffe298db.toInt()), "See your recap"),
     }
 
-    private var surface = 0xfff8f3e5.toInt()
-    private var ink = 0xff171822.toInt()
-    private var muted = ink
-    private var line = 0xff959081.toInt()
-    private var wash = 0xffebe6d8.toInt()
+    private val surface = 0xff14141b.toInt()
+    private val ink = 0xfff8f4e7.toInt()
+    private val muted = 0xffd4d1df.toInt()
+    private val line = 0xff858291.toInt()
+    private val wash = 0xff2d2d37.toInt()
 
     private var owner: String? = null
     private var pickedYear: Int? = null
@@ -132,10 +145,10 @@ class WrappedActivity : Activity() {
         minHeight = dp(48)
         minimumHeight = dp(48)
         setPadding(dp(10), dp(4), dp(10), dp(4))
-        setTextColor(if (filled) surface else ink)
+        setTextColor(if (filled || choice) surface else ink)
         background = android.graphics.drawable.RippleDrawable(
             ColorStateList.valueOf(if (filled) 0x30ffffff else 0x30171822),
-            if (choice) Theme.bordered(0xfffffdf5.toInt(), ink, dp(9).toFloat(), dp(1))
+            if (choice) Theme.shape(0xfff5eb81.toInt(), dp(9).toFloat())
             else Theme.shape(if (filled) ink else wash, dp(9).toFloat()),
             null,
         )
@@ -164,13 +177,40 @@ class WrappedActivity : Activity() {
                 for (i in 0 until month.lengthOfMonth()) {
                     val day = month.plusDays(i.toLong())
                     if (day > today) break
-                    paint.color = if (day in recap.loggedDates) accent else 0xffdedaca.toInt()
+                    paint.color = if (day in recap.loggedDates) accent else 0xff383742.toInt()
                     val column = (offset + i) % 7
                     val row = (offset + i) / 7
                     val x = left + column * size
                     val y = top + dp(17) + row * size
                     canvas.drawRect(x, y, x + size - 1, y + size - 1, paint)
                 }
+            }
+        }
+    }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+    private fun artwork(section: Section) = object : View(this) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private fun drawStrips(canvas: Canvas, x: Float, y: Float, width: Float, angle: Float) {
+            canvas.save()
+            canvas.translate(x, y)
+            canvas.rotate(angle)
+            canvas.skew(-.28f, 0f)
+            val step = width * .073f
+            repeat(6) { i ->
+                paint.color = section.artwork[i % 3]
+                paint.alpha = if (section == Section.COVER) 255 else 108
+                canvas.drawRect(i * step * .49f, i * step, width, i * step + step * .85f, paint)
+            }
+            canvas.restore()
+        }
+        override fun onDraw(canvas: Canvas) {
+            val cover = section == Section.COVER
+            if (cover) {
+                drawStrips(canvas, width * .58f, height * .10f, width * .96f, 38f)
+                drawStrips(canvas, width * -.46f, height * .72f, width * .93f, 38f)
+            } else {
+                drawStrips(canvas, width * .82f, height * -.01f, width * .51f, 26f)
+                drawStrips(canvas, width * -.34f, height * .83f, width * .55f, 26f)
             }
         }
     }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
@@ -184,6 +224,7 @@ class WrappedActivity : Activity() {
         val winner = recap.leaders.firstOrNull()
         val canGuess = recap.days > 1 && recap.leadersTied == 1 && recap.leaders.size > 1
         val sections = buildList {
+            if (recap.days > 1) add(Section.COVER)
             add(Section.OVERVIEW)
             if (recap.days > 1) add(Section.ACTIVITY)
             if ((recap.streak?.days ?: 0) > 1) add(Section.STREAK)
@@ -192,26 +233,11 @@ class WrappedActivity : Activity() {
         }
         position = position.coerceIn(sections.indices)
         val section = sections[position]
-        val onBlue = section == Section.STREAK
         val guessing = section == Section.ACTIVITY && canGuess && guess == null
-        surface = section.surface
-        ink = if (onBlue) 0xfffffbed.toInt() else 0xff171822.toInt()
-        muted = if (onBlue) 0xffebeaff.toInt() else 0xff4e4b42.toInt()
-        line = if (onBlue) 0xffa1adff.toInt() else 0xff958878.toInt()
-        wash = when (section) {
-            Section.STREAK -> 0xff4056df.toInt()
-            Section.ACTIVITY -> 0xffe9dc66.toInt()
-            Section.MONTHS -> 0xfff2b69e.toInt()
-            else -> 0xffebe6d8.toInt()
-        }
-        val accent = when (section) {
-            Section.OVERVIEW, Section.RECAP -> 0xff253fe4.toInt()
-            Section.MONTHS -> 0xff6a271c.toInt()
-            else -> ink
-        }
+        val accent = section.accent
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !onBlue
-            isAppearanceLightNavigationBars = !onBlue
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
         window.statusBarColor = surface
         window.navigationBarColor = surface
@@ -233,7 +259,12 @@ class WrappedActivity : Activity() {
             render("$feedback: ${winner?.name}, ${quantity(winner?.logs ?: 0, "log")}")
         }
 
-        val root = stack().apply { setBackgroundColor(surface) }
+        val root = stack()
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(surface)
+            addView(artwork(section), FrameLayout.LayoutParams(-1, -1))
+            addView(root, FrameLayout.LayoutParams(-1, -1))
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(bars.left + dp(16), bars.top + dp(6), bars.right + dp(16), bars.bottom + dp(8))
@@ -291,7 +322,7 @@ class WrappedActivity : Activity() {
         excludedSwipeTargets.clear()
         scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val content = stack().apply {
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = if (section == Section.COVER) Gravity.CENTER else Gravity.CENTER_VERTICAL
             setPadding(dp(5), dp(16), dp(5), dp(16))
         }
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
@@ -305,6 +336,7 @@ class WrappedActivity : Activity() {
         fun title(text: String) {
             content.addView(label(text, 25f, ink).apply {
                 typeface = Theme.semibold
+                if (section == Section.COVER) gravity = Gravity.CENTER
                 if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
                 slideHeading = this
             })
@@ -312,6 +344,7 @@ class WrappedActivity : Activity() {
         fun hero(text: String, size: Float = 55f) {
             content.addView(label(text, size, accent).apply {
                 typeface = Theme.semibold
+                if (section == Section.COVER) gravity = Gravity.CENTER
                 letterSpacing = -.045f
                 includeFontPadding = false
             })
@@ -328,6 +361,11 @@ class WrappedActivity : Activity() {
             lineText(if (current) "Year to date · Through ${date(today)}" else "January to December $year", 13f, muted)
         }
         when (section) {
+            Section.COVER -> {
+                title("Your year in LogIt")
+                hero(year.toString(), 85f)
+                if (current) lineText("Through ${date(today)}", 14f, muted)
+            }
             Section.OVERVIEW -> {
                 title(if (recap.logs == 0L) "No logs in $year" else "You logged on")
                 if (recap.logs > 0) {
@@ -502,6 +540,7 @@ class WrappedActivity : Activity() {
         }
 
         root.addView(row().apply {
+            setBackgroundColor(surface)
             if (position > 0) {
                 addView(control("←") { navigate(position - 1) }.apply {
                     tag = "previous"
@@ -514,7 +553,7 @@ class WrappedActivity : Activity() {
                     guess = null
                     pickedMonth = null
                     position = 0
-                    render("Year, step 1 of ${sections.size}")
+                    render("Start, step 1 of ${sections.size}")
                 }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
             }
             val next = sections.getOrNull(position + 1)
@@ -523,7 +562,7 @@ class WrappedActivity : Activity() {
                 next == Section.ACTIVITY && !canGuess -> "See top activities"
                 else -> next?.nextLabel ?: "Back to LogIt"
             }
-            addView(control(label, filled = !guessing, choice = guessing) {
+            addView(control(label, filled = !guessing) {
                 when {
                     guessing -> reveal("")
                     next == null -> finish()
@@ -534,7 +573,7 @@ class WrappedActivity : Activity() {
         gestureAction = { direction ->
             if (guessing && direction > 0) reveal("") else navigate(position + direction)
         }
-        setContentView(root)
+        setContentView(frame)
         ViewCompat.requestApplyInsets(root)
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()
         if (announce != null && ValueAnimator.areAnimatorsEnabled()) {
@@ -569,12 +608,16 @@ class WrappedActivity : Activity() {
                 if (start != null) {
                     val dx = event.x - start.first
                     val dy = event.y - start.second
-                    if (abs(dx) > dp(48) && abs(dx) > abs(dy) * 1.5f) {
+                    val swipe = abs(dx) > dp(48) && abs(dx) > abs(dy) * 1.5f
+                    val edge = (start.first - scroll.left) / scroll.width.coerceAtLeast(1)
+                    val tap = abs(dx) < dp(10) && abs(dy) < dp(10) && (edge < .16f || edge > .84f)
+                    if (swipe || tap) {
                         val cancel = MotionEvent.obtain(event)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
                         cancel.recycle()
-                        gestureAction(if (dx < 0) 1 else -1)
+                        val forward = if (swipe) dx < 0 else edge > .84f
+                        gestureAction(if (forward) 1 else -1)
                         return true
                     }
                 }
