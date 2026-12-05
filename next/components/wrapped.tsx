@@ -248,7 +248,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
       transform: swipe ? `translateX(${distance * 100}%)` : `translateX(${distance * 110}%) rotate(${distance * 5}deg)`,
       opacity: swipe ? 1 : .4,
     };
-    const timing = { duration: swipe ? 360 : 420, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" as const };
+    const timing = { duration: swipe ? 280 : 420, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" as const };
     let surface: HTMLElement | undefined;
     if (swipe && backdrop.current) {
       surface = document.createElement("i");
@@ -484,6 +484,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     if (!scroll) return;
     function update() {
       if (!scroll) return;
+      scroll.dataset.scrolled = String(scroll.scrollTop > 3);
       scroll.dataset.more = String(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop > 3);
     }
     const resize = new ResizeObserver(update);
@@ -634,7 +635,9 @@ function WrappedStory({ activities, today, demo, onDone }: {
               setPreviewIndex(canPreview ? target : undefined);
               sheet.closest<HTMLElement>(`.${styles.story}`)?.style.setProperty("--drag-x", `${travel}px`);
               sheet.style.transition = "none";
-              sheet.style.transform = `translateX(${travel}px)`;
+              const coverPull = !canPreview && slide.id === "cover";
+              sheet.toggleAttribute("data-cover-pull", coverPull);
+              sheet.style.transform = coverPull ? "none" : `translateX(${travel}px)`;
             }}
             onPointerCancel={event => {
               gesture.current = null;
