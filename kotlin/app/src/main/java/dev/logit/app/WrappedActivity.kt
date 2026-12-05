@@ -60,7 +60,7 @@ class WrappedActivity : Activity() {
 
     private var owner: String? = null
     private var pickedYear: Int? = null
-    private var position = 0
+    private var activeSection: Section? = null
     private var guess: String? = null
     private var pickedMonth: Int? = null
     private lateinit var today: LocalDate
@@ -79,7 +79,7 @@ class WrappedActivity : Activity() {
             return
         }
         pickedYear = state?.getInt("year")?.takeUnless { it == 0 }
-        position = state?.getInt("position") ?: 0
+        activeSection = Section.entries.firstOrNull { it.name == state?.getString("section") }
         guess = state?.getString("guess")
         pickedMonth = state?.getInt("month", -1)?.takeUnless { it < 0 }
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -116,7 +116,7 @@ class WrappedActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("owner", owner)
         pickedYear?.let { outState.putInt("year", it) }
-        outState.putInt("position", position)
+        outState.putString("section", activeSection?.name)
         outState.putString("guess", guess)
         pickedMonth?.let { outState.putInt("month", it) }
         super.onSaveInstanceState(outState)
@@ -207,8 +207,9 @@ class WrappedActivity : Activity() {
             if (recap.hasMonths) add(Section.MONTHS)
             if (recap.hasStory) add(Section.RECAP)
         }
-        position = position.coerceIn(sections.indices)
+        val position = sections.indexOf(activeSection).coerceAtLeast(0)
         val section = sections[position]
+        activeSection = section
         val guessing = section == Section.ACTIVITY && canGuess && guess == null
         val accent = section.accent
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -222,7 +223,7 @@ class WrappedActivity : Activity() {
             if (target !in sections.indices || target == position) return
             if (canGuess && guess == null && target > sections.indexOf(Section.ACTIVITY)) guess = ""
             val direction = if (target > position) 1 else -1
-            position = target
+            activeSection = sections[target]
             render("${sections[target].title}, step ${target + 1} of ${sections.size}", direction)
         }
 
@@ -265,7 +266,7 @@ class WrappedActivity : Activity() {
                     .setTitle("Recap year")
                     .setItems(history.years.map { if (it == today.year) "$it · Year to date" else it.toString() }.toTypedArray()) { _, index ->
                         pickedYear = history.years[index]
-                        position = 0
+                        activeSection = null
                         guess = null
                         pickedMonth = null
                         render("${pickedYear} recap")
@@ -374,7 +375,7 @@ class WrappedActivity : Activity() {
                     val previous = history.years[1]
                     content.addView(control("View $previous recap") {
                         pickedYear = previous
-                        position = 0
+                        activeSection = null
                         guess = null
                         pickedMonth = null
                         render("$previous recap")
@@ -582,7 +583,7 @@ class WrappedActivity : Activity() {
                 addView(control("Replay") {
                     guess = null
                     pickedMonth = null
-                    position = 0
+                    activeSection = null
                     render("Start, step 1 of ${sections.size}")
                 }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
             }
