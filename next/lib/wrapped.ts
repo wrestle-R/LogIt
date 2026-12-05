@@ -140,8 +140,15 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
       const streak = longestStreak(totals.keys());
       const leadersTied = leaders.filter(leader => leader.logs === leaders[0]?.logs).length;
       const inYear = nights.filter(({ day }) => Number(day.slice(0, 4)) === year);
+      const extremeNight = (longest: boolean) => {
+        const sorted = [...inYear].sort((a, b) => (longest ? b.duration - a.duration : a.duration - b.duration) || compareText(a.day, b.day));
+        const night = sorted[0];
+        return { day: night.day, minutes: Math.round(night.duration / 60_000), ties: inYear.filter(item => item.duration === night.duration).length };
+      };
       const sleep = inYear.length ? {
         nights: inYear.length,
+        shortest: extremeNight(false),
+        longest: extremeNight(true),
         averageMinutes: Math.round(inYear.reduce((sum, night) => sum + night.duration, 0) / inYear.length / 60_000),
         estimated: inYear.filter(night => night.source === 0).length,
         imported: inYear.filter(night => night.source === 1).length,

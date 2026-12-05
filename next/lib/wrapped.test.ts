@@ -136,7 +136,17 @@ test("uses saved nights, prioritizes edits, and excludes invalid, future and dup
     } },
   ], "2024-01-06", first + 5 * day);
   assert.deepEqual(history.years, [2024, 2023]);
-  assert.deepEqual(history.recap(2024).sleep, { nights: 3, averageMinutes: 420, estimated: 1, imported: 1, edited: 1 });
+  assert.deepEqual(history.recap(2024).sleep, { nights: 3, averageMinutes: 420, shortest: { day: "2024-01-02", minutes: 360, ties: 1 }, longest: { day: "2024-01-01", minutes: 480, ties: 1 }, estimated: 1, imported: 1, edited: 1 });
   assert.equal(history.recap(2023).sleep?.nights, 1);
   assert.equal(prepareWrapped([{ id: "label-only", name: "Sleep" }], "2024-01-06").recap(2024).sleep, null);
+});
+
+
+test("sleep highlights retain tied dates and handle a single saved night", () => {
+  const night = (hours: number, day: number) => ({ bedtime: Date.UTC(2024, 0, day) - hours * 3600000, wakeTime: Date.UTC(2024, 0, day) });
+  const sleep = prepareWrapped([{ id: "s", name: "S", sleepSummaries: { "2024-01-01": night(9, 1), "2024-01-02": night(5, 2), "2024-01-03": night(9, 3), "2024-01-04": night(5, 4) } }], "2024-01-05").recap(2024).sleep!;
+  assert.deepEqual(sleep.longest, { day: "2024-01-01", minutes: 540, ties: 2 });
+  assert.deepEqual(sleep.shortest, { day: "2024-01-02", minutes: 300, ties: 2 });
+  const single = prepareWrapped([{ id: "s", name: "S", sleepSummaries: { "2024-01-01": night(7, 1) } }], "2024-01-05").recap(2024).sleep!;
+  assert.deepEqual(single.shortest, single.longest);
 });

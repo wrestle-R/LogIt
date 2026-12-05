@@ -15,12 +15,15 @@ internal data class WrappedWeekdays(
 ) {
     val quiet get() = weekdays.sumOf { it.quiet }
 }
+internal data class WrappedSleepNight(val day: LocalDate, val minutes: Int, val ties: Int)
 internal data class WrappedSleep(
     val nights: Int,
     val averageMinutes: Int,
     val estimated: Int,
     val imported: Int,
     val edited: Int,
+    val shortest: WrappedSleepNight,
+    val longest: WrappedSleepNight,
 )
 internal data class WrappedRecap(
     val year: Int,
@@ -121,6 +124,12 @@ internal class Wrapped(
         )
         val peak = months.max()
         val inYear = nights.filter { it.day.year == year }
+        fun extremeNight(longest: Boolean): WrappedSleepNight {
+            val sorted = inYear.sortedWith(if (longest) compareByDescending<Night> { it.duration }.thenBy { it.day }
+                else compareBy<Night> { it.duration }.thenBy { it.day })
+            val night = sorted.first()
+            return WrappedSleepNight(night.day, ((night.duration + 30_000L) / 60_000L).toInt(), inYear.count { it.duration == night.duration })
+        }
         val sleep = inYear.takeIf { it.isNotEmpty() }?.let {
             WrappedSleep(
                 nights = it.size,
@@ -128,6 +137,8 @@ internal class Wrapped(
                 estimated = it.count { night -> night.summary.sourcePriority == 0 },
                 imported = it.count { night -> night.summary.sourcePriority == 1 },
                 edited = it.count { night -> night.summary.sourcePriority == 2 },
+                shortest = extremeNight(false),
+                longest = extremeNight(true),
             )
         }
         return WrappedRecap(

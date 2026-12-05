@@ -124,7 +124,7 @@ class WrappedTest {
             )),
         ), LocalDate.parse("2024-01-06"), nowMillis = first + 5 * day)
         assertEquals(listOf(2024, 2023), history.years)
-        assertEquals(WrappedSleep(3, 420, 1, 1, 1), history.recap(2024).sleep)
+        assertEquals(WrappedSleep(3, 420, 1, 1, 1, WrappedSleepNight(LocalDate.parse("2024-01-02"), 360, 1), WrappedSleepNight(LocalDate.parse("2024-01-01"), 480, 1)), history.recap(2024).sleep)
         assertEquals(1, history.recap(2023).sleep?.nights)
     }
 
@@ -137,4 +137,17 @@ class WrappedTest {
         assertNull(enabled.recap(2024).sleep)
         assertEquals(false, Wrapped(habits, today).recap(2024).showSleep)
     }
+    @Test fun sleepHighlightsKeepTiesAndSingleNights() {
+        fun night(day: Int, hours: Int): SleepSummary {
+            val wake = java.time.Instant.parse("2024-01-${day.toString().padStart(2, '0')}T08:00:00Z").toEpochMilli()
+            return SleepSummary(wake - hours * 3_600_000L, wake)
+        }
+        val habit = Habit("s", "Rest", sleepSummaries = mapOf("2024-01-01" to night(1, 9), "2024-01-02" to night(2, 5), "2024-01-03" to night(3, 9)))
+        val sleep = Wrapped(listOf(habit), LocalDate.parse("2024-01-05")).recap(2024).sleep!!
+        assertEquals(WrappedSleepNight(LocalDate.parse("2024-01-01"), 540, 2), sleep.longest)
+        assertEquals(WrappedSleepNight(LocalDate.parse("2024-01-02"), 300, 1), sleep.shortest)
+        val single = Wrapped(listOf(habit.copy(sleepSummaries = mapOf("2024-01-01" to night(1, 9)))), LocalDate.parse("2024-01-05")).recap(2024).sleep!!
+        assertEquals(single.shortest, single.longest)
+    }
+
 }
