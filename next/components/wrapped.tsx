@@ -15,7 +15,7 @@ const narrowMonth = new Intl.DateTimeFormat(undefined, { month: "narrow", timeZo
 const shortMonth = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
 const dateFromKey = (key: string) => new Date(key + "T00:00:00Z");
 const monthDate = (index: number) => new Date(Date.UTC(2000, index, 1));
-const keepDatesTogether = (text: string) => text.replace(/(?<=\p{L}) (?=\d)|(?<=\d) (?=\p{L})/gu, "\u00a0");
+const keepDatesTogether = (text: string) => text.replace(/(\p{L}) (?=\d)|(\d) (?=\p{L})/gu, "$1$2\u00a0");
 const formatDate = (key: string) => keepDatesTogether(date.format(dateFromKey(key)));
 const formatRange = (start: string, end: string) =>
   keepDatesTogether(date.formatRange(dateFromKey(start), dateFromKey(end)));
@@ -88,12 +88,12 @@ function ActivityCard({ activity, total }: { activity: WrappedRecap["leaders"][n
             <span className={styles.cardLabel}>
               <span>Most logged</span><span className={styles.flipChip}>Streak <Repeat2 size={13} aria-hidden /></span>
             </span>
-            <strong>{activity.name}</strong>
+            <strong className={styles.cardName} title={activity.name}>{activity.name}</strong>
             <span className={styles.cardStats}><b>{quantity(activity.logs, "log")}</b> {percent.format(activity.logs / total)} of your logs</span>
           </span>
           <span className={styles.cardBack} aria-hidden={!flipped}>
             <span className={styles.cardLabel}>
-              <span>{activity.name}<small>Best streak</small></span><span className={styles.flipChip}>Logs <Repeat2 size={13} aria-hidden /></span>
+              <span><span className={styles.cardContext} title={activity.name}>{activity.name}</span><small>Best streak</small></span><span className={styles.flipChip}>Logs <Repeat2 size={13} aria-hidden /></span>
             </span>
             <strong>{quantity(activity.streak.days, "day")}</strong>
             <span className={styles.cardStats}>{formatRange(activity.streak.start, activity.streak.end)}
@@ -315,6 +315,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     });
   }
   if (recap.chapters.story) {
+    const shownTies = Math.min(2, leadersTied);
     slides.push({
       id: "recap", label: "Recap", title: `Your ${year} in LogIt`, tone: "paper", body: <div className={styles.recapPoster}>
         {top && <div className={styles.recapLead}>
@@ -323,9 +324,9 @@ function WrappedStory({ activities, today, demo, onDone }: {
             <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
           </div>
           <p className={styles.recapCount}>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
-          {leadersTied > 1 && shortlist(leaders.slice(0, leadersTied))}
-          {leadersTied > leaders.length && <p className={styles.note}>
-            And {quantity(leadersTied - leaders.length, "more activity", "more activities")} tied.
+          {leadersTied > 1 && shortlist(leaders.slice(0, shownTies))}
+          {leadersTied > shownTies && <p className={styles.note}>
+            And {quantity(leadersTied - shownTies, "more activity", "more activities")} tied.
           </p>}
         </div>}
         <dl className={styles.recap}>

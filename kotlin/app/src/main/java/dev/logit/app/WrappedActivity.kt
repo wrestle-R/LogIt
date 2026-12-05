@@ -1,5 +1,7 @@
 package dev.logit.app
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.res.ColorStateList
@@ -347,7 +349,13 @@ class WrappedActivity : Activity() {
         })
 
         excludedSwipeTargets.clear()
-        scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
+        scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(9))
+            scrollBarSize = dp(2)
+        }
         val content = stack().apply {
             gravity = if (section == Section.COVER) Gravity.TOP else Gravity.CENTER_VERTICAL
             setPadding(dp(5), dp(if (section == Section.COVER) 44 else 16), dp(5), dp(20))
@@ -513,7 +521,8 @@ class WrappedActivity : Activity() {
                 val streak = checkNotNull(recap.streak)
                 val activity = checkNotNull(recap.activityStreak)
                 title("Longest streak")
-                hero(number.format(streak.days), 78f)
+                val compact = resources.configuration.screenHeightDp <= 650
+                hero(number.format(streak.days), if (compact) 64f else 78f)
                 lineText("days in a row", 21f, ink, bold = true)
                 lineText(range(streak), 15f, ink, bold = true)
                 lineText("At least one log each day", 14f, muted)
@@ -522,7 +531,7 @@ class WrappedActivity : Activity() {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         setImageResource(R.drawable.wrapped_streak)
-                    }, LinearLayout.LayoutParams(-1, dp(if (resources.configuration.screenHeightDp <= 650) 92 else 146)))
+                    }, LinearLayout.LayoutParams(-1, dp(if (compact) 70 else 146)))
                 } else content.addView(row().apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     setPadding(0, dp(9), 0, dp(9))
@@ -667,11 +676,12 @@ class WrappedActivity : Activity() {
                         background = Theme.bordered(0xff101812.toInt(), 0xff405747.toInt(), dp(5).toFloat(), dp(1))
                     }, LinearLayout.LayoutParams(-2, -2))
                     poster.addView(band, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-                    if (tied) recap.leaders.take(recap.leadersTied).forEach {
+                    val shownTies = recap.leadersTied.coerceAtMost(2)
+                    if (tied) recap.leaders.take(shownTies).forEach {
                         poster.addView(posterText(it.name, 13f, ink))
                     }
-                    if (recap.leadersTied > recap.leaders.size) {
-                        val remaining = quantity(recap.leadersTied - recap.leaders.size, "more activity", "more activities")
+                    if (recap.leadersTied > shownTies) {
+                        val remaining = quantity(recap.leadersTied - shownTies, "more activity", "more activities")
                         poster.addView(posterText("And $remaining tied.", 12f, muted))
                     }
                 }
@@ -765,9 +775,23 @@ class WrappedActivity : Activity() {
             departing.setBackgroundColor(surface)
             stage.overlay.add(departing)
             departing.layout(outgoingBounds.left, outgoingBounds.top, outgoingBounds.right, outgoingBounds.bottom)
-            departing.animate().alpha(0f).translationX((-direction * dp(18)).toFloat()).setDuration(180)
-                .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f))
-                .withEndAction { stage.overlay.remove(departing) }.start()
+            val width = outgoingBounds.width()
+            val height = outgoingBounds.height()
+            ValueAnimator.ofInt(0, width).apply {
+                duration = 180
+                interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
+                addUpdateListener {
+                    val offset = it.animatedValue as Int
+                    departing.clipBounds = if (direction > 0) Rect(0, 0, width - offset, height)
+                        else Rect(offset, 0, width, height)
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        stage.overlay.remove(departing)
+                    }
+                })
+                start()
+            }
         }
         ViewCompat.requestApplyInsets(root)
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()

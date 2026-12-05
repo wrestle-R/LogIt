@@ -82,7 +82,7 @@
 
 .stage { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 .leaving { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.leaving .scroll { height: 100%; overflow: hidden; pointer-events: none; }
+.leaving .scroll { height: 100%; overflow: hidden; pointer-events: none; background: var(--surface); }
 .leaving .scroll * { animation: none !important; transition: none !important; }
 .scroll { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
 .slide { min-height: 100%; display: grid; align-items: center; }
@@ -347,6 +347,14 @@
 .cardLabel { display: flex; gap: .6rem; align-items: start; justify-content: space-between; font-size: .79rem; font-weight: 800; }
 .cardLabel > span:first-child { min-width: 0; }
 .cardLabel small { display: block; color: #dbff5b; font-size: .73rem; }
+.cardFaces .cardName, .cardContext {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.cardContext { -webkit-line-clamp: 1; }
 .flipChip { display: inline-flex; align-items: center; gap: .25rem; flex: none; border: 1px solid currentColor; border-radius: 2rem; padding: .15rem .45rem; }
 .cardFaces strong { font-size: clamp(2rem, 7vw, 3.75rem); font-weight: 900; letter-spacing: -.055em; line-height: 1; }
 .cardStats { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .7rem; border-top: 1px solid #18221c44; padding-top: .55rem; font-size: .8rem; font-weight: 650; }
@@ -361,6 +369,10 @@
 @media (max-height: 600px) {
   .cardScene { margin-block: .65rem 1.25rem; }
   .cardFront, .cardBack { min-height: 8.6rem; gap: .55rem; }
+  .slide[data-section="streak"] .number { font-size: clamp(3.4rem, 16vw, 5rem); }
+  .slide[data-section="streak"] .runDates { margin-top: .6rem; }
+  .slide[data-section="streak"] .detail { margin-top: .45rem; }
+  .streakArt { height: clamp(4.1rem, 16vh, 7rem); }
 }
 
 .digits { display: inline-block; padding-block: .07em; margin-block: -.07em; overflow: clip; }
@@ -380,8 +392,8 @@
   .ambient { transition: background-color 420ms var(--ease-out); }
   .coverArt, .artTiles { transition: opacity 260ms var(--ease-out); }
   .leaving .scroll { animation: leave-chapter .18s var(--ease-out) both; }
-  .leaving[data-direction="back"] { --exit-shift: 1.15rem; }
-  .leaving[data-direction="forward"] { --exit-shift: -1.15rem; }
+  .leaving[data-direction="back"] { --exit-shift: .7rem; --exit-crop: inset(0 0 0 100%); }
+  .leaving[data-direction="forward"] { --exit-shift: -.7rem; --exit-crop: inset(0 100% 0 0); }
   .artTiles i[data-lit="true"] { animation: stamp 280ms var(--ease-out) both; animation-delay: calc(var(--tile) * 7ms); }
   .streakArt { animation: chain-settle 480ms var(--ease-out) 80ms both; }
   .streakTrail span { animation: stamp .24s var(--ease-out) both; animation-delay: calc(80ms + var(--tile) * 18ms); }
@@ -431,8 +443,8 @@
 @keyframes rim-sweep { from { transform: translateX(-112%); } to { transform: translateX(112%); } }
 
 @keyframes leave-chapter {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateX(var(--exit-shift)); }
+  from { clip-path: inset(0); transform: none; }
+  to { clip-path: var(--exit-crop); transform: translateX(var(--exit-shift)); }
 }
 @keyframes poster-arrive {
   from { opacity: .45; transform: translateY(.4rem) scale(.98); }

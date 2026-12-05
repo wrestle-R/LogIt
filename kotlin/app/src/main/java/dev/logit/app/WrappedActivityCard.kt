@@ -3,6 +3,7 @@ package dev.logit.app
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -23,6 +24,11 @@ internal class WrappedActivityCard(
 ) : LinearLayout(context) {
     private var flipped = false
     private val eyebrow = text(14f, strong = true)
+    private val contextName = text(12f, strong = true).apply {
+        text = activity
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
     private val flipChip = text(12f, strong = true)
     private val heading = text(38f, strong = true).apply { letterSpacing = -.05f }
     private val detail = text(14f)
@@ -43,7 +49,11 @@ internal class WrappedActivityCard(
         setPadding(wrappedDp(18), wrappedDp(15), wrappedDp(18), wrappedDp(15))
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(eyebrow, LayoutParams(0, -2, 1f))
+            addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(contextName)
+                addView(eyebrow)
+            }, LayoutParams(0, -2, 1f))
             addView(flipChip.apply { setPadding(wrappedDp(7), wrappedDp(4), wrappedDp(7), wrappedDp(4)) })
         })
         addView(heading, LayoutParams(-1, -2).apply { topMargin = wrappedDp(9); bottomMargin = wrappedDp(10) })
@@ -68,10 +78,14 @@ internal class WrappedActivityCard(
             cornerRadius = wrappedDp(18).toFloat()
             setStroke(wrappedDp(1), if (flipped) 0xffa3c768.toInt() else 0xfffff7ce.toInt())
         }
-        eyebrow.text = if (flipped) "$activity · Best streak" else "Most logged"
+        contextName.visibility = if (flipped) VISIBLE else GONE
+        contextName.setTextColor(ink)
+        eyebrow.text = if (flipped) "Best streak" else "Most logged"
         flipChip.text = if (flipped) "Logs ↻" else "Streak ↻"
         flipChip.background = Theme.bordered(0x00000000, ink, wrappedDp(18).toFloat(), wrappedDp(1))
         stamps.visibility = if (flipped) VISIBLE else INVISIBLE
+        heading.maxLines = if (flipped) Int.MAX_VALUE else 2
+        heading.ellipsize = if (flipped) null else TextUtils.TruncateAt.END
         heading.text = if (flipped) streak else activity
         detail.text = if (flipped) dates else logSummary
         listOf(eyebrow, flipChip, heading, detail).forEach { it.setTextColor(ink) }
