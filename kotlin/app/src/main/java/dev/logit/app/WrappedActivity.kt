@@ -154,11 +154,12 @@ class WrappedActivity : Activity() {
         minHeight = dp(48)
         minimumHeight = dp(48)
         setPadding(dp(10), dp(4), dp(10), dp(4))
-        setTextColor(if (filled) surface else ink)
+        val paperButton = activeSection == Section.COVER || activeSection == Section.RECAP
+        setTextColor(if (filled && paperButton) WrappedPrint.paper else if (filled) surface else ink)
         background = android.graphics.drawable.RippleDrawable(
             ColorStateList.valueOf(if (choice) 0x48f8d779 else if (filled) 0x40161812 else 0x30ffffff),
             if (choice) Theme.bordered(WrappedPrint.paper, ink, 0f, dp(1))
-            else Theme.bordered(if (filled) ink else surface, ink, dp(24).toFloat(), dp(1)),
+            else Theme.bordered(if (filled && paperButton) WrappedPrint.ink else if (filled) ink else surface, ink, dp(24).toFloat(), dp(1)),
             null,
         )
         setOnClickListener { action() }
@@ -404,7 +405,8 @@ class WrappedActivity : Activity() {
         when (section) {
             Section.COVER -> {
                 val compact = resources.configuration.screenHeightDp <= 650
-                title("Your year\nin logs.", if (compact) 46f else 59f)
+                val coverSize = if (compact) 47f else 59f
+                title("Your year\nin logs.", if (resources.configuration.fontScale > 1.3f) coverSize * .83f else coverSize)
                 content.addView(FrameLayout(this).apply {
                     addView(ImageView(context).apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -424,7 +426,7 @@ class WrappedActivity : Activity() {
                     }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
                         marginEnd = dp(8)
                     })
-                }, LinearLayout.LayoutParams(-1, dp(if (compact) 238 else 310)).apply { topMargin = dp(3) })
+                }, LinearLayout.LayoutParams(-1, dp(if (compact) 252 else 318)).apply { topMargin = dp(10) })
             }
             Section.OVERVIEW -> {
                 title(if (recap.logs == 0L) "No logs in $year" else "You logged on")
@@ -724,6 +726,24 @@ class WrappedActivity : Activity() {
                 recap.busiestDay?.let { day ->
                     peak("Peak day", "${quantity(day.logs, "log")} on ${date(day.day)}",
                         if (day.ties > 1) "One of ${day.ties} days tied" else null)
+                }
+                if (resources.configuration.fontScale < 1.35f) {
+                    poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
+                    poster.addView(row().apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                        setPadding(0, dp(5), 0, 0)
+                        val peak = recap.months.max()
+                        recap.months.forEach { total ->
+                            addView(stack().apply {
+                                repeat(3) { band ->
+                                    addView(View(context).apply {
+                                        setBackgroundColor(if (total.toDouble() / peak > band / 3.0)
+                                            WrappedPrint.ink else 0x301c1713)
+                                    }, LinearLayout.LayoutParams(-1, dp(3)).apply { bottomMargin = dp(2) })
+                                }
+                            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(2) })
+                        }
+                    })
                 }
                 content.addView(poster, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             }

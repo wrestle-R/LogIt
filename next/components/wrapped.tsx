@@ -5,7 +5,7 @@ import { prepareWrapped, type WrappedRecap } from "@/lib/wrapped";
 import styles from "./wrapped.module.css";
 
 type Activities = Parameters<typeof prepareWrapped>[0];
-type Slide = { id: string; label: string; title: string; tone: string; body: ReactNode };
+type Slide = { id: string; label: string; title: string; body: ReactNode };
 
 const number = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
@@ -198,7 +198,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   </ul>;
   const historyNote = <p className={styles.note}>Includes activities you still track.</p>;
   const slides: Slide[] = [{
-    id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`, tone: "paper",
+    id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`,
     body: logs ? <>
       <div className={styles.number} data-hero="overview"><CountUp value={days} /><small>{days === 1 ? "day" : "days"}</small></div>
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
@@ -215,7 +215,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }];
   if (recap.chapters.story) {
     slides.unshift({
-      id: "cover", label: "Start", title: "Your year in logs.", tone: "cover",
+      id: "cover", label: "Start", title: "Your year in logs.",
       body: <>
         <div className={styles.coverPrint}>
           <div className={styles.coverStamp}>
@@ -228,7 +228,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }
   if (top && recap.chapters.story) {
     slides.push({
-      id: "top", label: canGuess ? "Guess" : "Top", title: showingGuess ? "What did you log most?" : "Your most-logged activity", tone: "lemon",
+      id: "top", label: canGuess ? "Guess" : "Top", title: showingGuess ? "What did you log most?" : "Your most-logged activity",
       body: showingGuess ? <div className={styles.guess}>
         <p>Pick an activity to reveal your top card.</p>
         {options.map((activity, index) => <button key={activity.id} onClick={() => reveal(activity.id)}
@@ -255,7 +255,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   if (streak && activityStreak && recap.chapters.streak) {
     const sameRun = streak.start === activityStreak.start && streak.end === activityStreak.end;
     slides.push({
-      id: "streak", label: "Streak", title: "Longest streak", tone: "cobalt", body: <>
+      id: "streak", label: "Streak", title: "Longest streak", body: <>
         <div className={styles.number}><StoryDigits value={number.format(streak.days)} /><small>days in a row</small></div>
         <p className={styles.runDates}>{formatRange(streak.start, streak.end)}</p>
         <p>At least one log each day</p>
@@ -275,7 +275,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }
   if (recap.chapters.months) {
     slides.push({
-      id: "months", label: "Months", title: busiestMonths.length > 1 ? "Months tied for most logs" : "Most logged month", tone: "peach", body: <>
+      id: "months", label: "Months", title: busiestMonths.length > 1 ? "Months tied for most logs" : "Most logged month", body: <>
         <p className={styles.hero}>{peakSummary}</p>
         <p>{quantity(months[peakMonth], "log")}{busiestMonths.length > 1 ? " each" : ""}</p>
         <ol className={styles.chart} aria-label="Logs by month">
@@ -311,7 +311,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   if (recap.chapters.story) {
     const shownTies = Math.min(2, leadersTied);
     slides.push({
-      id: "recap", label: "Recap", title: `Your ${year} in LogIt`, tone: "paper", body: <div className={styles.recapPoster}>
+      id: "recap", label: "Recap", title: `Your ${year} in LogIt`, body: <div className={styles.recapPoster}>
         <div className={styles.ticketYear}><strong>{year}</strong><span>Your year<br />in LogIt</span></div>
         {top && <div className={styles.recapLead}>
           <div>
@@ -343,6 +343,11 @@ function WrappedStory({ activities, today, demo, onDone }: {
               {busiestDay.ties > 1 && <span>One of {busiestDay.ties} days tied</span>}</dd>
           </div>}
         </dl>
+        <div className={styles.ticketStrip} aria-hidden>
+          {months.map((total, monthIndex) => <span key={monthIndex}>
+            {[0, 1, 2].map(row => <i key={row} data-printed={total > 0 && total / months[peakMonth] > row / 3} />)}
+          </span>)}
+        </div>
       </div>,
     });
   }
@@ -394,9 +399,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
       <Dialog.Overlay className={styles.overlay} />
       <Dialog.Content
         className={styles.story}
-        data-tone={slide.tone}
         data-section={slide.id}
-        data-answer={slide.id === "top" && !guessPrompt}
         onOpenAutoFocus={event => {
           event.preventDefault();
           result.current?.focus();
@@ -463,7 +466,9 @@ function WrappedStory({ activities, today, demo, onDone }: {
             <article className={styles.slide} data-direction={direction} data-section={slide.id}>
               <div className={styles.copy}>
                 {slide.id === "opening" && <p className={styles.period}>{yearToDate ? `Year to date · Through ${formatDate(today)}` : `January to December ${year}`}</p>}
-                <h2 className={slide.id === "recap" ? styles.sr : undefined} tabIndex={-1} ref={result}>{slide.title}</h2>
+                <h2 className={slide.id === "recap" ? styles.sr : undefined} tabIndex={-1} ref={result}>
+                  {slide.id === "cover" ? <><span>Your year</span>{" "}<span>in logs.</span></> : slide.title}
+                </h2>
                 {slide.body}
               </div>
             </article>

@@ -40,7 +40,24 @@
 .story[data-section="recap"] { --surface: var(--blue); --ink: var(--paper); --accent: var(--paper); }
 .story :is(button, select):focus-visible, .launch:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
-.header, .progress, .footer { padding-inline: var(--edge); }
+.header, .progress, .ticketStrip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; border-top: 1px dashed var(--ticket-rule); padding-top: .55rem; margin-top: .15rem; }
+.ticketStrip span { display: grid; gap: 2px; }
+.ticketStrip i { height: .21rem; background: #1c171320; }
+.ticketStrip i[data-printed="true"] { background: var(--black); }
+.story[data-section="recap"] .primary { color: var(--paper); background: var(--black); }
+@media (min-height: 700px) {
+  .slide[data-section="recap"] .copy { padding-top: 1.4rem; }
+  .recapPoster { padding: 1.2rem 1.1rem .95rem; }
+  .ticketYear { padding-bottom: .9rem; }
+  .ticketYear span { font-size: .95rem; }
+  .recapLead { padding-block: .7rem; }
+  .recapLead .hero { font-size: clamp(2.05rem, 9vw, 4rem); }
+  .recap > div { padding-block: .62rem; }
+  .recap dd { font-size: clamp(1.4rem, 6.8vw, 2.65rem); }
+  .recapPeaks > div { padding-block: .52rem; }
+  .ticketStrip i { height: .29rem; }
+}
+.footer { padding-inline: var(--edge); }
 .header { display: flex; align-items: center; justify-content: space-between; gap: .45rem; min-height: 44px; font-size: .91rem; font-weight: 850; letter-spacing: -.022em; }
 .header > div:last-child { display: flex; align-items: center; gap: .35rem; flex: none; }
 .header button, .yearControl select { min-height: 44px; min-width: 44px; cursor: pointer; color: inherit; }
@@ -65,7 +82,7 @@
 .copy { min-width: 0; padding: clamp(.8rem, 3vh, 2rem) var(--edge); overflow-wrap: anywhere; }
 .copy h2 { margin: 0 0 .45rem; font-size: clamp(1.9rem, 7vw, 3rem); font-weight: 900; line-height: .98; letter-spacing: -.065em; text-wrap: balance; }
 .copy h2:focus { outline: none; }
-.copy p { margin: .4rem 0; line-height: 1.32; }
+.copy p { margin: .4rem 0; line-height: 1.32; color: inherit; }
 .copy .period { color: var(--muted); font-size: .78rem; font-weight: 700; }
 .copy .note { font-size: .76rem; color: var(--muted); }
 .copy .number, .copy .hero { color: var(--accent); font-weight: 950; letter-spacing: -.077em; }
@@ -77,15 +94,16 @@
 
 .slide[data-section="cover"] { align-items: stretch; }
 .slide[data-section="cover"] .copy { display: flex; flex-direction: column; padding-top: clamp(1.1rem, 5vh, 3.4rem); padding-bottom: 0; }
-.slide[data-section="cover"] h2 { max-width: 10ch; font-size: clamp(3.3rem, 14vw, 6.4rem); font-weight: 950; line-height: .87; text-wrap: initial; letter-spacing: -.083em; position: relative; z-index: 1; }
+.slide[data-section="cover"] h2 { font-size: clamp(3.05rem, 15.8vw, 6.4rem); font-weight: 950; line-height: .87; text-wrap: initial; letter-spacing: -.083em; position: relative; z-index: 1; }
+.slide[data-section="cover"] h2 span { display: block; }
 .coverPrint {
   position: relative; display: grid; place-items: center end; flex: 1 0 230px; margin-inline: calc(-1 * var(--edge));
-  background: url("/wrapped-print.webp") center center / max(145%, 510px) auto no-repeat;
+  background: url("/wrapped-print.webp") center center / max(180%, 570px) auto no-repeat;
 }
 .coverStamp { padding: .65rem 1rem .75rem; margin-right: var(--edge); rotate: -6deg; background: var(--black); color: var(--paper); }
 .copy .coverStamp .period { color: inherit; margin-bottom: 0; }
 .copy .coverYear { margin: 0; font-size: clamp(3.3rem, 13vw, 6rem); font-weight: 950; letter-spacing: -.08em; line-height: .84; }
-.story[data-section="cover"] .primary { flex: 0 1 auto; padding-inline: 1.4rem; }
+.story[data-section="cover"] .primary { flex: 0 1 auto; padding-inline: 1.4rem; color: var(--paper); }
 
 .yearGrid { margin: .85rem 0 .25rem; padding-top: .55rem; border-top: 1px dashed var(--rule); }
 .calendar { width: min(100%, 31rem); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem .65rem; }
@@ -158,11 +176,12 @@
 .monthPicker { display: grid; gap: .25rem; font-size: .8rem; font-weight: 750; }
 .monthPicker select { color: var(--ink); background: #faf0d9; border: 1px solid var(--ink); min-height: 44px; max-width: 100%; padding: .3rem .6rem; }
 
+.slide[data-section="recap"] { align-items: start; }
 .slide[data-section="recap"] .copy { padding: .6rem max(12px, calc(var(--edge) - 6px)); }
 .recapPoster { --ticket-rule: #584b40a0; position: relative; padding: .8rem .85rem .65rem; background: var(--paper); color: var(--black); }
 .recapPoster::before { content: ""; position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 18px; height: 9px; border-radius: 0 0 9px 9px; background: var(--surface); }
 .ticketYear { display: flex; flex-wrap: wrap; align-items: end; gap: .27rem .7rem; padding-bottom: .5rem; }
-.ticketYear strong { font-size: clamp(2.75rem, 12vw, 5.9rem); line-height: .85; font-weight: 950; letter-spacing: -.095em; }
+.ticketYear strong { font-size: clamp(2.85rem, 16vw, 6.5rem); line-height: .85; font-weight: 950; letter-spacing: -.095em; }
 .ticketYear span { font-size: .78rem; font-weight: 850; line-height: 1.04; }
 .recapLead { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .24rem .55rem; padding: .44rem 0; border-block: 1px dashed var(--ticket-rule); }
 .recapLead > div { flex: 1 1 7rem; min-width: 0; }
