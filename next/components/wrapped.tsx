@@ -161,7 +161,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }
   if (top && recap.chapters.story) {
     slides.push({
-      id: "top", label: "Guess", title: showingGuess ? "What did you log most?" : "Your most-logged activity", tone: "lemon",
+      id: "top", label: canGuess ? "Guess" : "Top", title: showingGuess ? "What did you log most?" : "Your most-logged activity", tone: "lemon",
       body: showingGuess ? <div className={styles.guess}>
         <p>Tap your guess to reveal the answer.</p>
         {options.map((activity, index) => <button key={activity.id} onClick={() => reveal(activity.id)}

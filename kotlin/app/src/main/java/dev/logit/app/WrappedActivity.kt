@@ -213,6 +213,7 @@ class WrappedActivity : Activity() {
         activeSection = section
         val guessing = section == Section.ACTIVITY && canGuess && guess == null
         val accent = section.accent
+        fun chapterLabel(item: Section) = if (item == Section.ACTIVITY && !canGuess) "Top" else item.title
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -225,7 +226,7 @@ class WrappedActivity : Activity() {
             if (canGuess && guess == null && target > sections.indexOf(Section.ACTIVITY)) guess = ""
             val direction = if (target > position) 1 else -1
             activeSection = sections[target]
-            render("${sections[target].title}, step ${target + 1} of ${sections.size}", direction)
+            render("${chapterLabel(sections[target])}, step ${target + 1} of ${sections.size}", direction)
         }
 
         fun reveal(choice: String) {
@@ -284,7 +285,7 @@ class WrappedActivity : Activity() {
                 sections.forEachIndexed { index, item ->
                     val currentSection = index == position
                     addView(TextView(this@WrappedActivity).apply {
-                        text = item.title
+                        text = chapterLabel(item)
                         textSize = 11f
                         typeface = Theme.medium
                         gravity = Gravity.CENTER
@@ -294,7 +295,7 @@ class WrappedActivity : Activity() {
                         tag = "step-${item.name}"
                         isSelected = currentSection
                         isFocusable = true
-                        contentDescription = "${item.title}, step ${index + 1} of ${sections.size}"
+                        contentDescription = "${chapterLabel(item)}, step ${index + 1} of ${sections.size}"
                         val bar = Theme.shape(if (index <= position) accent else line, dp(2).toFloat())
                         bar.setBounds(0, 0, dp(25), dp(if (currentSection) 5 else 3))
                         setCompoundDrawables(null, bar, null, null)
