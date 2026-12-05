@@ -58,7 +58,7 @@ export default function WrappedGuide() {
           <dl className={styles.thresholds}>
             <div><dt>0 logged days</dt><dd>An empty recap. You can still choose an earlier year with logs.</dd></div>
             <div><dt>1 logged day</dt><dd>A short recap with the date, your total and the activities you logged.</dd></div>
-            <div><dt>2+ logged days</dt><dd>The full story starts with your calendar and ends with a summary. Extra chapters depend on your logs.</dd></div>
+            <div><dt>2+ logged days</dt><dd>You get the full story with a calendar, your most-logged activities and a summary. Extra chapters depend on your logs.</dd></div>
           </dl>
         </section>
         <section aria-labelledby="examples" className={styles.section}>
