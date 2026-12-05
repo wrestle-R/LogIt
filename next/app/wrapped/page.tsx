@@ -38,6 +38,12 @@ const questions = [
   },
 ];
 
+const examples = [
+  ["Ten logs on one day", "You get the short recap, even if those logs span several activities."],
+  ["One activity on Friday and Saturday", "You get the full story and a two-day streak. Wrapped shows your top activity directly."],
+  ["Two activities tie across January and February", "You get a shared top result and the months chapter. You get a streak chapter if any logged dates are consecutive."],
+];
+
 export default function WrappedGuide() {
   return (
     <main className={styles.guide}>
@@ -53,6 +59,12 @@ export default function WrappedGuide() {
             <div><dt>0 logged days</dt><dd>An empty recap. You can still choose an earlier year with logs.</dd></div>
             <div><dt>1 logged day</dt><dd>A short recap with the date, your total and the activities you logged.</dd></div>
             <div><dt>2+ logged days</dt><dd>The full story starts with your calendar and ends with a summary. Extra chapters depend on your logs.</dd></div>
+          </dl>
+        </section>
+        <section aria-labelledby="examples" className={styles.section}>
+          <h2 id="examples">A few examples</h2>
+          <dl className={styles.examples}>
+            {examples.map(([history, outcome]) => <div key={history}><dt>{history}</dt><dd>{outcome}</dd></div>)}
           </dl>
         </section>
         <section aria-labelledby="questions" className={styles.section}>

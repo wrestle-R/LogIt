@@ -51,3 +51,14 @@
 .questions summary::marker { color: #e9c6ff; }
 .questions summary:focus-visible { outline: 2px solid #e9c6ff; outline-offset: 3px; border-radius: .2rem; }
 .questions p { max-width: 46rem; padding: 0 .15rem 1.05rem; margin: 0; line-height: 1.6; color: #e3dbea; }
+
+.examples { margin-top: .65rem; }
+.examples > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: .4rem 1.15rem;
+  padding: .9rem .15rem;
+  border-bottom: 1px solid #f2d6ff38;
+}
+.examples dt { font-weight: 760; color: #cfcbff; }
+.examples dd { line-height: 1.55; }
