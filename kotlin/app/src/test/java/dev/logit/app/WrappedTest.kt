@@ -3,6 +3,7 @@ package dev.logit.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
@@ -78,5 +79,62 @@ class WrappedTest {
         assertEquals(1, history.recap(2025).streak?.days)
         assertEquals(1, history.recap(2026).streak?.days)
         assertEquals(false, history.recap(2026).hasStory)
+    }
+
+    @Test fun ranksWeekdayRatesWithinCompletedDatesAndPreservesTies() {
+        val logs = listOf(1, 2, 3, 6, 7, 10, 13, 14, 16).map { "2024-01-${it.toString().padStart(2, '0')}" }
+        val report = Wrapped(listOf(Habit("walk", "Walk", logs)), LocalDate.parse("2024-01-16"))
+            .recap(2024).weekdays!!
+        assertEquals(LocalDate.parse("2024-01-01"), report.start)
+        assertEquals(LocalDate.parse("2024-01-15"), report.end)
+        assertEquals(listOf(WrappedWeekday(0, 3, 2), WrappedWeekday(1, 2, 1)), report.weekdays.take(2))
+        assertEquals(listOf(3, 4), report.quietest)
+    }
+
+    @Test fun keepsSparseAndConsistentWeekdaysAndSkipsAnEmptyWindow() {
+        val activity = Habit("walk", "Walk", listOf("2023-12-31", "2024-01-01"))
+        fun report(today: String) = Wrapped(listOf(activity), LocalDate.parse(today)).recap(2024).weekdays
+        val sparse = report("2024-01-03")!!
+        assertEquals(2, sparse.days)
+        assertEquals(1, sparse.quiet)
+        assertEquals(emptyList<Int>(), sparse.quietest)
+        assertEquals(0, report("2024-01-02")!!.quiet)
+        assertNull(report("2024-01-01"))
+    }
+
+    @Test fun countsUniqueValidSleepIntervalsAndKeepsSourceCounts() {
+        val first = Instant.parse("2024-01-01T08:00:00Z").toEpochMilli()
+        val day = 86_400_000L
+        fun night(wake: Long, hours: Int) = SleepSummary(wake - hours * 3_600_000L, wake)
+        val history = Wrapped(listOf(
+            Habit("tracked", "Rest", sleepSummaries = mapOf(
+                "2023-12-31" to night(first - day, 7),
+                "2024-01-01" to night(first, 5),
+                "2024-01-02" to night(first + day, 6).copy(healthConnect = true),
+                "2024-01-03" to night(first + 2 * day, 7),
+                "2024-01-04" to night(first + 3 * day, 25),
+                "2024-01-05" to night(first + 4 * day, 0),
+                "2024-01-06" to night(first + 5 * day + 1, 6),
+                "2024-01-07" to night(first + 5 * day, 6),
+                "2024-02-30" to night(first + 4 * day, 6),
+            )),
+            Habit("duplicate", "Night notes", sleepSummaries = mapOf(
+                "2024-01-01" to night(first, 8).copy(edited = true, healthConnect = true),
+                "2024-01-03" to night(first + day, 6),
+            )),
+        ), LocalDate.parse("2024-01-06"), nowMillis = first + 5 * day)
+        assertEquals(listOf(2024, 2023), history.years)
+        assertEquals(WrappedSleep(3, 420, 1, 1, 1), history.recap(2024).sleep)
+        assertEquals(1, history.recap(2023).sleep?.nights)
+    }
+
+    @Test fun showsEnabledSleepWithoutInventingRecords() {
+        val today = LocalDate.parse("2024-01-06")
+        val habits = listOf(Habit("unrelated", "Sleep"))
+        val enabled = Wrapped(habits, today, sleepEnabled = true)
+        assertEquals(true, enabled.recap(2024).showSleep)
+        assertEquals(false, enabled.recap(2023).showSleep)
+        assertNull(enabled.recap(2024).sleep)
+        assertEquals(false, Wrapped(habits, today).recap(2024).showSleep)
     }
 }

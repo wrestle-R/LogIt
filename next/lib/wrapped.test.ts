@@ -82,3 +82,61 @@ test("does not offer an empty past year or carry a December streak into January"
   assert.equal(wrapped.recap(2026).streak?.days, 1);
   assert.equal(wrapped.recap(2026).chapters.story, false);
 });
+
+test("ranks weekday rates within the observed window and keeps exact ties", () => {
+  const completions = [1, 2, 3, 4, 6, 7, 10, 11, 13, 14, 16]
+    .map(day => `2024-01-${String(day).padStart(2, "0")}`);
+  const report = prepareWrapped([{ id: "walk", name: "Walk", completions }], "2024-01-16").recap(2024).weekdays!;
+  assert.equal(report.start, "2024-01-01");
+  assert.equal(report.end, "2024-01-15");
+  assert.deepEqual(report.weekdays.slice(0, 2), [
+    { weekday: 0, quiet: 2, dates: 3 }, { weekday: 1, quiet: 1, dates: 2 },
+  ]);
+  assert.deepEqual(report.quietest, [4]);
+  const tie = prepareWrapped([{ id: "walk", name: "Walk", completions }], "2024-01-15").recap(2024).weekdays!;
+  assert.deepEqual(tie.quietest, [4]);
+  const tied = prepareWrapped([{ id: "walk", name: "Walk", completions: completions.filter(day => day !== "2024-01-11" && day !== "2024-01-04") }], "2024-01-16").recap(2024).weekdays!;
+  assert.deepEqual(tied.quietest, [3, 4]);
+});
+
+test("starts after tracking began and handles sparse, consistent, and empty histories", () => {
+  const activity = { id: "walk", name: "Walk", completions: ["2023-12-31", "2024-01-01"] };
+  const report = prepareWrapped([activity], "2024-01-03").recap(2024).weekdays!;
+  assert.equal(report.start, "2024-01-01");
+  assert.equal(report.days, 2);
+  assert.equal(report.quiet, 1);
+  assert.deepEqual(report.quietest, []);
+  const consistent = prepareWrapped([activity], "2024-01-02").recap(2024).weekdays!;
+  assert.equal(consistent.quiet, 0);
+  assert.deepEqual(consistent.quietest, []);
+  assert.equal(prepareWrapped([activity], "2024-01-01").recap(2024).weekdays, null);
+  assert.equal(prepareWrapped([], "2024-01-16").recap(2024).weekdays, null);
+});
+
+test("uses saved nights, prioritizes edits, and excludes invalid, future and duplicate intervals", () => {
+  const first = Date.parse("2024-01-01T08:00:00Z");
+  const day = 86_400_000;
+  const night = (wakeTime: number, hours: number) => ({ bedtime: wakeTime - hours * 3_600_000, wakeTime });
+  const history = prepareWrapped([
+    { id: "label-only", name: "Sleep", completions: ["2024-01-01"] },
+    { id: "tracked", name: "Rest", sleepSummaries: {
+      "2023-12-31": night(first - day, 7),
+      "2024-01-01": night(first, 5),
+      "2024-01-02": { ...night(first + day, 6), healthConnect: true },
+      "2024-01-03": night(first + 2 * day, 7),
+      "2024-01-04": night(first + 3 * day, 25),
+      "2024-01-05": night(first + 4 * day, 0),
+      "2024-01-06": night(first + 5 * day + 1, 6),
+      "2024-01-07": night(first + 5 * day, 6),
+      "2024-02-30": night(first + 4 * day, 6),
+    } },
+    { id: "duplicate", name: "Night notes", sleepSummaries: {
+      "2024-01-01": { ...night(first, 8), healthConnect: true, edited: true },
+      "2024-01-03": night(first + day, 6),
+    } },
+  ], "2024-01-06", first + 5 * day);
+  assert.deepEqual(history.years, [2024, 2023]);
+  assert.deepEqual(history.recap(2024).sleep, { nights: 3, averageMinutes: 420, estimated: 1, imported: 1, edited: 1 });
+  assert.equal(history.recap(2023).sleep?.nights, 1);
+  assert.equal(prepareWrapped([{ id: "label-only", name: "Sleep" }], "2024-01-06").recap(2024).sleep, null);
+});

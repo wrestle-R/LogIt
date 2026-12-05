@@ -1,10 +1,18 @@
 import { shiftDay } from "./model.mjs";
 
+export type WrappedSleepSummary = {
+  bedtime: number;
+  wakeTime: number;
+  edited?: boolean;
+  healthConnect?: boolean;
+};
+
 type Activity = {
   id: string;
   name: string;
   completions?: readonly string[];
   dailyCounts?: Readonly<Record<string, number>>;
+  sleepSummaries?: Readonly<Record<string, WrappedSleepSummary>>;
 };
 
 type Streak = { start: string; end: string; days: number };
@@ -43,12 +51,63 @@ function longestStreak(days: Iterable<string>) {
   return best;
 }
 
-export function prepareWrapped(activities: readonly Activity[], today: string) {
+function quietWeekdays(first: string | undefined, year: number, today: string, totals: ReadonlyMap<string, number>) {
+  if (!first) return null;
+  const start = first > `${year}-01-01` ? first : `${year}-01-01`;
+  const end = year < Number(today.slice(0, 4)) ? `${year}-12-31` : shiftDay(today, -1);
+  if (start > end) return null;
+  const weekdays = Array.from({ length: 7 }, (_, weekday) => ({ weekday, dates: 0, quiet: 0 }));
+  let days = 0;
+  for (let day = start; day <= end; day = shiftDay(day, 1)) {
+    const weekday = weekdays[(new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7];
+    weekday.dates++;
+    if (!totals.has(day)) weekday.quiet++;
+    days++;
+  }
+  const compareRate = (a: typeof weekdays[number], b: typeof weekdays[number]) =>
+    a.quiet * b.dates - b.quiet * a.dates;
+  const peak = weekdays.reduce((best, row) => compareRate(row, best) > 0 ? row : best);
+  const quietest = days >= 14 && peak.quiet > 0
+    ? weekdays.filter(row => compareRate(row, peak) === 0).map(row => row.weekday)
+    : [];
+  return { start, end, days, weekdays, quietest, quiet: weekdays.reduce((total, row) => total + row.quiet, 0) };
+}
+
+function sleepNights(activities: readonly Activity[], today: string, now: number) {
+  const candidates = activities.flatMap(activity => Object.entries(activity.sleepSummaries ?? {})
+    .flatMap(([day, summary]) => {
+      if (!summary || !isCalendarDay(day) || day > today) return [];
+      const { bedtime, wakeTime, edited, healthConnect } = summary;
+      const duration = wakeTime - bedtime;
+      if (!Number.isSafeInteger(bedtime) || !Number.isSafeInteger(wakeTime) || bedtime <= 0 ||
+          wakeTime > now || duration < 60_000 || duration > 24 * 60 * 60_000) return [];
+      return [{ day, bedtime, wakeTime, duration, source: edited === true ? 2 : healthConnect === true ? 1 : 0 }];
+    }));
+  candidates.sort((a, b) => b.source - a.source || compareText(a.day, b.day) ||
+    b.duration - a.duration || a.bedtime - b.bedtime);
+  const days = new Set<string>();
+  const intervals = new Set<string>();
+  return candidates.filter(({ day, bedtime, wakeTime }) => {
+    const interval = `${bedtime}/${wakeTime}`;
+    if (days.has(day) || intervals.has(interval)) return false;
+    days.add(day);
+    intervals.add(interval);
+    return true;
+  });
+}
+
+export function prepareWrapped(activities: readonly Activity[], today: string, now = Date.now()) {
   const currentYear = Number(today.slice(0, 4));
   const years = new Set([currentYear]);
+  let first: string | undefined;
+  const nights = sleepNights(activities, today, now);
+  for (const { day } of nights) years.add(Number(day.slice(0, 4)));
   const history = activities.map(({ id, name, ...activity }) => {
     const days = activityDays(activity, today);
-    for (const day of days.keys()) years.add(Number(day.slice(0, 4)));
+    for (const day of days.keys()) {
+      years.add(Number(day.slice(0, 4)));
+      if (!first || day < first) first = day;
+    }
     return { id, name, days };
   });
 
@@ -80,8 +139,18 @@ export function prepareWrapped(activities: readonly Activity[], today: string) {
       const story = totals.size >= 2;
       const streak = longestStreak(totals.keys());
       const leadersTied = leaders.filter(leader => leader.logs === leaders[0]?.logs).length;
+      const inYear = nights.filter(({ day }) => Number(day.slice(0, 4)) === year);
+      const sleep = inYear.length ? {
+        nights: inYear.length,
+        averageMinutes: Math.round(inYear.reduce((sum, night) => sum + night.duration, 0) / inYear.length / 60_000),
+        estimated: inYear.filter(night => night.source === 0).length,
+        imported: inYear.filter(night => night.source === 1).length,
+        edited: inYear.filter(night => night.source === 2).length,
+      } : null;
       return {
         year,
+        weekdays: year <= currentYear ? quietWeekdays(first, year, today, totals) : null,
+        sleep,
         yearToDate: year === currentYear,
         logs: months.reduce((sum, count) => sum + count, 0),
         days: totals.size,

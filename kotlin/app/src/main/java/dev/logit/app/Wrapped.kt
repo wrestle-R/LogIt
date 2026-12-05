@@ -5,6 +5,23 @@ import java.time.LocalDate
 internal data class WrappedStreak(val start: LocalDate, val end: LocalDate, val days: Int)
 internal data class WrappedLeader(val id: String, val name: String, val logs: Long, val streak: WrappedStreak)
 internal data class WrappedPeakDay(val day: LocalDate, val logs: Long, val ties: Int)
+internal data class WrappedWeekday(val index: Int, val dates: Int, val quiet: Int)
+internal data class WrappedWeekdays(
+    val start: LocalDate,
+    val end: LocalDate,
+    val days: Int,
+    val weekdays: List<WrappedWeekday>,
+    val quietest: List<Int>,
+) {
+    val quiet get() = weekdays.sumOf { it.quiet }
+}
+internal data class WrappedSleep(
+    val nights: Int,
+    val averageMinutes: Int,
+    val estimated: Int,
+    val imported: Int,
+    val edited: Int,
+)
 internal data class WrappedRecap(
     val year: Int,
     val logs: Long,
@@ -18,6 +35,9 @@ internal data class WrappedRecap(
     val months: List<Long>,
     val busiestMonths: List<Int>,
     val busiestDay: WrappedPeakDay?,
+    val weekdays: WrappedWeekdays?,
+    val sleep: WrappedSleep?,
+    val showSleep: Boolean,
 ) {
     val hasStory get() = days >= 2
     val hasGuess get() = hasStory && leadersTied == 1 && activities > 1
@@ -25,7 +45,12 @@ internal data class WrappedRecap(
     val hasMonths get() = months.count { it > 0 } > 1
 }
 
-internal class Wrapped(activities: List<Habit>, private val today: LocalDate) {
+internal class Wrapped(
+    activities: List<Habit>,
+    private val today: LocalDate,
+    private val sleepEnabled: Boolean = false,
+    nowMillis: Long = System.currentTimeMillis(),
+) {
     private data class History(val id: String, val name: String, val days: Map<LocalDate, Long>)
 
     private val history = activities.map { activity ->
@@ -39,7 +64,36 @@ internal class Wrapped(activities: List<Habit>, private val today: LocalDate) {
         History(activity.id, activity.name, days)
     }
 
-    val years = (history.flatMap { activity -> activity.days.keys.map(LocalDate::getYear) } + today.year)
+    private data class Night(val day: LocalDate, val summary: SleepSummary) {
+        val duration get() = summary.wakeTime - summary.bedtime
+    }
+
+    private val firstLog = history.mapNotNull { it.days.keys.minOrNull() }.minOrNull()
+    private val nights = activities.flatMap { activity ->
+        activity.sleepSummaries.mapNotNull { (key, summary) ->
+            val day = validDay(key) ?: return@mapNotNull null
+            if (summary.bedtime <= 0 || summary.wakeTime <= summary.bedtime || summary.wakeTime > nowMillis ||
+                summary.wakeTime - summary.bedtime !in 60_000L..86_400_000L
+            ) return@mapNotNull null
+            Night(day, summary)
+        }
+    }.sortedWith(compareByDescending<Night> { it.summary.sourcePriority }.thenBy { it.day }
+        .thenByDescending { it.duration }.thenBy { it.summary.bedtime }).let { candidates ->
+        val days = mutableSetOf<LocalDate>()
+        val intervals = mutableSetOf<Pair<Long, Long>>()
+        candidates.filter { (day, summary) ->
+            val interval = summary.bedtime to summary.wakeTime
+            if (day in days || interval in intervals) false
+            else {
+                days.add(day)
+                intervals.add(interval)
+                true
+            }
+        }
+    }
+
+    val years = (history.flatMap { activity -> activity.days.keys.map(LocalDate::getYear) } +
+        nights.map { it.day.year } + today.year)
         .distinct().sortedDescending()
 
     private fun validDay(key: String): LocalDate? =
@@ -66,6 +120,16 @@ internal class Wrapped(activities: List<Habit>, private val today: LocalDate) {
             compareByDescending<Map.Entry<LocalDate, Long>> { it.value }.thenBy { it.key }
         )
         val peak = months.max()
+        val inYear = nights.filter { it.day.year == year }
+        val sleep = inYear.takeIf { it.isNotEmpty() }?.let {
+            WrappedSleep(
+                nights = it.size,
+                averageMinutes = ((it.sumOf(Night::duration) + it.size * 30_000L) / (it.size * 60_000L)).toInt(),
+                estimated = it.count { night -> night.summary.sourcePriority == 0 },
+                imported = it.count { night -> night.summary.sourcePriority == 1 },
+                edited = it.count { night -> night.summary.sourcePriority == 2 },
+            )
+        }
         return WrappedRecap(
             year = year,
             logs = months.sum(),
@@ -79,7 +143,36 @@ internal class Wrapped(activities: List<Habit>, private val today: LocalDate) {
             months = months,
             busiestMonths = months.indices.filter { months[it] > 0 && months[it] == peak },
             busiestDay = busiest?.let { WrappedPeakDay(it.key, it.value, totals.values.count { count -> count == it.value }) },
+            weekdays = quietWeekdays(year, totals),
+            sleep = sleep,
+            showSleep = sleep != null || (sleepEnabled && year == today.year),
         )
+    }
+
+    private fun quietWeekdays(year: Int, totals: Map<LocalDate, Long>): WrappedWeekdays? {
+        if (year > today.year || firstLog == null) return null
+        val start = maxOf(firstLog, LocalDate.of(year, 1, 1))
+        val end = if (year < today.year) LocalDate.of(year, 12, 31) else today.minusDays(1)
+        if (start > end) return null
+        val dates = IntArray(7)
+        val quiet = IntArray(7)
+        var day = start
+        var count = 0
+        while (day <= end) {
+            val index = day.dayOfWeek.value - 1
+            dates[index]++
+            if (day !in totals) quiet[index]++
+            count++
+            day = day.plusDays(1)
+        }
+        val rows = dates.indices.map { WrappedWeekday(it, dates[it], quiet[it]) }
+        val byRate = Comparator<WrappedWeekday> { a, b ->
+            (a.quiet * b.dates).compareTo(b.quiet * a.dates)
+        }
+        val peak = rows.maxWith(byRate)
+        val quietest = if (count >= 14 && peak.quiet > 0) rows.filter { byRate.compare(it, peak) == 0 }
+            .map { it.index } else emptyList()
+        return WrappedWeekdays(start, end, count, rows, quietest)
     }
 
     private fun longest(days: Set<LocalDate>): WrappedStreak? {
