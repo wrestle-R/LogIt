@@ -261,6 +261,40 @@ class WrappedActivity : Activity() {
         }
     }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
 
+    private fun movingPrint(color: Int, circular: Boolean) = object : View(this) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            alpha = 20
+            style = Paint.Style.STROKE
+        }
+        private var angle = 0f
+        private val orbit = ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 18000
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { angle = it.animatedValue as Float; invalidate() }
+        }
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (ValueAnimator.areAnimatorsEnabled()) orbit.start()
+        }
+        override fun onDetachedFromWindow() { orbit.cancel(); super.onDetachedFromWindow() }
+        override fun onDraw(canvas: Canvas) {
+            canvas.save()
+            canvas.translate(width + dp(20).toFloat(), dp(95).toFloat())
+            repeat(3) { index ->
+                canvas.save()
+                canvas.rotate(if (index == 1) -angle else angle)
+                val radius = dp(100 + index * 35).toFloat()
+                paint.strokeWidth = dp(5 + index * 5).toFloat()
+                if (circular) canvas.drawArc(-radius, -radius, radius, radius, 0f, 270f, false, paint)
+                else canvas.drawRect(-radius, -radius, radius, radius, paint)
+                canvas.restore()
+            }
+            canvas.restore()
+        }
+    }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+
     private fun render(announce: String? = null, direction: Int = 1) {
         chapterAnimators.toList().forEach { it.cancel() }
         chapterAnimators.clear()
@@ -320,6 +354,7 @@ class WrappedActivity : Activity() {
         val root = stack()
         val frame = FrameLayout(this).apply {
             setBackgroundColor(surface)
+            if (section != Section.COVER) addView(movingPrint(accent, section == Section.STREAK), FrameLayout.LayoutParams(-1, -1))
             addView(root, FrameLayout.LayoutParams(-1, -1))
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -842,14 +877,16 @@ class WrappedActivity : Activity() {
             stage.overlay.add(departing)
             departing.layout(outgoingBounds.left, outgoingBounds.top, outgoingBounds.right, outgoingBounds.bottom)
             val width = outgoingBounds.width()
-            val height = outgoingBounds.height()
-            chapterAnimators.add(ValueAnimator.ofInt(0, width).apply {
-                duration = 300
+            val startX = departing.translationX
+            val startRotation = departing.rotation
+            chapterAnimators.add(ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 500
                 interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
                 addUpdateListener {
-                    val offset = it.animatedValue as Int
-                    departing.clipBounds = if (direction > 0) Rect(0, 0, width - offset, height)
-                        else Rect(offset, 0, width, height)
+                    val progress = it.animatedValue as Float
+                    departing.translationX = startX + (-direction * width * 1.1f - startX) * progress
+                    departing.rotation = startRotation + (-direction * 5f - startRotation) * progress
+                    departing.alpha = 1f - progress * .6f
                 }
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
@@ -862,6 +899,10 @@ class WrappedActivity : Activity() {
         ViewCompat.requestApplyInsets(root)
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()
         if (playMotion) {
+            scroll.translationX = dp(100).toFloat() * direction
+            scroll.rotation = direction * 5f
+            scroll.animate().translationX(0f).rotation(0f).setDuration(600)
+                .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
             content.children.forEachIndexed { index, view ->
                 if (view.tag == "story-art") return@forEachIndexed
                 val isHero = view === heroStat
@@ -887,6 +928,12 @@ class WrappedActivity : Activity() {
     }
 
     private var gestureAction: (Int) -> Unit = {}
+    private var draggingChapter = false
+    private fun settleDrag() {
+        if (::scroll.isInitialized) scroll.animate().translationX(0f).rotation(0f)
+            .setDuration(300).setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
+        draggingChapter = false
+    }
     private fun View.containsTouch(event: MotionEvent): Boolean {
         val bounds = android.graphics.Rect()
         return getGlobalVisibleRect(bounds) && bounds.contains(event.rawX.toInt(), event.rawY.toInt())
@@ -895,9 +942,25 @@ class WrappedActivity : Activity() {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (!::scroll.isInitialized) return super.dispatchTouchEvent(event)
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> gesture =
-                if (scroll.containsTouch(event) && excludedSwipeTargets.none { it.containsTouch(event) }) event.x to event.y else null
-            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> gesture = null
+            MotionEvent.ACTION_DOWN -> {
+                draggingChapter = false
+                gesture = if (scroll.containsTouch(event) && excludedSwipeTargets.none { it.containsTouch(event) }) event.x to event.y else null
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> { gesture = null; settleDrag() }
+            MotionEvent.ACTION_MOVE -> {
+                val start = gesture
+                if (start != null) {
+                    val dx = event.x - start.first
+                    val dy = event.y - start.second
+                    if (!draggingChapter && abs(dy) > dp(12) && abs(dy) > abs(dx)) gesture = null
+                    else if (abs(dx) > dp(12) && abs(dx) > abs(dy) * 1.5f) draggingChapter = true
+                    if (draggingChapter && ValueAnimator.areAnimatorsEnabled()) {
+                        scroll.animate().cancel()
+                        scroll.translationX = dx * .8f
+                        scroll.rotation = dx / dp(100).toFloat()
+                    }
+                }
+            }
             MotionEvent.ACTION_UP -> {
                 val start = gesture
                 gesture = null
@@ -905,18 +968,20 @@ class WrappedActivity : Activity() {
                     val dx = event.x - start.first
                     val dy = event.y - start.second
                     val swipe = abs(dx) > dp(48) && abs(dx) > abs(dy) * 1.5f
-                    val edge = (start.first - scroll.left) / scroll.width.coerceAtLeast(1)
-                    val tap = abs(dx) < dp(10) && abs(dy) < dp(10) && (edge < .16f || edge > .84f)
-                    if (swipe || tap) {
+                    if (swipe && draggingChapter) {
                         val cancel = MotionEvent.obtain(event)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
                         cancel.recycle()
-                        val forward = if (swipe) dx < 0 else edge > .84f
+                        val forward = dx < 0
+                        val previous = scroll
                         gestureAction(if (forward) 1 else -1)
+                        if (previous === scroll) settleDrag()
+                        draggingChapter = false
                         return true
                     }
                 }
+                settleDrag()
             }
         }
         return super.dispatchTouchEvent(event)
