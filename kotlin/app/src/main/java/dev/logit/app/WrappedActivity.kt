@@ -10,6 +10,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -37,14 +39,17 @@ class WrappedActivity : Activity() {
     private val surface = 0xff221937.toInt()
     private val ink = 0xfffff7ef.toInt()
     private val muted = 0xffcbbbdc.toInt()
-    private val line = 0xff706080.toInt()
+    private val line = 0xff8d7ba3.toInt()
 
     private var owner: String? = null
     private var pickedYear: Int? = null
     private var position = 0
     private var guess: String? = null
+    private var pickedMonth: Int? = null
     private lateinit var today: LocalDate
     private lateinit var history: Wrapped
+    private var lastHabits: List<Habit>? = null
+    private val refresh: () -> Unit = { runOnUiThread { refreshHistory() } }
     private var gesture: Pair<Float, Float>? = null
     private lateinit var scroll: ScrollView
     private var excludedSwipeTargets = mutableListOf<View>()
@@ -59,6 +64,7 @@ class WrappedActivity : Activity() {
         pickedYear = state?.getInt("year")?.takeUnless { it == 0 }
         position = state?.getInt("position") ?: 0
         guess = state?.getString("guess")
+        pickedMonth = state?.getInt("month", -1)?.takeUnless { it < 0 }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
@@ -71,13 +77,28 @@ class WrappedActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (isFinishing) return
+        Store.observers.add(refresh)
+        refreshHistory()
+    }
+
+    override fun onPause() {
+        Store.observers.remove(refresh)
+        super.onPause()
+    }
+
+    private fun refreshHistory() {
+        if (isFinishing || isDestroyed) return
         val account = owner
         if (account == null || account != Store.trackingOwner()) {
             finish()
             return
         }
-        today = LocalDate.parse(Dates.today())
-        history = Wrapped(Store.habitsFor(account), today)
+        val day = LocalDate.parse(Dates.today())
+        val habits = Store.habitsFor(account)
+        if (::today.isInitialized && day == today && habits == lastHabits) return
+        today = day
+        lastHabits = habits
+        history = Wrapped(habits, day)
         render()
     }
 
@@ -86,6 +107,7 @@ class WrappedActivity : Activity() {
         pickedYear?.let { outState.putInt("year", it) }
         outState.putInt("position", position)
         outState.putString("guess", guess)
+        pickedMonth?.let { outState.putInt("month", it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -121,6 +143,8 @@ class WrappedActivity : Activity() {
     }
 
     private fun render(announce: String? = null) {
+        val focused = currentFocus?.tag as? String
+        var slideHeading: TextView? = null
         val year = pickedYear?.takeIf { it in history.years } ?: history.years.first()
         val recap = history.recap(year)
         val current = year == today.year
@@ -161,7 +185,13 @@ class WrappedActivity : Activity() {
             insets
         }
         root.addView(row().apply {
-            addView(label("LogIt Wrapped", 17f, ink).apply { typeface = Theme.semibold }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(stack().apply {
+                addView(label("LogIt Wrapped", 17f, ink).apply {
+                    typeface = Theme.semibold
+                    setPadding(0, 0, 0, 0)
+                })
+                if (current) addView(label("Year to date", 12f, accent).apply { setPadding(0, 0, 0, 0) })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(control(year.toString()) {
                 PrettyDialog.Builder(this@WrappedActivity)
                     .setTitle("Recap year")
@@ -169,10 +199,11 @@ class WrappedActivity : Activity() {
                         pickedYear = history.years[index]
                         position = 0
                         guess = null
+                        pickedMonth = null
                         render("${pickedYear} recap")
                     }
                     .show()
-            }.apply { contentDescription = "Recap year, $year" })
+            }.apply { contentDescription = "Recap year, $year"; tag = "year" })
             addView(control("×") { finish() }.apply { contentDescription = "Close Wrapped"; textSize = 22f },
                 LinearLayout.LayoutParams(dp(48), -2).apply { marginStart = dp(6) })
         })
@@ -189,6 +220,7 @@ class WrappedActivity : Activity() {
                         setTextColor(if (currentSection) accent else ink)
                         setPadding(dp(1), dp(5), dp(1), 0)
                         minHeight = dp(48)
+                        tag = "step-${item.name}"
                         isSelected = currentSection
                         isFocusable = true
                         contentDescription = "${item.title}, step ${index + 1} of ${sections.size}"
@@ -219,6 +251,7 @@ class WrappedActivity : Activity() {
             content.addView(label(text, 25f, ink).apply {
                 typeface = Theme.semibold
                 if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+                slideHeading = this
             })
         }
         fun hero(text: String, size: Float = 55f) {
@@ -227,6 +260,14 @@ class WrappedActivity : Activity() {
                 letterSpacing = -.045f
                 includeFontPadding = false
             })
+        }
+        fun leaderboard(leaders: List<WrappedLeader>) {
+            leaders.forEach { leader ->
+                content.addView(row().apply {
+                    addView(label(leader.name, 15f, ink), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(label(quantity(leader.logs, "log"), 14f, muted).apply { setPadding(dp(8), 0, 0, 0) })
+                })
+            }
         }
         if (section == Section.OVERVIEW || section == Section.RECAP) {
             content.addView(object : View(this) {
@@ -256,7 +297,11 @@ class WrappedActivity : Activity() {
                     hero(number.format(recap.days))
                     lineText("${quantity(recap.logs, "log")} across ${quantity(recap.activities, "activity", "activities")}.")
                     if (recap.days == 1) recap.busiestDay?.let { day ->
-                        lineText(date(day.day) + if (recap.activities == 1 && winner != null) " · ${winner.name}" else "")
+                        lineText(date(day.day))
+                        leaderboard(recap.leaders)
+                        if (recap.activities > recap.leaders.size) {
+                            lineText("And ${quantity(recap.activities - recap.leaders.size, "more activity", "more activities")}.", 13f, muted)
+                        }
                     }
                     lineText("Includes activities you still track.", 13f, muted)
                     if (sections.size > 1) lineText("Swipe or use Next.", 13f, muted)
@@ -266,6 +311,7 @@ class WrappedActivity : Activity() {
                         pickedYear = previous
                         position = 0
                         guess = null
+                        pickedMonth = null
                         render("$previous recap")
                     })
                 } else {
@@ -290,12 +336,7 @@ class WrappedActivity : Activity() {
                     }
                     hero(if (recap.leadersTied > 1) "${recap.leadersTied} activities tied" else winner.name, 40f)
                     lineText(quantity(winner.logs, "log") + if (recap.leadersTied > 1) " each" else "")
-                    recap.leaders.drop(if (recap.leadersTied > 1) 0 else 1).forEach { leader ->
-                        content.addView(row().apply {
-                            addView(label(leader.name, 15f, ink), LinearLayout.LayoutParams(0, -2, 1f))
-                            addView(label(quantity(leader.logs, "log"), 14f, muted))
-                        })
-                    }
+                    leaderboard(recap.leaders.drop(if (recap.leadersTied > 1) 0 else 1))
                 }
             }
             Section.STREAK -> {
@@ -318,20 +359,33 @@ class WrappedActivity : Activity() {
                 title(if (peaks.size > 1) "Months tied for most logs" else "Most logged month")
                 hero(if (peaks.size > 2) "${peaks.size} months tied" else peaks.joinToString(" & ") { month(it) }, 40f)
                 lineText(quantity(peakLogs, "log") + if (peaks.size > 1) " each" else "")
-                val selected = label("Tap a month to see its logs.", 14f, muted).apply {
-                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                val availableMonths = 0 until (if (current) today.monthValue else 12)
+                val initial = pickedMonth?.takeIf { it in availableMonths } ?: peaks.first()
+                fun caption(index: Int): String {
+                    val count = quantity(recap.months[index], "log")
+                    return "${month(index)} · $count" + if (current && index == today.monthValue - 1) " so far" else ""
+                }
+                val monthLabels = mutableListOf<TextView>()
+                lateinit var picker: Button
+                fun select(index: Int) {
+                    pickedMonth = index
+                    picker.text = caption(index)
+                    monthLabels.forEachIndexed { month, view ->
+                        view.setTextColor(if (month == index) accent else muted)
+                        view.paint.isUnderlineText = month == index
+                        view.invalidate()
+                    }
                 }
                 content.addView(row().apply {
                     recap.months.forEachIndexed { index, logs ->
-                        val available = !current || index < today.monthValue
-                        val count = quantity(logs, "log") + if (current && index == today.monthValue - 1) " so far" else ""
-                        val caption = "${month(index)} · $count"
+                        val available = index in availableMonths
                         addView(stack().apply {
                             gravity = Gravity.CENTER_HORIZONTAL
                             if (available) {
-                                contentDescription = caption
+                                contentDescription = caption(index)
                                 isFocusable = true
-                                setOnClickListener { selected.text = caption }
+                                setOnClickListener { select(index) }
+                                excludedSwipeTargets.add(this)
                             } else importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                             addView(LinearLayout(this@WrappedActivity).apply {
                                 gravity = Gravity.BOTTOM
@@ -339,14 +393,23 @@ class WrappedActivity : Activity() {
                                     setBackgroundColor(if (index in peaks) accent else line)
                                 }, LinearLayout.LayoutParams(-1, dp((64.0 * logs / peakLogs).toInt().coerceAtLeast(2))))
                             }, LinearLayout.LayoutParams(-1, dp(64)).apply { marginStart = dp(1); marginEnd = dp(1) })
-                            addView(label(month(index, TextStyle.NARROW), 11f, if (available) ink else line).apply {
+                            addView(View(this@WrappedActivity).apply { setBackgroundColor(muted) }, LinearLayout.LayoutParams(-1, dp(1)))
+                            addView(label(month(index, TextStyle.NARROW), 11f, muted).apply {
                                 gravity = Gravity.CENTER
                                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                            })
+                            }.also(monthLabels::add))
                         }, LinearLayout.LayoutParams(0, -2, 1f))
                     }
                 })
-                content.addView(selected)
+                lineText("Month details", 13f, muted)
+                picker = control(caption(initial)) {
+                    PrettyDialog.Builder(this)
+                        .setTitle("Month details")
+                        .setItems(availableMonths.map(::caption).toTypedArray()) { _, index -> select(index) }
+                        .show()
+                }.also(excludedSwipeTargets::add)
+                content.addView(picker, LinearLayout.LayoutParams(-1, -2))
+                select(initial)
             }
             Section.RECAP -> {
                 title("Your $year in LogIt")
@@ -359,12 +422,16 @@ class WrappedActivity : Activity() {
                     lineText(name, 13f, muted)
                     lineText(value, 25f, accent, bold = true)
                 }
+                recap.busiestMonths.singleOrNull()?.let { index ->
+                    lineText("Peak month · ${month(index)} · ${quantity(recap.months[index], "log")}", 14f)
+                }
                 recap.busiestDay?.let { day ->
-                    lineText("${quantity(day.logs, "log")} on ${date(day.day)}" +
+                    lineText("Peak day · ${quantity(day.logs, "log")} on ${date(day.day)}" +
                         if (day.ties > 1) " · One of ${day.ties} days tied" else "", 14f)
                 }
                 content.addView(control("Replay") {
                     guess = null
+                    pickedMonth = null
                     position = 0
                     render("Overview, step 1 of ${sections.size}")
                 }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
@@ -374,6 +441,7 @@ class WrappedActivity : Activity() {
         root.addView(row().apply {
             if (sections.size > 1) {
                 addView(control("Previous") { navigate(position - 1) }.apply {
+                    tag = "previous"
                     isEnabled = position > 0
                     if (!isEnabled) alpha = .55f
                 })
@@ -381,12 +449,19 @@ class WrappedActivity : Activity() {
             addView(View(this@WrappedActivity), LinearLayout.LayoutParams(0, 1, 1f))
             val isLast = position == sections.lastIndex
             val next = if (isLast) "Done" else if (section == Section.ACTIVITY && canGuess && guess == null) "Skip & continue" else "Next"
-            addView(control(next, filled = true) { if (isLast) finish() else navigate(position + 1) })
+            addView(control(next, filled = true) { if (isLast) finish() else navigate(position + 1) }.apply { tag = "next" })
         })
         gestureAction = { direction -> navigate(position + direction) }
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
-        if (announce != null) root.post { root.announceForAccessibility(announce) }
+        if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()
+        val accessibility = getSystemService(AccessibilityManager::class.java)
+        if (announce != null && accessibility?.isEnabled == true) root.post {
+            if (accessibility.isTouchExplorationEnabled) {
+                slideHeading?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+            }
+            root.announceForAccessibility(announce)
+        }
     }
 
     private var gestureAction: (Int) -> Unit = {}

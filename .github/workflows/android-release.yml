@@ -63,7 +63,7 @@ jobs:
       - name: Assemble a debug APK for device testing
         if: inputs.debug_apk
         working-directory: kotlin
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: ./gradlew --no-daemon :app:assembleDebug -PlogitDeviceTest=true
       - uses: actions/upload-artifact@v4
         if: inputs.debug_apk
         with:

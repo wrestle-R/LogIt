@@ -10,6 +10,7 @@ type Slide = { id: string; label: string; title: string; tone: string; body: Rea
 const number = new Intl.NumberFormat();
 const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const month = new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" });
+const narrowMonth = new Intl.DateTimeFormat(undefined, { month: "narrow", timeZone: "UTC" });
 const shortMonth = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
 const dateFromKey = (key: string) => new Date(key + "T00:00:00Z");
 const monthDate = (index: number) => new Date(Date.UTC(2000, index, 1));
@@ -65,13 +66,20 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const options = [...leaders].sort((left, right) => left.id < right.id ? -1 : Number(left.id > right.id));
   const pickedActivity = leaders.find(activity => activity.id === guess);
   const sparse = days === 1;
+  const shortlist = (items: typeof leaders) => <ul className={styles.leaders}>
+    {items.map(activity => <li key={activity.id}><span>{activity.name}</span><strong>{quantity(activity.logs, "log")}</strong></li>)}
+  </ul>;
   const historyNote = <p className={styles.note}>Includes activities you still track.</p>;
   const slides: Slide[] = [{
     id: "opening", label: "Overview", title: logs ? "Days you logged" : `No logs in ${year}`, tone: "ink",
     body: logs ? <>
       <div className={styles.number}>{number.format(days)}</div>
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
-      {sparse && busiestDay && <p>{formatDate(busiestDay.day)}{top && recap.activities === 1 ? ` · ${top.name}` : ""}</p>}
+      {sparse && busiestDay && <>
+        <p>{formatDate(busiestDay.day)}</p>
+        {shortlist(leaders)}
+        {recap.activities > leaders.length && <p className={styles.note}>And {quantity(recap.activities - leaders.length, "more activity", "more activities")}.</p>}
+      </>}
       {historyNote}
       {!sparse && <p className={styles.hint}>Swipe or use Next.</p>}
     </> : wrapped.years.length > 1
@@ -89,11 +97,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
         {pickedActivity && canGuess && <p>{guess === top.id ? "You got it." : `You picked ${pickedActivity.name}.`}</p>}
         <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
         <p>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
-        {leaders.length > 1 && <ul className={styles.leaders}>
-          {leaders.slice(leadersTied > 1 ? 0 : 1).map(activity => <li key={activity.id}>
-            <span>{activity.name}</span><strong>{quantity(activity.logs, "log")}</strong>
-          </li>)}
-        </ul>}
+        {leaders.length > 1 && shortlist(leaders.slice(leadersTied > 1 ? 0 : 1))}
       </>,
     });
   }
@@ -123,7 +127,10 @@ function WrappedStory({ activities, today, demo, onDone }: {
               <span data-peak={busiestMonths.includes(index)} data-partial={partial && logsInMonth > 0}
                 style={{ height: logsInMonth ? `max(2px, ${logsInMonth / months[peakMonth] * 100}%)` : 0 }} />
             </span>;
-            const label = <span aria-hidden>{shortMonth.format(monthDate(index))}</span>;
+            const label = <span aria-hidden>
+              <span className={styles.fullMonth}>{shortMonth.format(monthDate(index))}</span>
+              <span className={styles.shortMonth}>{narrowMonth.format(monthDate(index))}</span>
+            </span>;
             return (
               <li key={index} data-future={index >= monthCount}>
                 {index < monthCount
@@ -134,7 +141,12 @@ function WrappedStory({ activities, today, demo, onDone }: {
             );
           })}
         </ol>
-        <p className={styles.note} role="status">{monthCaption(selectedMonth)}</p>
+        <label className={styles.monthPicker}>
+          <span>Month details</span>
+          <select value={selectedMonth} onChange={event => setPickedMonth(Number(event.target.value))}>
+            {months.slice(0, monthCount).map((_, index) => <option key={index} value={index}>{monthCaption(index)}</option>)}
+          </select>
+        </label>
       </>,
     });
   }
@@ -147,6 +159,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
           <div><dt>Longest streak</dt><dd>{quantity(streak?.days ?? 0, "day")}</dd></div>
           {top && <div><dt>Most logged</dt><dd>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</dd></div>}
         </dl>
+        {busiestMonths.length === 1 && <p>Peak month · {month.format(monthDate(peakMonth))} · {quantity(months[peakMonth], "log")}</p>}
         {busiestDay && <p>Peak day · {quantity(busiestDay.logs, "log")} on {formatDate(busiestDay.day)}{busiestDay.ties > 1 ? ` · One of ${busiestDay.ties} days tied` : ""}</p>}
         <button className={styles.inlineAction} onClick={() => {
           reset(year);
@@ -175,6 +188,10 @@ function WrappedStory({ activities, today, demo, onDone }: {
       <Dialog.Content
         className={styles.story}
         data-tone={slide.tone}
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          result.current?.focus();
+        }}
         onKeyDown={event => {
           if (event.defaultPrevented || (event.target as HTMLElement).closest("select")) return;
           if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -183,10 +200,13 @@ function WrappedStory({ activities, today, demo, onDone }: {
           }
         }}
       >
-        <Dialog.Title className={styles.sr}>LogIt Wrapped</Dialog.Title>
+        <Dialog.Title asChild><span className={styles.sr}>LogIt Wrapped</span></Dialog.Title>
         <Dialog.Description className={styles.sr}>Your annual recap. Use Previous and Next or the arrow keys.</Dialog.Description>
         <header className={styles.header}>
-          <span>LogIt Wrapped{demo ? " · Demo" : ""}</span>
+          <div className={styles.brand}>
+            <span>LogIt Wrapped{demo ? " · Demo" : ""}</span>
+            {yearToDate && <small>Year to date</small>}
+          </div>
           <div>
             <select aria-label="Recap year" value={year} onChange={event => reset(Number(event.target.value))}>
               {wrapped.years.map(option => <option key={option} value={option}>{option}</option>)}
@@ -230,7 +250,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
         </div>
         <footer className={styles.footer}>
           {slides.length > 1 && <button disabled={index === 0} onClick={() => navigate(index - 1)}><ArrowLeft size={16} aria-hidden /> Previous</button>}
-          <span aria-hidden>{slides.length > 1 ? `${index + 1} / ${slides.length}` : ""}</span>
+          <span className={styles.stepCount} aria-hidden>{slides.length > 1 ? `${index + 1} / ${slides.length}` : ""}</span>
           <button onClick={last ? onDone : () => navigate(index + 1)}>
             {last ? "Done" : guessPrompt ? "Skip & continue" : "Next"}{!last && <ArrowRight size={16} aria-hidden />}
           </button>
