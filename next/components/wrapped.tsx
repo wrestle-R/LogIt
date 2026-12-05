@@ -24,7 +24,11 @@ export function Wrapped({ activities, today, demo }: { activities: Activities; t
   const [open, setOpen] = useState(false);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger className={styles.launch}><Grid2X2 size={16} aria-hidden /> LogIt Wrapped</Dialog.Trigger>
+      <Dialog.Trigger className={styles.launch}>
+        <Grid2X2 size={22} aria-hidden />
+        <span><strong>Your {today.slice(0, 4)} Wrapped</strong><small>Explore your year in activities</small></span>
+        <ArrowRight size={20} aria-hidden />
+      </Dialog.Trigger>
       {open && <WrappedStory activities={activities} today={today} demo={demo} onDone={() => setOpen(false)} />}
     </Dialog.Root>
   );
@@ -73,7 +77,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const slides: Slide[] = [{
     id: "opening", label: "Overview", title: logs ? "Days you logged" : `No logs in ${year}`, tone: "ink",
     body: logs ? <>
-      <div className={styles.number}>{number.format(days)}</div>
+      <div className={styles.number} data-hero="overview">{number.format(days)}</div>
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
       {sparse && busiestDay && <>
         <p>{formatDate(busiestDay.day)}</p>

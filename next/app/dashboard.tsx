@@ -820,9 +820,11 @@ export default function Dashboard() {
               Add activity
             </Button>
           </section>
+          {(user || demo) && loaded && (
+            <Wrapped key={demo ? "demo" : user?.uid} activities={habits} today={today} demo={demo} />
+          )}
           {(user || demo) && (
             <div className="filters">
-              {loaded && <Wrapped key={demo ? "demo" : user?.uid} activities={habits} today={today} demo={demo} />}
               <Button variant="outline" onClick={() => setStatsOpen(true)}>View statistics</Button>
               {user && <Button data-intro="reminders" variant="outline" onClick={() => setRemindersOpen(true)}>Goal reminders</Button>}
               {user && <Button variant="outline" onClick={() => setIntroductionOwner(introductionKey)}>Introduction</Button>}

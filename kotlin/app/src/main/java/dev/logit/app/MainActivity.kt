@@ -231,14 +231,15 @@ class MainActivity : Activity() {
                 }
         section.addView(addButton, LinearLayout.LayoutParams(-2, dp(44)))
         root.addView(section)
-        root.addView(quietAction("LogIt Wrapped") {
+        root.addView(quietAction("Your ${Dates.today().take(4)} Wrapped\nExplore your year in activities") {
             startActivity(Intent(this, WrappedActivity::class.java))
         }.apply {
-            setPadding(dp(12), 0, dp(12), 0)
-            minimumHeight = dp(48)
-            setTextColor(Theme.text)
-            background = Theme.bordered(Theme.card, Theme.controlBorder, dp(12).toFloat(), dp(1))
-        }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            minimumHeight = dp(56)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setTextColor(0xffd9fa7f.toInt())
+            background = Theme.shape(0xff221937.toInt(), dp(12).toFloat())
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         if (Store.hasPendingDeletes()) root.addView(label("Deleting activity…", 14f, Theme.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         })

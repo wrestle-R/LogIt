@@ -294,7 +294,7 @@ class WrappedActivity : Activity() {
             Section.OVERVIEW -> {
                 title(if (recap.logs == 0L) "No logs in $year" else "Days you logged")
                 if (recap.logs > 0) {
-                    hero(number.format(recap.days))
+                    hero(number.format(recap.days), 82f)
                     lineText("${quantity(recap.logs, "log")} across ${quantity(recap.activities, "activity", "activities")}.")
                     if (recap.days == 1) recap.busiestDay?.let { day ->
                         lineText(date(day.day))

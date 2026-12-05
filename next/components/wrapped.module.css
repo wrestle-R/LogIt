@@ -1,19 +1,22 @@
 .launch {
-  display: inline-flex;
-  gap: .5rem;
+  display: flex;
+  width: 100%;
+  max-width: 25rem;
+  gap: .75rem;
   align-items: center;
-  min-height: 2.25rem;
-  padding: .35rem .75rem;
-  border: 1px solid #d9fa7f;
-  border-radius: .5rem;
-  background: #d9fa7f;
-  color: #151126;
-  font-weight: 750;
-  font-size: .875rem;
+  min-height: 3.75rem;
+  margin: .35rem 0 .75rem;
+  padding: .55rem .8rem;
+  border-radius: .8rem;
+  background: #221937;
+  color: #d9fa7f;
+  text-align: left;
   cursor: pointer;
 }
-
-.launch:hover { background: #c7eb67; }
+.launch:hover { background: #322447; }
+.launch > span { display: grid; flex: 1; }
+.launch strong { font-size: .95rem; }
+.launch small { color: #eee1f6; font-size: .82rem; }
 
 .overlay { position: fixed; inset: 0; background: #100c19c9; z-index: 60; }
 
@@ -109,7 +112,8 @@
   letter-spacing: -.07em;
   color: var(--accent);
 }
-.number { font-size: clamp(2.65rem, 9vw, 6rem); font-variant-numeric: tabular-nums; }
+.number { font-size: clamp(2.9rem, 12vw, 7rem); font-variant-numeric: tabular-nums; }
+.number[data-hero="overview"] { font-size: clamp(5.2rem, 19vw, 10rem); }
 .hero { font-size: clamp(2.2rem, 7vw, 4.8rem); }
 .copy .detail { margin-top: 1rem; }
 
@@ -165,9 +169,9 @@
 }
 
 .story:has(.progress) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
-.story[data-tone="lilac"] { --accent: #e7d6ff; }
-.story[data-tone="blue"] { --accent: #cee4ff; }
-.story[data-tone="peach"] { --accent: #ffc29e; }
+.story[data-tone="lilac"] { --surface: #2c1a3a; --accent: #e7d6ff; }
+.story[data-tone="blue"] { --surface: #17253d; --accent: #cee4ff; }
+.story[data-tone="peach"] { --surface: #3b202a; --accent: #ffc29e; }
 .progress button { grid-template-rows: auto auto; align-content: center; gap: .35rem; color: var(--ink); font-size: .74rem; }
 .progress button > .marker { display: block; width: 100%; }
 .progress button[data-passed="true"] > .marker { background: var(--accent); }
@@ -212,6 +216,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .copy { animation: reveal 180ms ease-out both; }
+  .slide[data-section="top"] .hero { animation: answer 200ms ease-out both; }
+  @keyframes answer {
+    from { transform: translateY(.35rem); opacity: .5; }
+    to { transform: translateY(0); opacity: 1; }
+  }
   @keyframes reveal {
     from { transform: translateX(var(--entry-x)); opacity: .4; }
     to { transform: translateX(0); opacity: 1; }
