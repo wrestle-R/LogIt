@@ -34,17 +34,20 @@ function WeekdayPrint({ report }: { report: NonNullable<WrappedRecap["weekdays"]
   return <>
     <p className={styles.hero}>{lead}</p>
     <p className={styles.period}>{formatRange(start, end)} · {quantity(days, "completed date")}</p>
-    <ul className={styles.weekdayPrint} aria-label="Dates without activity logs by weekday">
+    <div className={styles.weekdayPrint}>
+      <div className={styles.weekdayKey} aria-hidden><span>Weekday</span><span>Dates without logs</span></div>
+      <ul aria-label="Dates without activity logs by weekday">
       {report.weekdays.filter(row => row.dates > 0).map(({ weekday, quiet, dates }, index) => (
         <li key={weekday} data-quietest={quietest.includes(weekday)}
           style={{ "--tile": index, "--rate": `${100 * quiet / dates}%` } as CSSProperties}>
           <span>{weekdays[weekday]}</span>
           <span className={styles.weekdayTrack} aria-hidden><i /></span>
-          <span aria-label={`${quiet} of ${dates} dates without logs`}>{quiet}/{dates}</span>
+          <span><span className={styles.sr}>{quiet} of {dates} dates without logs{quietest.includes(weekday) ? ", highest rate" : ""}</span><span aria-hidden>{quiet}/{dates}</span></span>
         </li>
       ))}
-    </ul>
-    <p className={styles.note}>Dates with no activity logs since your first recorded log. Activities can be done without being logged.</p>
+      </ul>
+    </div>
+    <p className={styles.note}>Completed dates since your first log. An activity can be done without being logged.</p>
     {days < 14 && <p className={styles.note}>Quietest weekdays are ranked after two full weeks.</p>}
   </>;
 }
@@ -53,19 +56,30 @@ function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
   const hours = Math.floor(sleep.averageMinutes / 60);
   const minutes = sleep.averageMinutes % 60;
   const duration = hours ? `${hours}h ${minutes}m` : `${minutes}m`;
+  const spokenDuration = [hours && quantity(hours, "hour"), quantity(minutes, "minute")].filter(Boolean).join(" ");
   const sources = [
-    ["Estimated by phone", sleep.estimated],
-    ["Imported from Health Connect", sleep.imported],
-    ["Entered or edited by you", sleep.edited],
+    ["Estimated by phone", sleep.estimated, "#716098"],
+    ["Imported from Health Connect", sleep.imported, "#4a3577"],
+    ["Entered or edited by you", sleep.edited, "#946277"],
   ] as const;
-  return <div className={styles.sleepPrint}>
-    <p className={styles.period}>Average recorded duration</p>
-    <p className={styles.hero}><StoryDigits value={duration} /></p>
-    <p>{quantity(sleep.nights, "night")} recorded</p>
-    <dl>{sources.filter(([, count]) => count > 0).map(([label, count]) =>
-      <div key={label}><dt>{label}</dt><dd>{number.format(count)}</dd></div>
-    )}</dl>
-  </div>;
+  const recorded = sources.filter(([, count]) => count > 0);
+  return <>
+    <div className={styles.sleepPrint}>
+      <p className={styles.period}>Average recorded duration</p>
+      <p className={`${styles.hero} ${styles.sleepDuration}`}>
+        <span className={styles.sr}>{spokenDuration}</span>
+        <span aria-hidden>{duration.split(" ").map(part => <span key={part}>{part.slice(0, -1)}<small>{part.at(-1)}</small></span>)}</span>
+      </p>
+      <p>{quantity(sleep.nights, "night")} recorded</p>
+      <div className={styles.sleepStrip} aria-hidden>{recorded.map(([label, count, tint]) =>
+        <i key={label} style={{ background: tint, flexGrow: count }} />
+      )}</div>
+      <dl>{recorded.map(([label, count, tint]) =>
+        <div key={label}><dt><i aria-hidden style={{ background: tint }} />{label}</dt><dd>{number.format(count)}</dd></div>
+      )}</dl>
+    </div>
+    <p className={styles.note}>One completed sleep interval per recorded date in this recap year.</p>
+  </>;
 }
 
 function StoryDigits({ value }: { value: string }) {
@@ -196,11 +210,15 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [instantMotion, setInstantMotion] = useState(false);
   const keyboardMotion = useRef(false);
-  const gesture = useRef<{ x: number; y: number; time: number; locked: boolean } | null>(null);
+  const [swipeFrom, setSwipeFrom] = useState<number>();
+  const [previewIndex, setPreviewIndex] = useState<number>();
+  const snapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(snapTimer.current), []);
+  const gesture = useRef<{ x: number; y: number; time: number; locked: boolean; travel: number } | null>(null);
   const result = useRef<HTMLHeadingElement>(null);
   const incoming = useRef<HTMLDivElement>(null);
   const outgoing = useRef<HTMLDivElement>(null);
-  function leaveScene(previousDirection: "back" | "forward") {
+  function leaveScene(previousDirection: "back" | "forward", swipe = false) {
     const source = incoming.current;
     const destination = outgoing.current;
     if (!source || !destination) return;
@@ -218,14 +236,16 @@ function WrappedStory({ activities, today, demo, onDone }: {
     destination.dataset.direction = previousDirection;
     destination.append(ghost);
     ghost.scrollTop = source.scrollTop;
+    const distance = previousDirection === "forward" ? -1 : 1;
     const exit = ghost.animate([
       { transform: source.style.transform || "none", opacity: 1 },
-      { transform: `translateX(${previousDirection === "forward" ? -110 : 110}%) rotate(${previousDirection === "forward" ? -5 : 5}deg)`, opacity: .4 },
-    ], { duration: 500, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" });
+      { transform: swipe ? `translateX(${distance * 100}%)` : `translateX(${distance * 110}%) rotate(${distance * 5}deg)`, opacity: swipe ? 1 : .4 },
+    ], { duration: swipe ? 360 : 500, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" });
     exit.onfinish = () => ghost.remove();
     exit.oncancel = () => ghost.remove();
   }
   function reveal(choice: string) {
+    setSwipeFrom(undefined);
     setInstantMotion(keyboardMotion.current);
     leaveScene("forward");
     setGuess(choice);
@@ -242,6 +262,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const selectedMonth = pickedMonth !== undefined && pickedMonth < monthCount ? pickedMonth : peakMonth;
   const monthCaption = (index: number) => `${month.format(monthDate(index))} · ${quantity(months[index], "log")}${yearToDate && index === monthCount - 1 ? " so far" : ""}`;
   function reset(yearToShow: number) {
+    setSwipeFrom(undefined);
     setInstantMotion(keyboardMotion.current);
     leaveScene("back");
     setPickedYear(yearToShow);
@@ -267,7 +288,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const slides: Slide[] = [{
     id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`,
     body: logs ? <>
-      <div className={styles.number} data-hero="overview"><CountUp value={days} instant={instantMotion} /><small>{days === 1 ? "day" : "days"}</small></div>
+      <div className={styles.number} data-hero="overview"><CountUp value={days} instant={instantMotion || previewIndex !== undefined} /><small>{days === 1 ? "day" : "days"}</small></div>
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
       {!sparse && <YearGrid year={year} dailyTotals={recap.dailyTotals} peak={busiestDay?.logs ?? 1} today={today} />}
       {sparse && busiestDay && <>
@@ -324,7 +345,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     const sameRun = streak.start === activityStreak.start && streak.end === activityStreak.end;
     slides.push({
       id: "streak", label: "Streak", title: "Longest streak", body: <>
-        <div className={styles.number}><CountUp value={streak.days} instant={instantMotion} /><small>days in a row</small></div>
+        <div className={styles.number}><CountUp value={streak.days} instant={instantMotion || previewIndex !== undefined} /><small>days in a row</small></div>
         <p className={styles.runDates}>{formatRange(streak.start, streak.end)}</p>
         <p>At least one log each day</p>
         <div className={styles.streakTrail} data-long={streak.days >= 14} aria-hidden>
@@ -446,7 +467,8 @@ function WrappedStory({ activities, today, demo, onDone }: {
     }
     const resize = new ResizeObserver(update);
     resize.observe(scroll);
-    if (scroll.firstElementChild) resize.observe(scroll.firstElementChild);
+    const article = scroll.querySelector("article");
+    if (article) resize.observe(article);
     scroll.addEventListener("scroll", update, { passive: true });
     update();
     return () => {
@@ -463,17 +485,42 @@ function WrappedStory({ activities, today, demo, onDone }: {
     else if (last) onDone();
     else navigate(index + 1);
   }
-  function navigate(target: number) {
+  function navigate(target: number, drag?: number) {
     if (target < 0 || target > slides.length - 1 || target === index) return;
     if (showingGuess && target > slides.findIndex(section => section.id === "top")) setGuess("");
-    setInstantMotion(keyboardMotion.current);
+    const swipe = drag !== undefined;
+    const swipeSheet = swipe && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setSwipeFrom(swipeSheet ? (incoming.current?.clientWidth ?? 0) * Math.sign(target - index) + drag : undefined);
+    setInstantMotion(swipe || keyboardMotion.current);
     const nextDirection = target > index ? "forward" : "back";
-    leaveScene(nextDirection);
+    leaveScene(nextDirection, swipeSheet);
     setDirection(nextDirection);
     setChapter(slides[target].id);
     if (document.activeElement?.closest(`.${styles.scroll}`)) {
       requestAnimationFrame(() => result.current?.focus());
     }
+  }
+  function renderSheet(item: Slide, preview = false) {
+    return <>
+      <div className={styles.motionPrint} aria-hidden><i /><i /><i /></div>
+      <article className={styles.slide} data-direction={direction} data-section={item.id}>
+        <div className={styles.copy}>
+          {item.id === "opening" && <p className={styles.period}>{yearToDate ? `Year to date · Through ${formatDate(today)}` : `January to December ${year}`}</p>}
+          <h2 className={item.id === "recap" ? styles.sr : undefined} tabIndex={-1} ref={preview ? undefined : result}>
+            {item.id === "cover" ? <><span className={styles.coverLine}><span>Your year</span></span>{" "}<span className={styles.coverLine}><span>in logs.</span></span></> : item.id === "recap" ? item.title : item.title.split(" ").map((word, position) => <Fragment key={position}><span className={styles.titleWord} style={{ "--word": position } as CSSProperties}><span>{word}</span></span>{" "}</Fragment>)}
+          </h2>
+          {item.body}
+        </div>
+      </article>
+    </>;
+  }
+  function snapBack(sheet: HTMLDivElement) {
+    sheet.style.transition = "transform 300ms var(--ease-out)";
+    sheet.style.transform = "none";
+    sheet.parentElement?.setAttribute("data-settling", "");
+    sheet.parentElement?.style.removeProperty("--drag-x");
+    clearTimeout(snapTimer.current);
+    snapTimer.current = setTimeout(() => setPreviewIndex(undefined), 300);
   }
   return (
     <Dialog.Portal>
@@ -517,12 +564,21 @@ function WrappedStory({ activities, today, demo, onDone }: {
           </div>
         </header>
         <div className={styles.stage}>
-          <div className={styles.motionPrint} aria-hidden><i /><i /><i /></div>
+          {previewIndex !== undefined && slides[previewIndex] && <div className={styles.preview}
+            data-section={slides[previewIndex].id} aria-hidden inert
+            style={{ "--preview-side": Math.sign(previewIndex - index) } as CSSProperties}
+          >{renderSheet(slides[previewIndex], true)}</div>}
           <div aria-hidden inert ref={outgoing} className={styles.leaving} />
-          <div key={`content-${scene}`} ref={incoming} className={styles.scroll}
+          <div key={`content-${scene}`} ref={incoming} className={styles.scroll} data-section={slide.id}
+            data-swipe={swipeFrom !== undefined ? "" : undefined}
+            style={swipeFrom !== undefined ? { "--swipe-from": `${swipeFrom}px` } as CSSProperties : undefined}
             onPointerDown={event => {
+              if (event.button !== 0) return;
+              clearTimeout(snapTimer.current);
+              setPreviewIndex(undefined);
+              event.currentTarget.parentElement?.removeAttribute("data-settling");
               gesture.current = event.isPrimary && !(event.target as Element).closest("button, select, a")
-                ? { x: event.clientX, y: event.clientY, time: performance.now(), locked: false } : null;
+                ? { x: event.clientX, y: event.clientY, time: performance.now(), locked: false, travel: 0 } : null;
             }}
             onPointerMove={event => {
               const start = gesture.current;
@@ -538,15 +594,20 @@ function WrappedStory({ activities, today, demo, onDone }: {
                 event.currentTarget.setPointerCapture(event.pointerId);
               }
               if (!start.locked || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-              const blocked = (dx > 0 && index === 0) || (dx < 0 && last);
-              const travel = dx * (blocked ? .15 : .8);
-              event.currentTarget.style.transition = "none";
-              event.currentTarget.style.transform = `translateX(${travel}px) rotate(${travel / 100}deg)`;
+              const sheet = event.currentTarget;
+              const target = index + (dx < 0 ? 1 : -1);
+              const canPreview = target >= 0 && target < slides.length && !(dx < 0 && guessPrompt);
+              const travel = Math.sign(dx) * Math.min(Math.abs(dx) * (canPreview ? 1 : .2), sheet.clientWidth);
+              start.travel = travel;
+              sheet.setAttribute("data-dragging", "");
+              setPreviewIndex(canPreview ? target : undefined);
+              sheet.parentElement?.style.setProperty("--drag-x", `${travel}px`);
+              sheet.style.transition = "none";
+              sheet.style.transform = `translateX(${travel}px)`;
             }}
             onPointerCancel={event => {
               gesture.current = null;
-              event.currentTarget.style.transition = "transform 300ms var(--ease-out)";
-              event.currentTarget.style.transform = "none";
+              snapBack(event.currentTarget);
             }}
             onPointerUp={event => {
               const start = gesture.current;
@@ -556,23 +617,19 @@ function WrappedStory({ activities, today, demo, onDone }: {
               const dy = event.clientY - start.y;
               const velocity = Math.abs(dx) / Math.max(1, performance.now() - start.time);
               const swipe = start.locked && (Math.abs(dx) > 56 || (Math.abs(dx) > 24 && velocity > .45)) && Math.abs(dx) > Math.abs(dy) * 1.5;
-              if (swipe) {
-                if (dx < 0 && guessPrompt) reveal("");
-                else navigate(index + (dx < 0 ? 1 : -1));
+              const target = index + (dx < 0 ? 1 : -1);
+              if (swipe && dx < 0 && guessPrompt) {
+                setPreviewIndex(undefined);
+                reveal("");
+              } else if (swipe && target >= 0 && target < slides.length) {
+                setPreviewIndex(undefined);
+                navigate(target, start.travel);
+              } else {
+                snapBack(event.currentTarget);
               }
-              event.currentTarget.style.transition = "transform 300ms var(--ease-out)";
-              event.currentTarget.style.transform = "none";
             }}
           >
-            <article className={styles.slide} data-direction={direction} data-section={slide.id}>
-              <div className={styles.copy}>
-                {slide.id === "opening" && <p className={styles.period}>{yearToDate ? `Year to date · Through ${formatDate(today)}` : `January to December ${year}`}</p>}
-                <h2 className={slide.id === "recap" ? styles.sr : undefined} tabIndex={-1} ref={result}>
-                  {slide.id === "cover" ? <><span className={styles.coverLine}><span>Your year</span></span>{" "}<span className={styles.coverLine}><span>in logs.</span></span></> : slide.id === "recap" ? slide.title : slide.title.split(" ").map((word, position) => <Fragment key={position}><span className={styles.titleWord} style={{ "--word": position } as CSSProperties}><span>{word}</span></span>{" "}</Fragment>)}
-                </h2>
-                {slide.body}
-              </div>
-            </article>
+            {renderSheet(slide)}
           </div>
         </div>
         <footer className={styles.footer}>
