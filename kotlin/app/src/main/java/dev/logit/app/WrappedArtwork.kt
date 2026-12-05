@@ -12,6 +12,7 @@ internal class WrappedArtwork(
     context: Context,
     private val accent: Int,
     private val playMotion: Boolean,
+    private val showTiles: Boolean,
 ) : View(context) {
     private val halo = Paint()
     private val tile = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -30,6 +31,7 @@ internal class WrappedArtwork(
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawPaint(halo)
+        if (!showTiles) return
         val pitch = wrappedDp(18).toFloat()
         val size = wrappedDp(14).toFloat()
         val corner = wrappedDp(3).toFloat()

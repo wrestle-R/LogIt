@@ -124,7 +124,7 @@ class WrappedActivity : Activity() {
     private fun share(part: Long, total: Long) = NumberFormat.getPercentInstance().apply {
         maximumFractionDigits = 1
     }.format(part.toDouble() / total)
-    private fun date(day: LocalDate) = day.format(DateTimeFormatter.ofPattern("MMM d"))
+    private fun date(day: LocalDate) = day.format(DateTimeFormatter.ofPattern("MMM\u00a0d"))
     private fun range(streak: WrappedStreak) =
         if (streak.start == streak.end) date(streak.start) else "${date(streak.start)} – ${date(streak.end)}"
     private fun month(index: Int, style: TextStyle = TextStyle.FULL) =
@@ -284,7 +284,7 @@ class WrappedActivity : Activity() {
                     )
                 }, FrameLayout.LayoutParams(-1, -1))
             } else {
-                addView(WrappedArtwork(context, accent, playMotion), FrameLayout.LayoutParams(-1, -1))
+                addView(WrappedArtwork(context, accent, playMotion, showTiles = section != Section.RECAP), FrameLayout.LayoutParams(-1, -1))
             }
             addView(root, FrameLayout.LayoutParams(-1, -1))
         }
@@ -628,14 +628,46 @@ class WrappedActivity : Activity() {
             }
             Section.RECAP -> {
                 title("Your $year in LogIt")
-                winner?.let {
-                    lineText("Most logged", 13f, muted)
-                    hero(if (recap.leadersTied > 1) "${recap.leadersTied} activities tied" else it.name, 37f)
-                    lineText(quantity(it.logs, "log") + if (recap.leadersTied > 1) " each" else "", 15f)
-                    if (recap.leadersTied > 1) leaderboard(recap.leaders.take(recap.leadersTied))
+                fun posterText(text: String, size: Float, color: Int, strong: Boolean = false) =
+                    label(text, size, color).apply {
+                        setPadding(0, dp(1), 0, dp(1))
+                        includeFontPadding = false
+                        if (strong) typeface = Theme.semibold
+                    }
+                val poster = stack().apply {
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(0xff1a2921.toInt(), 0xff101513.toInt(), 0xff151b1b.toInt()),
+                    ).apply {
+                        cornerRadius = dp(17).toFloat()
+                        setStroke(dp(1), 0xff779b78.toInt())
+                    }
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                }
+                fun rule() = View(this).apply {
+                    setBackgroundColor(0x2be9fff3)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                winner?.let { leader ->
+                    val tied = recap.leadersTied > 1
+                    poster.addView(posterText("Most logged", 11f, muted, strong = true))
+                    val value = if (tied) "${recap.leadersTied} activities tied" else leader.name
+                    val total = quantity(leader.logs, "log") + if (tied) " each" else ""
+                    val showInline = resources.configuration.fontScale < 1.35f && !tied
+                    val band = if (showInline) row() else stack()
+                    band.addView(posterText(value, 30f, 0xffdbff5b.toInt(), strong = true),
+                        LinearLayout.LayoutParams(if (showInline) 0 else -1, -2, if (showInline) 1f else 0f))
+                    band.addView(posterText(total, 12f, ink, strong = true).apply {
+                        setPadding(dp(6), dp(3), dp(6), dp(3))
+                        background = Theme.bordered(0xff101812.toInt(), 0xff405747.toInt(), dp(5).toFloat(), dp(1))
+                    }, LinearLayout.LayoutParams(-2, -2))
+                    poster.addView(band, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                    if (tied) recap.leaders.take(recap.leadersTied).forEach {
+                        poster.addView(posterText(it.name, 13f, ink))
+                    }
                     if (recap.leadersTied > recap.leaders.size) {
                         val remaining = quantity(recap.leadersTied - recap.leaders.size, "more activity", "more activities")
-                        lineText("And $remaining tied.", 13f, muted)
+                        poster.addView(posterText("And $remaining tied.", 12f, muted))
                     }
                 }
                 listOf(
@@ -644,17 +676,25 @@ class WrappedActivity : Activity() {
                     "Longest streak" to quantity(checkNotNull(recap.streak).days, "day"),
                     "Activities logged" to number.format(recap.activities),
                 ).chunked(2).forEach { pair ->
-                    content.addView(row().apply {
+                    poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
+                    poster.addView(row().apply {
                         gravity = Gravity.TOP
                         pair.forEach { (name, value) ->
                             addView(stack().apply {
-                                setPadding(0, dp(6), dp(8), dp(4))
-                                addView(View(this@WrappedActivity).apply { setBackgroundColor(line) },
-                                    LinearLayout.LayoutParams(-1, dp(1)))
-                                addView(label(name, 13f, muted))
-                                addView(label(value, 24f, ink).apply { typeface = Theme.semibold })
+                                setPadding(0, dp(5), dp(6), dp(5))
+                                addView(posterText(name, 11f, muted))
+                                addView(posterText(value, 22f, ink, strong = true))
                             }, LinearLayout.LayoutParams(0, -2, 1f))
                         }
+                    })
+                }
+                fun peak(label: String, value: String, note: String?) {
+                    poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
+                    poster.addView(stack().apply {
+                        setPadding(0, dp(5), 0, dp(4))
+                        addView(posterText(label, 11f, muted))
+                        addView(posterText(value, 14f, ink, strong = true))
+                        note?.let { addView(posterText(it, 11f, muted)) }
                     })
                 }
                 val peaks = recap.busiestMonths
@@ -662,12 +702,13 @@ class WrappedActivity : Activity() {
                     val names = if (peaks.size > 2) "${peaks.size} months tied" else peaks.joinToString(" & ") { month(it) }
                     val label = if (peaks.size > 1) "Peak months" else "Peak month"
                     val count = quantity(recap.months[peaks.first()], "log") + if (peaks.size > 1) " each" else ""
-                    lineText("$label · $names · $count", 14f)
+                    peak(label, names, count)
                 }
                 recap.busiestDay?.let { day ->
-                    lineText("Peak day · ${quantity(day.logs, "log")} on ${date(day.day)}" +
-                        if (day.ties > 1) " · One of ${day.ties} days tied" else "", 14f)
+                    peak("Peak day", "${quantity(day.logs, "log")} on ${date(day.day)}",
+                        if (day.ties > 1) "One of ${day.ties} days tied" else null)
                 }
+                content.addView(poster, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             }
         }
 

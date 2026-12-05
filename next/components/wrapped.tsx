@@ -15,9 +15,10 @@ const narrowMonth = new Intl.DateTimeFormat(undefined, { month: "narrow", timeZo
 const shortMonth = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
 const dateFromKey = (key: string) => new Date(key + "T00:00:00Z");
 const monthDate = (index: number) => new Date(Date.UTC(2000, index, 1));
-const formatDate = (key: string) => date.format(dateFromKey(key));
+const keepDatesTogether = (text: string) => text.replace(/(?<=\p{L}) (?=\d)|(?<=\d) (?=\p{L})/gu, "\u00a0");
+const formatDate = (key: string) => keepDatesTogether(date.format(dateFromKey(key)));
 const formatRange = (start: string, end: string) =>
-  date.formatRange(dateFromKey(start), dateFromKey(end));
+  keepDatesTogether(date.formatRange(dateFromKey(start), dateFromKey(end)));
 const quantity = (count: number, word: string, plural = word + "s") =>
   `${number.format(count)} ${count === 1 ? word : plural}`;
 
@@ -289,11 +290,13 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }
   if (recap.chapters.story) {
     slides.push({
-      id: "recap", label: "Recap", title: `Your ${year} in LogIt`, tone: "paper", body: <>
+      id: "recap", label: "Recap", title: `Your ${year} in LogIt`, tone: "paper", body: <div className={styles.recapPoster}>
         {top && <div className={styles.recapLead}>
-          <p>Most logged</p>
-          <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
-          <p>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
+          <div>
+            <p className={styles.recapEyebrow}>Most logged</p>
+            <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
+          </div>
+          <p className={styles.recapCount}>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
           {leadersTied > 1 && shortlist(leaders.slice(0, leadersTied))}
           {leadersTied > leaders.length && <p className={styles.note}>
             And {quantity(leadersTied - leaders.length, "more activity", "more activities")} tied.
@@ -305,10 +308,18 @@ function WrappedStory({ activities, today, demo, onDone }: {
           <div><dt>Longest streak</dt><dd>{quantity(streak?.days ?? 0, "day")}</dd></div>
           <div><dt>Activities logged</dt><dd>{number.format(recap.activities)}</dd></div>
         </dl>
-        {peakSummary && <p>{busiestMonths.length > 1 ? "Peak months" : "Peak month"} · {peakSummary} · {quantity(months[peakMonth], "log")}{busiestMonths.length > 1 ? " each" : ""}</p>}
-        {busiestDay && <p>Peak day · {quantity(busiestDay.logs, "log")} on {formatDate(busiestDay.day)}{busiestDay.ties > 1 ? ` · One of ${busiestDay.ties} days tied` : ""}</p>}
-
-      </>,
+        <dl className={styles.recapPeaks}>
+          {peakSummary && <div>
+            <dt>{busiestMonths.length > 1 ? "Peak months" : "Peak month"}</dt>
+            <dd><strong>{peakSummary}</strong><span>{quantity(months[peakMonth], "log")}{busiestMonths.length > 1 ? " each" : ""}</span></dd>
+          </div>}
+          {busiestDay && <div>
+            <dt>Peak day</dt>
+            <dd><strong>{quantity(busiestDay.logs, "log")} on {formatDate(busiestDay.day)}</strong>
+              {busiestDay.ties > 1 && <span>One of {busiestDay.ties} days tied</span>}</dd>
+          </div>}
+        </dl>
+      </div>,
     });
   }
 

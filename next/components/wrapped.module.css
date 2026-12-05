@@ -178,13 +178,47 @@
 .monthPicker { display: grid; gap: .3rem; font-size: .82rem; font-weight: 650; }
 .monthPicker select { min-height: 44px; max-width: 100%; padding: .35rem .65rem; border: 1px solid #7d523e; border-radius: .75rem; background: #251c19; color: var(--ink); color-scheme: dark; }
 
-.recapLead { margin: 1rem 0; padding: .9rem 1rem; border-radius: .55rem; color: #191322; background: #e9c6ff; }
-.recapLead .hero { color: inherit; font-size: clamp(1.9rem, 7vw, 3.65rem); }
-.recapLead .leaders li { border-color: #19132260; }
-.recap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem 1rem; margin: 1rem 0; }
-.recap > div { border-top: 1px solid var(--rule); padding: .45rem 0; }
-.recap dt { font-size: .82rem; }
-.recap dd { margin: 0; font-size: clamp(1.35rem, 4vw, 2rem); line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.story[data-section="recap"] .artTiles { display: none; }
+.recapPoster {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 1.15rem;
+  background: linear-gradient(145deg, #1a2921, #101513 42%, #151b1b) padding-box,
+    linear-gradient(135deg, #d4ee80, #446756 30%, #85d3cc 65%, #af765a) border-box;
+}
+.recapPoster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(120deg, transparent 28%, #defff01c 50%, transparent 72%);
+  transform: translateX(110%);
+}
+.recapLead { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .3rem .8rem; padding: .9rem 1rem; }
+.recapLead > div { flex: 1 1 8rem; min-width: 0; }
+.recapLead .hero { margin: .15rem 0 0; color: #dbff5b; font-size: clamp(1.65rem, 7vw, 3rem); }
+.recapLead .recapEyebrow { font-size: .74rem; color: #cbd2c1; margin: 0; font-weight: 700; }
+.recapLead .recapCount {
+  margin: 0; padding: .22rem .5rem; border: 1px solid #c5e48950; border-radius: .45rem;
+  color: #e6f1c9; background: #0e1511; font-size: .77rem; font-weight: 750;
+}
+.recapLead .leaders, .recapLead .note { flex-basis: 100%; margin-block: .2rem; }
+.recap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.recap > div { border-top: 1px solid #e9fff32b; padding: .58rem 1rem; }
+.recap > div:nth-child(even) { border-left: 1px solid #e9fff32b; }
+.recap dt, .recapPeaks dt { color: #c5d1c9; font-size: .76rem; font-weight: 650; }
+.recap dd { margin: .12rem 0 0; font-size: clamp(1.25rem, 4vw, 1.95rem); line-height: 1.15; font-weight: 830; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+.recapPeaks { margin: 0; }
+.recapPeaks > div { border-top: 1px solid #e9fff32b; display: flex; flex-wrap: wrap; gap: .15rem .6rem; align-items: baseline; padding: .48rem 1rem; }
+.recapPeaks dt { flex: 0 0 5rem; }
+.recapPeaks dd { flex: 1 1 8rem; min-width: 0; margin: 0; font-size: .8rem; }
+.recapPeaks dd span { display: block; color: #c5d1c9; font-size: .73rem; }
+@media (max-height: 600px) {
+  .recapLead { padding-block: .65rem; }
+  .recap > div { padding-block: .42rem; }
+  .recapPeaks > div { padding-block: .34rem; }
+}
 
 .footer { display: flex; align-items: stretch; gap: .5rem; padding-block: .65rem; background: linear-gradient(transparent, var(--surface) 88%); }
 .footer button, .inlineAction { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: .6rem; border-radius: 2rem; padding: .5rem .9rem; font-weight: 750; cursor: pointer; }
@@ -344,6 +378,7 @@
   .calendarMonth { animation: chapter .24s var(--ease-out) both; animation-delay: calc(130ms + var(--tile) * 33ms); }
   .guess button { animation: chapter .24s var(--ease-out) both; animation-delay: calc(var(--tile) * 55ms); }
   .cardScene { animation: card-arrival .52s var(--ease-out) 45ms both; }
+  .recapPoster::after { animation: rim-sweep 660ms var(--ease-out) 90ms both; }
   .rankTrack i { transform-origin: left; animation: rank-fill .43s var(--ease-out) 130ms both; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -376,3 +411,5 @@
   from { transform: translateX(-3%) scale(1.03); opacity: .6; }
   to { transform: none; opacity: 1; }
 }
+
+@keyframes rim-sweep { from { transform: translateX(-112%); } to { transform: translateX(112%); } }
