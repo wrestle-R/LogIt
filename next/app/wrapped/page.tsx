@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 const questions = [
   {
     question: "When can I open Wrapped?",
-    answer: "Open Wrapped above your activities in LogIt. Your current-year recap updates as you log, including today. The year menu also shows past years that still have logs, even if this year is empty.",
+    answer: "Open Wrapped above your activities in LogIt. Your current-year recap updates as you log, including today. If this year is empty and you have an earlier year with logs, you can open that recap from the empty screen.",
   },
   {
     question: "Which entries count?",
@@ -26,7 +26,7 @@ const questions = [
   },
   {
     question: "How do you calculate the longest streak?",
-    answer: "A streak counts consecutive dates within the selected year. The main streak uses any logged activity on each date. The best streak for one activity needs a log for that same activity every day. The streak chapter appears when you have at least two consecutive logged dates.",
+    answer: "A streak counts consecutive dates within the recap year. The main streak uses any logged activity on each date. The best streak for one activity needs a log for that same activity every day. The streak chapter appears when you have at least two consecutive logged dates.",
   },
   {
     question: "What decides my busiest month or day?",

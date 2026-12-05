@@ -317,18 +317,6 @@ class WrappedActivity : Activity() {
                     setPadding(0, 0, 0, 0)
                 })
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(control("$year ⌄") {
-                PrettyDialog.Builder(this@WrappedActivity)
-                    .setTitle("Recap year")
-                    .setItems(history.years.map { if (it == today.year) "$it · Year to date" else it.toString() }.toTypedArray()) { _, index ->
-                        pickedYear = history.years[index]
-                        activeSection = null
-                        guess = null
-                        pickedMonth = null
-                        render("${pickedYear} recap")
-                    }
-                    .show()
-            }.apply { contentDescription = "Recap year, $year"; tag = "year" })
             addView(control("×") { finish() }.apply { contentDescription = "Close Wrapped"; textSize = 22f },
                 LinearLayout.LayoutParams(dp(48), -2).apply { marginStart = dp(6) })
         })

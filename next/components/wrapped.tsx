@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
-import { ArrowLeft, ArrowRight, ChevronDown, Repeat2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Repeat2, X } from "lucide-react";
 import { prepareWrapped, type WrappedRecap } from "@/lib/wrapped";
 import styles from "./wrapped.module.css";
 
@@ -428,12 +428,6 @@ function WrappedStory({ activities, today, demo, onDone }: {
 
           </div>
           <div>
-            <div className={styles.yearControl}>
-              <select aria-label="Recap year" value={year} onChange={event => reset(Number(event.target.value))}>
-                {wrapped.years.map(option => <option key={option} value={option}>{option}</option>)}
-              </select>
-              <ChevronDown size={14} aria-hidden />
-            </div>
             <Dialog.Close aria-label="Close Wrapped"><X size={20} aria-hidden /></Dialog.Close>
           </div>
         </header>
