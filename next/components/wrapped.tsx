@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { ArrowLeft, ArrowRight, Grid2X2, X } from "lucide-react";
 import { prepareWrapped } from "@/lib/wrapped";
@@ -35,6 +35,13 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const wrapped = useMemo(() => prepareWrapped(activities, today), [activities, today]);
   const [pickedYear, setPickedYear] = useState<number>();
   const [step, setStep] = useState(0);
+  const [guess, setGuess] = useState<string | null>(null);
+  const gesture = useRef<{ x: number; y: number } | null>(null);
+  const result = useRef<HTMLHeadingElement>(null);
+  function reveal(choice: string) {
+    setGuess(choice);
+    requestAnimationFrame(() => result.current?.focus());
+  }
   const year = pickedYear && wrapped.years.includes(pickedYear) ? pickedYear : wrapped.years[0];
   const recap = useMemo(() => wrapped.recap(year), [wrapped, year]);
   const { days, logs, leaders, leadersTied, activityStreak, streak, busiestMonths, busiestDay, months, yearToDate } = recap;
@@ -42,6 +49,9 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const visibleMonths = yearToDate ? months.slice(0, Number(today.slice(5, 7))) : months;
   const top = leaders[0];
   const peakMonth = busiestMonths[0];
+  const canGuess = days > 1 && leadersTied === 1 && leaders.length > 1;
+  const showingGuess = canGuess && guess === null;
+  const options = [...leaders].sort((left, right) => left.id < right.id ? -1 : Number(left.id > right.id));
   const sparse = days === 1;
   const historyNote = <p className={styles.note}>Includes activities you still track.</p>;
   const slides: Slide[] = [{
@@ -55,7 +65,12 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }];
   if (top && days > 1) {
     slides.push({
-      id: "top", title: "Most logged", tone: "lime", body: <>
+      id: "top", title: showingGuess ? "Guess your most logged activity" : "Most logged", tone: "lime",
+      body: showingGuess ? <div className={styles.guess}>
+        {options.map(activity => <button key={activity.id} onClick={() => reveal(activity.id)}>{activity.name}</button>)}
+        <button className={styles.skip} onClick={() => reveal("")}>Skip guess</button>
+      </div> : <>
+        {guess && canGuess && <p>{guess === top.id ? "You got it." : "Here's what you logged most."}</p>}
         <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
         <p>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
         {leaders.length > 1 && <ul className={styles.leaders}>
@@ -142,21 +157,43 @@ function WrappedStory({ activities, today, demo, onDone }: {
             <select aria-label="Recap year" value={year} onChange={event => {
               setPickedYear(Number(event.target.value));
               setStep(0);
+              setGuess(null);
             }}>
               {wrapped.years.map(option => <option key={option} value={option}>{option}</option>)}
             </select>
             <Dialog.Close aria-label="Close Wrapped"><X size={20} aria-hidden /></Dialog.Close>
           </div>
         </header>
-        <div className={styles.progress} aria-hidden>
-          {slides.map(({ id }, position) => <span key={id} data-passed={position <= index} />)}
-        </div>
-        <div key={`${year}-${slide.id}`} className={styles.scroll}>
+        <nav className={styles.progress} aria-label="Recap sections">
+          {slides.map(({ id, title }, position) => <button
+            key={id} type="button" aria-current={position === index ? "step" : undefined}
+            aria-label={`Step ${position + 1}: ${title}`} title={title}
+            data-passed={position <= index} onClick={() => setStep(position)}
+          ><span aria-hidden /></button>)}
+        </nav>
+        <div key={`${year}-${slide.id}`} className={styles.scroll}
+          onPointerDown={event => {
+            gesture.current = event.pointerType === "touch" && !(event.target as Element).closest("button")
+              ? { x: event.clientX, y: event.clientY }
+              : null;
+          }}
+          onPointerCancel={() => { gesture.current = null; }}
+          onPointerUp={event => {
+            const start = gesture.current;
+            gesture.current = null;
+            if (!start) return;
+            const dx = event.clientX - start.x;
+            const dy = event.clientY - start.y;
+            if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+              setStep(Math.max(0, Math.min(index + (dx < 0 ? 1 : -1), slides.length - 1)));
+            }
+          }}
+        >
           <article key={slide.id} className={styles.slide}>
             <div className={styles.tiles} aria-hidden><i /><i /><i /><i /><i /></div>
             <div className={styles.copy}>
               <p className={styles.period}>{yearToDate ? `Year to date · Through ${formatDate(today)}` : String(year)}</p>
-              <h2>{slide.title}</h2>
+              <h2 tabIndex={-1} ref={result}>{slide.title}</h2>
               {slide.body}
             </div>
           </article>
