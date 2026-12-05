@@ -81,6 +81,15 @@
 .progress button:hover .marker { background: var(--ink); }
 
 .stage { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.stage:has(> .scroll[data-more="true"])::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  inset: auto 0 0;
+  height: .68rem;
+  background: linear-gradient(transparent, var(--surface));
+}
 .leaving { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .leaving .scroll { height: 100%; overflow: hidden; pointer-events: none; background: var(--surface); }
 .leaving .scroll * { animation: none !important; transition: none !important; }
@@ -203,7 +212,11 @@
   margin: 0; padding: .22rem .5rem; border: 1px solid #c5e48950; border-radius: .45rem;
   color: #e6f1c9; background: #0e1511; font-size: .77rem; font-weight: 750;
 }
-.recapLead .leaders, .recapLead .note { flex-basis: 100%; margin-block: .2rem; }
+.recapLead .recapTies, .recapLead .note { flex-basis: 100%; margin-block: .15rem; }
+.recapLead:has(.recapTies) .hero { font-size: clamp(1.24rem, 5vw, 2.12rem); }
+.recapTies { display: flex; gap: .2rem .7rem; min-width: 0; font-size: .77rem; color: #dce4dc; }
+.recapTies > li { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.recapTies > li + li { border-left: 1px solid #e9fff32b; padding-left: .7rem; }
 .recap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
 .recap > div { border-top: 1px solid #e9fff32b; padding: .58rem 1rem; }
 .recap > div:nth-child(even) { border-left: 1px solid #e9fff32b; }
@@ -252,8 +265,8 @@
   gap: .24rem;
   mask-image: linear-gradient(225deg, #000, transparent 87%);
 }
-.artTiles:first-child { top: 6.8rem; right: -.85rem; }
-.artTiles:last-child { bottom: 5.8rem; left: -.85rem; transform: rotate(180deg); }
+.artTiles[data-corner="upper"] { top: 6.8rem; right: -.85rem; }
+.artTiles[data-corner="lower"] { bottom: 5.8rem; left: -.85rem; transform: rotate(180deg); }
 .artTiles i { aspect-ratio: 1; border: 1px solid #ffffff15; border-radius: .2rem; background: #ffffff05; }
 .artTiles i[data-lit="true"] { background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .story[data-section="cover"] .coverArt { opacity: 1; }

@@ -115,7 +115,7 @@ function StoryArtwork() {
   return <div className={styles.artwork} aria-hidden>
     <div className={styles.ambient} />
     <div className={styles.coverArt} />
-    {[0, 1].map(corner => <div key={corner} className={styles.artTiles}>
+    {[0, 1].map(corner => <div key={corner} data-corner={corner === 0 ? "upper" : "lower"} className={styles.artTiles}>
       {Array.from({ length: 20 }, (_, index) =>
         <i key={index} data-lit={(index * 7 + corner) % 11 < 3} style={{ "--tile": index } as CSSProperties} />)}
     </div>)}
@@ -324,7 +324,9 @@ function WrappedStory({ activities, today, demo, onDone }: {
             <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
           </div>
           <p className={styles.recapCount}>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
-          {leadersTied > 1 && shortlist(leaders.slice(0, shownTies))}
+          {leadersTied > 1 && <ul className={styles.recapTies}>
+            {leaders.slice(0, shownTies).map(leader => <li key={leader.id} title={leader.name}>{leader.name}</li>)}
+          </ul>}
           {leadersTied > shownTies && <p className={styles.note}>
             And {quantity(leadersTied - shownTies, "more activity", "more activities")} tied.
           </p>}
@@ -355,6 +357,23 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const last = index === slides.length - 1;
   const guessPrompt = showingGuess && slide.id === "top";
   const scene = `${year}-${slide.id}-${guessPrompt}`;
+  useEffect(() => {
+    const scroll = incoming.current;
+    if (!scroll) return;
+    function update() {
+      if (!scroll) return;
+      scroll.dataset.more = String(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop > 3);
+    }
+    const resize = new ResizeObserver(update);
+    resize.observe(scroll);
+    if (scroll.firstElementChild) resize.observe(scroll.firstElementChild);
+    scroll.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      resize.disconnect();
+      scroll.removeEventListener("scroll", update);
+    };
+  }, [scene]);
   const nextLabels: Record<string, string> = {
     opening: "Start recap", top: canGuess ? "Take a guess" : "See top activities", streak: "See your streak",
     months: "See your months", recap: "See your recap",
