@@ -14,8 +14,8 @@ test("counts old and new records once, ignores invalid and future dates, and off
   assert.equal(recap.logs, 6);
   assert.equal(recap.days, 3);
   assert.deepEqual(recap.months.slice(0, 4), [0, 3, 3, 0]);
-  assert.equal(recap.busiestMonth, 1);
-  assert.deepEqual(recap.busiestDay, { day: "2024-02-29", logs: 3 });
+  assert.deepEqual(recap.busiestMonths, [1, 2]);
+  assert.deepEqual(recap.busiestDay, { day: "2024-02-29", logs: 3, ties: 1 });
   assert.equal(wrapped.recap(2023).yearToDate, false);
 });
 

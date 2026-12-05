@@ -37,27 +37,32 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const [step, setStep] = useState(0);
   const year = pickedYear && wrapped.years.includes(pickedYear) ? pickedYear : wrapped.years[0];
   const recap = useMemo(() => wrapped.recap(year), [wrapped, year]);
-  const { days, logs, leaders, activityStreak, streak, busiestMonth, busiestDay, months, yearToDate } = recap;
+  const { days, logs, leaders, leadersTied, activityStreak, streak, busiestMonths, busiestDay, months, yearToDate } = recap;
   const hasMultipleMonths = months.filter(value => value > 0).length > 1;
   const visibleMonths = yearToDate ? months.slice(0, Number(today.slice(5, 7))) : months;
   const top = leaders[0];
+  const peakMonth = busiestMonths[0];
+  const sparse = days === 1;
+  const historyNote = <p className={styles.note}>Includes activities you still track.</p>;
   const slides: Slide[] = [{
     id: "opening", title: logs ? "Days you logged" : "No logs this year", tone: "ink",
     body: logs ? <>
       <div className={styles.number}>{number.format(days)}</div>
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
+      {sparse && busiestDay && <p>{formatDate(busiestDay.day)}{top && recap.activities === 1 ? ` · ${top.name}` : ""}</p>}
+      {historyNote}
     </> : <p>{wrapped.years.length > 1 ? "Choose another year to see your logs." : "Log an activity to start building your recap."}</p>,
   }];
   if (top && days > 1) {
     slides.push({
       id: "top", title: "Most logged", tone: "lime", body: <>
-        <p className={styles.hero}>{top.name}</p>
-        <p>{quantity(top.logs, "log")}</p>
-        {leaders.length > 1 && <ol className={styles.leaders} start={2}>
-          {leaders.slice(1).map(activity => <li key={activity.id}>
+        <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
+        <p>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
+        {leaders.length > 1 && <ul className={styles.leaders}>
+          {leaders.slice(leadersTied > 1 ? 0 : 1).map(activity => <li key={activity.id}>
             <span>{activity.name}</span><strong>{quantity(activity.logs, "log")}</strong>
           </li>)}
-        </ol>}
+        </ul>}
       </>,
     });
   }
@@ -76,9 +81,9 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }
   if (hasMultipleMonths) {
     slides.push({
-      id: "months", title: "Most logged month", tone: "blue", body: <>
-        <p className={styles.hero}>{month.format(monthDate(busiestMonth))}</p>
-        <p>{quantity(months[busiestMonth], "log")}</p>
+      id: "months", title: busiestMonths.length > 1 ? "Months tied for most logs" : "Most logged month", tone: "blue", body: <>
+        <p className={styles.hero}>{busiestMonths.length > 2 ? `${busiestMonths.length} months tied` : busiestMonths.map(index => month.format(monthDate(index))).join(" & ")}</p>
+        <p>{quantity(months[peakMonth], "log")}{busiestMonths.length > 1 ? " each" : ""}</p>
         <ol className={styles.chart} aria-label="Logs by month">
           {visibleMonths.map((logsInMonth, index) => {
             const partial = yearToDate && index === visibleMonths.length - 1;
@@ -86,36 +91,28 @@ function WrappedStory({ activities, today, demo, onDone }: {
               <li key={index} title={`${month.format(monthDate(index))}: ${quantity(logsInMonth, "log")}${partial ? " so far" : ""}`}>
                 <span className={styles.sr}>{month.format(monthDate(index))}, {quantity(logsInMonth, "log")}{partial ? " so far" : ""}</span>
                 <div className={styles.barTrack} aria-hidden>
-                  <div data-peak={index === busiestMonth} data-partial={partial && logsInMonth > 0}
-                    style={{ height: `${logsInMonth / months[busiestMonth] * 100}%` }} />
+                  <div data-peak={busiestMonths.includes(index)} data-partial={partial && logsInMonth > 0}
+                    style={{ height: `${logsInMonth / months[peakMonth] * 100}%` }} />
                 </div>
                 <span aria-hidden>{shortMonth.format(monthDate(index))}</span>
               </li>
             );
           })}
         </ol>
-        {yearToDate && <p className={styles.note}>The outlined bar shows the current month so far.</p>}
+        {yearToDate && <p className={styles.note}>Includes the current month so far.</p>}
       </>,
     });
   }
-  if (busiestDay && days > 1 && busiestDay.logs > logs / days) {
-    slides.push({
-      id: "day", title: "Most logs in one day", tone: "peach", body: <>
-        <div className={styles.number}>{quantity(busiestDay.logs, "log")}</div>
-        <p>{formatDate(busiestDay.day)}</p>
-      </>,
-    });
-  }
-  if (logs) {
+  if (logs && !sparse) {
     slides.push({
       id: "recap", title: "Your year in LogIt", tone: "ink", body: <>
         <dl className={styles.recap}>
           <div><dt>Days logged</dt><dd>{number.format(days)}</dd></div>
           <div><dt>Total logs</dt><dd>{number.format(logs)}</dd></div>
           <div><dt>Longest streak</dt><dd>{quantity(streak?.days ?? 0, "day")}</dd></div>
-          {top && <div><dt>Most logged</dt><dd>{top.name}</dd></div>}
+          {top && <div><dt>Most logged</dt><dd>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</dd></div>}
         </dl>
-        <p className={styles.note}>Includes activities you still track.</p>
+        {busiestDay && <p>{quantity(busiestDay.logs, "log")} on {formatDate(busiestDay.day)}{busiestDay.ties > 1 ? ` · One of ${busiestDay.ties} days tied` : ""}</p>}
       </>,
     });
   }

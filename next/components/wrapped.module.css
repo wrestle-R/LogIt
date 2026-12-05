@@ -40,7 +40,6 @@
 .story[data-tone="lime"] { --surface: #d9fa7f; --ink: #24203b; --accent: #24203b; --pattern: #aac65d; }
 .story[data-tone="lilac"] { --surface: #e7d6ff; --ink: #30204b; --accent: #51397e; --pattern: #c8aee9; }
 .story[data-tone="blue"] { --surface: #cee4ff; --ink: #172c4b; --accent: #244a8a; --pattern: #a9c7ed; }
-.story[data-tone="peach"] { --surface: #ffc29e; --ink: #41233b; --accent: #7d3557; --pattern: #e09b7b; }
 
 .header, .footer {
   display: flex;
@@ -118,7 +117,7 @@
 .tiles i:nth-child(2) { grid-column: 2; }
 .tiles i:last-child { grid-column: 1; }
 
-.leaders { list-style: decimal; padding-left: 1.65rem; max-width: 25rem; }
+.leaders { list-style: none; padding: 0; max-width: 25rem; }
 .leaders li { padding: .4rem 0; border-bottom: 1px solid var(--pattern); }
 .leaders li > span { margin-right: .75rem; }
 .leaders li > strong { white-space: nowrap; }

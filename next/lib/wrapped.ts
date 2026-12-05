@@ -18,7 +18,7 @@ function isCalendarDay(day: string) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
 }
 
-function activityDays(activity: Activity, today: string) {
+function activityDays(activity: Pick<Activity, "completions" | "dailyCounts">, today: string) {
   const days = new Map<string, number>();
   for (const day of activity.completions ?? []) {
     if (day <= today && isCalendarDay(day)) days.set(day, 1);
@@ -47,7 +47,7 @@ export function prepareWrapped(activities: readonly Activity[], today: string) {
   const currentYear = Number(today.slice(0, 4));
   const years = new Set([currentYear]);
   const history = activities.map(({ id, name, ...activity }) => {
-    const days = activityDays({ id, name, ...activity }, today);
+    const days = activityDays(activity, today);
     for (const day of days.keys()) years.add(Number(day.slice(0, 4)));
     return { id, name, days };
   });
@@ -76,6 +76,7 @@ export function prepareWrapped(activities: readonly Activity[], today: string) {
         compareText(a.id, b.id)
       )[0];
 
+      const peak = Math.max(...months);
       return {
         year,
         yearToDate: year === currentYear,
@@ -83,11 +84,12 @@ export function prepareWrapped(activities: readonly Activity[], today: string) {
         days: totals.size,
         activities: leaders.length,
         leaders: leaders.slice(0, 4),
+        leadersTied: leaders.filter(leader => leader.logs === leaders[0]?.logs).length,
         activityStreak: activityStreak ? { name: activityStreak.name, ...activityStreak.streak } : null,
         streak: longestStreak(totals.keys()),
         months,
-        busiestMonth: months.indexOf(Math.max(...months)),
-        busiestDay: busiestDay ? { day: busiestDay[0], logs: busiestDay[1] } : null,
+        busiestMonths: months.flatMap((logs, index) => logs > 0 && logs === peak ? [index] : []),
+        busiestDay: busiestDay ? { day: busiestDay[0], logs: busiestDay[1], ties: [...totals.values()].filter(logs => logs === busiestDay[1]).length } : null,
       };
     },
   };
