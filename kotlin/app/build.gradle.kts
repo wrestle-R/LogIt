@@ -3,6 +3,7 @@ if (file("google-services.json").exists()) { apply(plugin = "com.google.gms.goog
 android {
  namespace = "dev.logit.app"
  compileSdk = 36
+ sourceSets.getByName("main").assets.srcDir("../../next/public/wrapped-audio")
  defaultConfig { applicationId = "com.romeiro.logit"; minSdk = 26; targetSdk = 36; versionCode = 23; versionName = "0.5.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
  if (providers.gradleProperty("logitDeviceTest").orNull == "true") {
   buildTypes.getByName("debug").applicationIdSuffix = ".qa"

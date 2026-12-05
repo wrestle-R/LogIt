@@ -67,6 +67,15 @@ class WrappedActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(Theme.regular, 900, false) else Typeface.DEFAULT_BOLD
     }
 
+    private var musicButton: Button? = null
+    private var skipSongButton: Button? = null
+    private val soundtrack by lazy { WrappedSoundtrack(this) { updateSoundControls() } }
+    private fun updateSoundControls() {
+        musicButton?.text = if (soundtrack.playing) "♫" else "♪"
+        musicButton?.contentDescription = "${if (soundtrack.playing) "Mute" else "Play"} soundtrack · ${soundtrack.title}"
+        skipSongButton?.contentDescription = "Next song · ${soundtrack.title}"
+    }
+
     private var owner: String? = null
     private var pickedYear: Int? = null
     private var activeSection: Section? = null
@@ -115,6 +124,9 @@ class WrappedActivity : Activity() {
     }
 
     override fun onDestroy() {
+        soundtrack.close()
+        musicButton = null
+        skipSongButton = null
         chapterAnimators.toList().forEach { it.cancel() }
         chapterAnimators.clear()
         if (::stage.isInitialized) cancelMotion(stage)
@@ -140,9 +152,11 @@ class WrappedActivity : Activity() {
         if (isFinishing) return
         Store.observers.add(refresh)
         refreshHistory()
+        if (!isFinishing) soundtrack.resume()
     }
 
     override fun onPause() {
+        soundtrack.pause()
         Store.observers.remove(refresh)
         super.onPause()
     }
@@ -403,6 +417,11 @@ class WrappedActivity : Activity() {
                     setPadding(0, 0, 0, 0)
                 })
             }, LinearLayout.LayoutParams(0, -2, 1f))
+            musicButton = control(if (soundtrack.playing) "♫" else "♪") { soundtrack.toggle() }
+            addView(musicButton, LinearLayout.LayoutParams(dp(44), -2))
+            skipSongButton = control("»") { soundtrack.next() }
+            addView(skipSongButton, LinearLayout.LayoutParams(dp(44), -2))
+            updateSoundControls()
             addView(control("×") { finish() }.apply { contentDescription = "Close Wrapped"; textSize = 22f },
                 LinearLayout.LayoutParams(dp(48), -2).apply { marginStart = dp(6) })
         })
