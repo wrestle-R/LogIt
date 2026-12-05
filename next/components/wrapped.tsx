@@ -111,17 +111,6 @@ function ActivityCard({ activity, total }: { activity: WrappedRecap["leaders"][n
   );
 }
 
-function StoryArtwork() {
-  return <div className={styles.artwork} aria-hidden>
-    <div className={styles.ambient} />
-    <div className={styles.coverArt} />
-    {[0, 1].map(corner => <div key={corner} data-corner={corner === 0 ? "upper" : "lower"} className={styles.artTiles}>
-      {Array.from({ length: 20 }, (_, index) =>
-        <i key={index} data-lit={(index * 7 + corner) % 11 < 3} style={{ "--tile": index } as CSSProperties} />)}
-    </div>)}
-  </div>;
-}
-
 export function Wrapped({ activities, today, demo }: { activities: Activities; today: string; demo: boolean }) {
   const [open, setOpen] = useState(false);
   return (
@@ -160,8 +149,10 @@ function WrappedStory({ activities, today, demo, onDone }: {
     const ghost = source.cloneNode(true) as HTMLElement;
     ghost.removeAttribute("id");
     ghost.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
-    const accent = getComputedStyle(source).getPropertyValue("--accent");
-    ghost.style.setProperty("--accent", accent);
+    const palette = getComputedStyle(source);
+    for (const token of ["surface", "ink", "accent", "muted", "wash", "rule"]) {
+      ghost.style.setProperty(`--${token}`, palette.getPropertyValue(`--${token}`));
+    }
     destination.dataset.direction = previousDirection;
     destination.append(ghost);
     ghost.scrollTop = source.scrollTop;
@@ -224,10 +215,14 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }];
   if (recap.chapters.story) {
     slides.unshift({
-      id: "cover", label: "Start", title: "Your year in LogIt", tone: "cover",
+      id: "cover", label: "Start", title: "Your year in logs.", tone: "cover",
       body: <>
-        <p className={styles.coverYear}><StoryDigits value={String(year)} /></p>
-        {yearToDate && <p className={styles.period}>Through {formatDate(today)}</p>}
+        <div className={styles.coverPrint}>
+          <div className={styles.coverStamp}>
+            <p className={styles.coverYear}><StoryDigits value={String(year)} /></p>
+            {yearToDate && <p className={styles.period}>Through {formatDate(today)}</p>}
+          </div>
+        </div>
       </>,
     });
   }
@@ -264,11 +259,10 @@ function WrappedStory({ activities, today, demo, onDone }: {
         <div className={styles.number}><StoryDigits value={number.format(streak.days)} /><small>days in a row</small></div>
         <p className={styles.runDates}>{formatRange(streak.start, streak.end)}</p>
         <p>At least one log each day</p>
-        {streak.days >= 14 ? <div className={styles.streakArt} aria-hidden /> :
-          <div className={styles.streakTrail} aria-hidden>
-            {Array.from({ length: streak.days }, (_, index) =>
-              <span key={index} style={{ "--tile": index } as CSSProperties} />)}
-          </div>}
+        <div className={styles.streakTrail} data-long={streak.days >= 14} aria-hidden>
+          {Array.from({ length: Math.min(streak.days, 28) }, (_, index) =>
+            <span key={index} style={{ "--tile": index } as CSSProperties} />)}
+        </div>
         <div className={styles.detail}>{sameRun
           ? <p><strong>{activityStreak.name}</strong> was logged every day of this streak.</p>
           : <p><strong>{activityStreak.name}</strong><br />
@@ -318,6 +312,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     const shownTies = Math.min(2, leadersTied);
     slides.push({
       id: "recap", label: "Recap", title: `Your ${year} in LogIt`, tone: "paper", body: <div className={styles.recapPoster}>
+        <div className={styles.ticketYear}><strong>{year}</strong><span>Your year<br />in LogIt</span></div>
         {top && <div className={styles.recapLead}>
           <div>
             <p className={styles.recapEyebrow}>Most logged</p>
@@ -415,7 +410,6 @@ function WrappedStory({ activities, today, demo, onDone }: {
           }
         }}
       >
-        <StoryArtwork />
         <Dialog.Title asChild><span className={styles.sr}>LogIt Wrapped</span></Dialog.Title>
         <Dialog.Description className={styles.sr}>Your annual recap. Use Previous and Next or the arrow keys.</Dialog.Description>
         {slides.length > 1 && <nav className={styles.progress} aria-label="Recap sections">
@@ -469,7 +463,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
             <article className={styles.slide} data-direction={direction} data-section={slide.id}>
               <div className={styles.copy}>
                 {slide.id === "opening" && <p className={styles.period}>{yearToDate ? `Year to date · Through ${formatDate(today)}` : `January to December ${year}`}</p>}
-                <h2 tabIndex={-1} ref={result}>{slide.title}</h2>
+                <h2 className={slide.id === "recap" ? styles.sr : undefined} tabIndex={-1} ref={result}>{slide.title}</h2>
                 {slide.body}
               </div>
             </article>

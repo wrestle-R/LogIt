@@ -237,8 +237,8 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(9), dp(14), dp(9))
             minimumHeight = dp(56)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setTextColor(0xfffffdf5.toInt())
-            background = Theme.bordered(0xff13201a.toInt(), 0xff36564a.toInt(), dp(12).toFloat(), dp(1))
+            setTextColor(WrappedPrint.ink)
+            background = Theme.shape(WrappedPrint.orange, dp(4).toFloat())
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         if (Store.hasPendingDeletes()) root.addView(label("Deleting activity…", 14f, Theme.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE

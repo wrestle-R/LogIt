@@ -7,7 +7,8 @@ import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.graphics.DashPathEffect
+import androidx.core.graphics.ColorUtils
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Build
@@ -42,22 +43,26 @@ import kotlin.math.ceil
 class WrappedActivity : Activity() {
     private enum class Section(
         val title: String,
+        val surface: Int,
+        val ink: Int,
         val accent: Int,
         val nextLabel: String,
     ) {
-        COVER("Start", 0xffdbff5b.toInt(), ""),
-        OVERVIEW("Logs", 0xff91f4b5.toInt(), "Start recap"),
-        ACTIVITY("Guess", 0xfff8d779.toInt(), "Guess your top activity"),
-        STREAK("Streak", 0xff81eeef.toInt(), "See your streak"),
-        MONTHS("Months", 0xffffab79.toInt(), "See your months"),
-        RECAP("Recap", 0xff91f4b5.toInt(), "See your recap"),
+        COVER("Start", WrappedPrint.orange, WrappedPrint.ink, WrappedPrint.ink, ""),
+        OVERVIEW("Logs", WrappedPrint.paper, WrappedPrint.ink, WrappedPrint.cobalt, "Start recap"),
+        ACTIVITY("Guess", WrappedPrint.yellow, WrappedPrint.ink, WrappedPrint.cobalt, "Guess your top activity"),
+        STREAK("Streak", WrappedPrint.ink, WrappedPrint.paper, 0xffff7659.toInt(), "See your streak"),
+        MONTHS("Months", WrappedPrint.peach, WrappedPrint.ink, 0xffa82d1a.toInt(), "See your months"),
+        RECAP("Recap", WrappedPrint.cobalt, WrappedPrint.paper, WrappedPrint.paper, "See your recap"),
     }
 
-    private val surface = 0xff0d0e10.toInt()
-    private val ink = 0xfff8f4e7.toInt()
-    private val muted = 0xffd4d1df.toInt()
-    private val line = 0xff858291.toInt()
-    private val wash = 0xff2d2d37.toInt()
+    private val surface get() = (activeSection ?: Section.OVERVIEW).surface
+    private val ink get() = (activeSection ?: Section.OVERVIEW).ink
+    private val muted get() = ColorUtils.blendARGB(ink, surface, .2f)
+    private val wash get() = ColorUtils.blendARGB(surface, ink, .09f)
+    private val display by lazy {
+        if (Build.VERSION.SDK_INT >= 28) Typeface.create(Theme.regular, 900, false) else Typeface.DEFAULT_BOLD
+    }
 
     private var owner: String? = null
     private var pickedYear: Int? = null
@@ -152,8 +157,8 @@ class WrappedActivity : Activity() {
         setTextColor(if (filled) surface else ink)
         background = android.graphics.drawable.RippleDrawable(
             ColorStateList.valueOf(if (choice) 0x48f8d779 else if (filled) 0x40161812 else 0x30ffffff),
-            if (choice) Theme.bordered(0xff201f1a.toInt(), 0xff625945.toInt(), dp(13).toFloat(), dp(1))
-            else Theme.shape(if (filled) ink else wash, dp(24).toFloat()),
+            if (choice) Theme.bordered(WrappedPrint.paper, ink, 0f, dp(1))
+            else Theme.bordered(if (filled) ink else surface, ink, dp(24).toFloat(), dp(1)),
             null,
         )
         setOnClickListener { action() }
@@ -163,6 +168,7 @@ class WrappedActivity : Activity() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val months = (1..12).map { LocalDate.of(recap.year, it, 1) }
         private val peak = recap.busiestDay?.logs ?: 1L
+        private val calendarInk = ink
         private var fill = 1f
         private val reveal = ValueAnimator.ofFloat(.3f, 1f).apply {
             duration = 470
@@ -190,7 +196,7 @@ class WrappedActivity : Activity() {
             months.forEachIndexed { index, month ->
                 val left = index % 4 * width / 4f
                 val top = index / 4 * rowHeight(width)
-                paint.color = ink
+                paint.color = calendarInk
                 paint.typeface = Theme.semibold
                 paint.textSize = dp(11).toFloat()
                 canvas.drawText(month.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()), left, top + dp(12), paint)
@@ -200,7 +206,7 @@ class WrappedActivity : Activity() {
                     if (day > today) break
                     val count = recap.dailyTotals[day] ?: 0L
                     val shade = if (count == 0L) 0 else (86 + 169 * ceil(count.toDouble() * 4 / peak) / 4).toInt()
-                    paint.color = if (count == 0L) 0xff272d2c.toInt() else accent
+                    paint.color = if (count == 0L) 0xffe0d5bc.toInt() else accent
                     if (count > 0L) {
                         val wave = ((fill - index * .027f) / .70f).coerceIn(.28f, 1f)
                         paint.alpha = (shade * wave).toInt()
@@ -242,8 +248,9 @@ class WrappedActivity : Activity() {
         val accent = section.accent
         fun chapterLabel(item: Section) = if (item == Section.ACTIVITY && !canGuess) "Top" else item.title
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
+            val lightSurface = section != Section.STREAK && section != Section.RECAP
+            isAppearanceLightStatusBars = lightSurface
+            isAppearanceLightNavigationBars = lightSurface
         }
         window.statusBarColor = surface
         window.navigationBarColor = surface
@@ -270,28 +277,6 @@ class WrappedActivity : Activity() {
         val root = stack()
         val frame = FrameLayout(this).apply {
             setBackgroundColor(surface)
-            if (section == Section.COVER) {
-                addView(ImageView(context).apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    setImageResource(R.drawable.wrapped_cover)
-                    if (playMotion) {
-                        alpha = .55f
-                        scaleX = 1.04f
-                        scaleY = 1.04f
-                        animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(680)
-                            .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
-                    }
-                }, FrameLayout.LayoutParams(-1, -1))
-                addView(View(context).apply {
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        intArrayOf(surface, 0xbe0d0e10.toInt(), 0xac0d0e10.toInt(), 0x170d0e10, 0x000d0e10, surface),
-                    )
-                }, FrameLayout.LayoutParams(-1, -1))
-            } else {
-                addView(WrappedArtwork(context, accent, playMotion, showTiles = section != Section.RECAP), FrameLayout.LayoutParams(-1, -1))
-            }
             addView(root, FrameLayout.LayoutParams(-1, -1))
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -309,12 +294,11 @@ class WrappedActivity : Activity() {
                         isFocusable = true
                         contentDescription = "${chapterLabel(item)}, step ${index + 1} of ${sections.size}"
                         val barColor = when {
-                            currentSection -> accent
-                            index < position -> 0xffacb2a7.toInt()
-                            else -> 0xff3c413d.toInt()
+                            index <= position -> ink
+                            else -> ColorUtils.blendARGB(surface, ink, .26f)
                         }
                         addView(View(context).apply {
-                            background = Theme.shape(barColor, dp(2).toFloat())
+                            background = Theme.shape(barColor, 0f)
                         }, FrameLayout.LayoutParams(-1, dp(if (currentSection) 4 else 3), Gravity.CENTER).apply {
                             marginStart = dp(2)
                             marginEnd = dp(2)
@@ -351,6 +335,7 @@ class WrappedActivity : Activity() {
         excludedSwipeTargets.clear()
         scroll = ScrollView(this).apply {
             isFillViewport = true
+            setBackgroundColor(surface)
             clipToPadding = false
             isVerticalFadingEdgeEnabled = true
             setFadingEdgeLength(dp(9))
@@ -358,7 +343,7 @@ class WrappedActivity : Activity() {
         }
         val content = stack().apply {
             gravity = if (section == Section.COVER) Gravity.TOP else Gravity.CENTER_VERTICAL
-            setPadding(dp(5), dp(if (section == Section.COVER) 44 else 16), dp(5), dp(20))
+            setPadding(dp(4), dp(if (section == Section.COVER) 16 else 12), dp(4), dp(12))
         }
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -368,17 +353,19 @@ class WrappedActivity : Activity() {
                 if (bold) typeface = Theme.semibold
             })
         }
-        fun title(text: String) {
-            content.addView(label(text, 25f, ink).apply {
-                typeface = Theme.semibold
+        fun title(text: String, size: Float = 30f) {
+            content.addView(label(text, size, ink).apply {
+                typeface = display
+                letterSpacing = -.048f
+                includeFontPadding = false
                 if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
                 slideHeading = this
             })
         }
         fun hero(text: String, size: Float = 55f) {
             content.addView(label(text, size, accent).apply {
-                typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(Theme.regular, 850, false) else Theme.semibold
-                letterSpacing = -.045f
+                typeface = display
+                letterSpacing = -.065f
                 includeFontPadding = false
                 heroStat = this
             })
@@ -395,7 +382,7 @@ class WrappedActivity : Activity() {
                         override fun onDraw(canvas: Canvas) {
                             paint.color = wash
                             canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), height / 2f, height / 2f, paint)
-                            paint.color = 0xffd6e6a9.toInt()
+                            paint.color = WrappedPrint.cobalt
                             val extent = (leader.logs.toDouble() / topLogs * width).toFloat()
                             canvas.drawRoundRect(0f, 0f, extent, height.toFloat(), height / 2f, height / 2f, paint)
                         }
@@ -416,9 +403,28 @@ class WrappedActivity : Activity() {
         }
         when (section) {
             Section.COVER -> {
-                title("Your year in LogIt")
-                hero(year.toString(), 85f)
-                if (current) lineText("Through ${date(today)}", 14f, muted)
+                val compact = resources.configuration.screenHeightDp <= 650
+                title("Your year\nin logs.", if (compact) 46f else 59f)
+                content.addView(FrameLayout(this).apply {
+                    addView(ImageView(context).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setImageResource(R.drawable.wrapped_print)
+                    }, FrameLayout.LayoutParams(-1, -1))
+                    addView(stack().apply {
+                        rotation = -6f
+                        setPadding(dp(10), dp(7), dp(10), dp(7))
+                        setBackgroundColor(WrappedPrint.ink)
+                        addView(label(year.toString(), if (compact) 47f else 59f, WrappedPrint.paper).apply {
+                            typeface = display
+                            includeFontPadding = false
+                            letterSpacing = -.07f
+                        })
+                        if (current) addView(label("Through ${date(today)}", 12f, WrappedPrint.paper))
+                    }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                        marginEnd = dp(8)
+                    })
+                }, LinearLayout.LayoutParams(-1, dp(if (compact) 238 else 310)).apply { topMargin = dp(3) })
             }
             Section.OVERVIEW -> {
                 title(if (recap.logs == 0L) "No logs in $year" else "You logged on")
@@ -470,8 +476,8 @@ class WrappedActivity : Activity() {
                     recap.leaders.sortedBy { it.id }.forEach { leader ->
                         content.addView(control(leader.name, choice = true) { reveal(leader.id) }.apply {
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                            val tile = Theme.shape(0xffd1aa59.toInt(), dp(3).toFloat()).apply {
-                                setStroke(dp(1), 0xfff7df9e.toInt())
+                            val tile = Theme.shape(WrappedPrint.paper, 0f).apply {
+                                setStroke(dp(1), WrappedPrint.ink)
                                 setBounds(0, 0, dp(17), dp(17))
                             }
                             setCompoundDrawablesRelative(tile, null, null, null)
@@ -503,11 +509,11 @@ class WrappedActivity : Activity() {
                     } else {
                         content.addView(stack().apply {
                             setPadding(dp(15), dp(10), dp(15), dp(10))
-                            background = Theme.bordered(0xffe4f48d.toInt(), 0xfffff6c9.toInt(), dp(19).toFloat(), dp(1))
-                            addView(label("${recap.leadersTied} activities tied", 30f, 0xff141510.toInt()).apply {
+                            background = Theme.bordered(WrappedPrint.cobalt, WrappedPrint.ink, 0f, dp(1))
+                            addView(label("${recap.leadersTied} activities tied", 30f, WrappedPrint.paper).apply {
                                 typeface = Theme.semibold
                             })
-                            addView(label("${quantity(winner.logs, "log")} each", 15f, 0xff141510.toInt()))
+                            addView(label("${quantity(winner.logs, "log")} each", 15f, WrappedPrint.paper))
                         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                     }
                     leaderboard(recap.leaders.drop(if (recap.leadersTied > 1) 0 else 1), winner.logs)
@@ -526,41 +532,33 @@ class WrappedActivity : Activity() {
                 lineText("days in a row", 21f, ink, bold = true)
                 lineText(range(streak), 15f, ink, bold = true)
                 lineText("At least one log each day", 14f, muted)
-                if (streak.days >= 14) {
-                    content.addView(ImageView(this).apply {
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        setImageResource(R.drawable.wrapped_streak)
-                    }, LinearLayout.LayoutParams(-1, dp(if (compact) 70 else 146)))
-                } else content.addView(row().apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                    setPadding(0, dp(9), 0, dp(9))
-                    repeat(streak.days) { index ->
-                        addView(View(this@WrappedActivity).apply {
-                            background = Theme.shape(
-                                if (index % 3 == 2) 0xff6ee7e9.toInt() else accent,
-                                dp(4).toFloat(),
-                            )
-                            if (playMotion) {
-                                alpha = 0f
-                                scaleX = .85f
-                                scaleY = .85f
-                                translationY = dp(6).toFloat()
-                                animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                                    .setDuration(240).setStartDelay(80L + index * 18L)
-                                    .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
-                            }
-                        }, LinearLayout.LayoutParams(0, dp(14), 1f).apply { marginEnd = dp(4) })
-                    }
-                }, LinearLayout.LayoutParams(-1, -2))
+                val stamps = minOf(streak.days, 28)
+                val stampsPerRow = if (stamps > 14) 14 else stamps
+                for (start in 0 until stamps step stampsPerRow) {
+                    content.addView(row().apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                        setPadding(0, dp(2), 0, 0)
+                        for (index in start until minOf(start + stampsPerRow, stamps)) {
+                            addView(View(this@WrappedActivity).apply {
+                                setBackgroundColor(if (index % 4 == 0) WrappedPrint.paper else accent)
+                                if (playMotion) {
+                                    alpha = .25f
+                                    translationY = dp(5).toFloat()
+                                    animate().alpha(1f).translationY(0f).setStartDelay(100L + index * 14L)
+                                        .setDuration(220).start()
+                                }
+                            }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(4) })
+                        }
+                    })
+                }
                 content.addView(stack().apply {
                     setPadding(dp(9), dp(4), dp(9), dp(4))
-                    background = Theme.bordered(0xff122025.toInt(), 0xff325154.toInt(), dp(12).toFloat(), dp(1))
+                    setBackgroundColor(WrappedPrint.paper)
                     if (activity.streak == streak) {
-                        addView(label("${activity.name} was logged every day of this streak.", 14f, ink))
+                        addView(label("${activity.name} was logged every day of this streak.", 14f, WrappedPrint.ink))
                     } else {
-                        addView(label(activity.name, 16f, ink).apply { typeface = Theme.semibold })
-                        addView(label("Best streak for one activity · ${quantity(activity.streak.days, "day")} · ${range(activity.streak)}", 13f, muted))
+                        addView(label(activity.name, 16f, WrappedPrint.ink).apply { typeface = Theme.semibold })
+                        addView(label("Best streak for one activity · ${quantity(activity.streak.days, "day")} · ${range(activity.streak)}", 13f, WrappedPrint.ink))
                     }
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
                 lineText("Streaks count days within $year.", 13f, muted)
@@ -604,11 +602,7 @@ class WrappedActivity : Activity() {
                             addView(LinearLayout(this@WrappedActivity).apply {
                                 gravity = Gravity.BOTTOM
                                 if (available && logs > 0) addView(View(this@WrappedActivity).apply {
-                                    background = GradientDrawable(
-                                        GradientDrawable.Orientation.TOP_BOTTOM,
-                                        if (index in peaks) intArrayOf(accent, 0xffc2734c.toInt())
-                                        else intArrayOf(0xffa16e56.toInt(), 0xff4b3028.toInt()),
-                                    ).apply { cornerRadius = dp(2).toFloat() }
+                                    setBackgroundColor(if (index in peaks) accent else 0xffc77960.toInt())
                                     if (playMotion) {
                                         scaleY = .08f
                                         alpha = .4f
@@ -641,48 +635,56 @@ class WrappedActivity : Activity() {
                 select(initial)
             }
             Section.RECAP -> {
-                title("Your $year in LogIt")
                 fun posterText(text: String, size: Float, color: Int, strong: Boolean = false) =
                     label(text, size, color).apply {
                         setPadding(0, dp(1), 0, dp(1))
                         includeFontPadding = false
-                        if (strong) typeface = Theme.semibold
+                        if (strong) typeface = display
                     }
                 val poster = stack().apply {
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(0xff1a2921.toInt(), 0xff101513.toInt(), 0xff151b1b.toInt()),
-                    ).apply {
-                        cornerRadius = dp(17).toFloat()
-                        setStroke(dp(1), 0xff779b78.toInt())
-                    }
+                    setBackgroundColor(WrappedPrint.paper)
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                 }
-                fun rule() = View(this).apply {
-                    setBackgroundColor(0x2be9fff3)
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }
+                fun rule() = object : View(this) {
+                    private val pen = Paint().apply {
+                        color = 0x8048392c
+                        strokeWidth = dp(1).toFloat()
+                        pathEffect = DashPathEffect(floatArrayOf(dp(4).toFloat(), dp(3).toFloat()), 0f)
+                    }
+                    override fun onDraw(canvas: Canvas) {
+                        val middle = height / 2f
+                        canvas.drawLine(0f, middle, width.toFloat(), middle, pen)
+                    }
+                }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+                poster.addView(row().apply {
+                    addView(posterText(year.toString(), if (resources.configuration.fontScale >= 1.35f) 39f else 52f, WrappedPrint.ink, strong = true).apply {
+                        typeface = display
+                        letterSpacing = -.085f
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(posterText("Your year\nin LogIt", 13f, WrappedPrint.ink, strong = true))
+                })
+                poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
                 winner?.let { leader ->
                     val tied = recap.leadersTied > 1
-                    poster.addView(posterText("Most logged", 11f, muted, strong = true))
+                    poster.addView(posterText("Most logged", 11f, WrappedPrint.ink, strong = true))
                     val value = if (tied) "${recap.leadersTied} activities tied" else leader.name
                     val total = quantity(leader.logs, "log") + if (tied) " each" else ""
                     val showInline = resources.configuration.fontScale < 1.35f && !tied
                     val band = if (showInline) row() else stack()
-                    band.addView(posterText(value, 30f, 0xffdbff5b.toInt(), strong = true),
+                    band.addView(posterText(value, 30f, WrappedPrint.ink, strong = true),
                         LinearLayout.LayoutParams(if (showInline) 0 else -1, -2, if (showInline) 1f else 0f))
-                    band.addView(posterText(total, 12f, ink, strong = true).apply {
+                    band.addView(posterText(total, 12f, WrappedPrint.ink, strong = true).apply {
                         setPadding(dp(6), dp(3), dp(6), dp(3))
-                        background = Theme.bordered(0xff101812.toInt(), 0xff405747.toInt(), dp(5).toFloat(), dp(1))
+
                     }, LinearLayout.LayoutParams(-2, -2))
                     poster.addView(band, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                     val shownTies = recap.leadersTied.coerceAtMost(2)
                     if (tied) recap.leaders.take(shownTies).forEach {
-                        poster.addView(posterText(it.name, 13f, ink))
+                        poster.addView(posterText(it.name, 13f, WrappedPrint.ink))
                     }
                     if (recap.leadersTied > shownTies) {
                         val remaining = quantity(recap.leadersTied - shownTies, "more activity", "more activities")
-                        poster.addView(posterText("And $remaining tied.", 12f, muted))
+                        poster.addView(posterText("And $remaining tied.", 12f, WrappedPrint.ink))
                     }
                 }
                 listOf(
@@ -697,8 +699,8 @@ class WrappedActivity : Activity() {
                         pair.forEach { (name, value) ->
                             addView(stack().apply {
                                 setPadding(0, dp(5), dp(6), dp(5))
-                                addView(posterText(name, 11f, muted))
-                                addView(posterText(value, 22f, ink, strong = true))
+                                addView(posterText(name, 11f, WrappedPrint.ink))
+                                addView(posterText(value, 22f, WrappedPrint.ink, strong = true))
                             }, LinearLayout.LayoutParams(0, -2, 1f))
                         }
                     })
@@ -707,9 +709,9 @@ class WrappedActivity : Activity() {
                     poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
                     poster.addView(stack().apply {
                         setPadding(0, dp(5), 0, dp(4))
-                        addView(posterText(label, 11f, muted))
-                        addView(posterText(value, 14f, ink, strong = true))
-                        note?.let { addView(posterText(it, 11f, muted)) }
+                        addView(posterText(label, 11f, WrappedPrint.ink))
+                        addView(posterText(value, 14f, WrappedPrint.ink, strong = true))
+                        note?.let { addView(posterText(it, 11f, WrappedPrint.ink)) }
                     })
                 }
                 val peaks = recap.busiestMonths
@@ -756,7 +758,10 @@ class WrappedActivity : Activity() {
                     next == null -> finish()
                     else -> navigate(position + 1)
                 }
-            }.apply { tag = "next" }, LinearLayout.LayoutParams(0, -2, 1f))
+            }.apply {
+                tag = "next"
+                if (section == Section.COVER) setPadding(dp(22), dp(4), dp(22), dp(4))
+            }, if (section == Section.COVER) LinearLayout.LayoutParams(-2, -2) else LinearLayout.LayoutParams(0, -2, 1f))
         })
         gestureAction = { direction ->
             if (guessing && direction > 0) reveal("") else navigate(position + direction)
@@ -772,7 +777,6 @@ class WrappedActivity : Activity() {
             (departing.parent as? ViewGroup)?.removeView(departing)
             departing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             departing.isVerticalScrollBarEnabled = false
-            departing.setBackgroundColor(surface)
             stage.overlay.add(departing)
             departing.layout(outgoingBounds.left, outgoingBounds.top, outgoingBounds.right, outgoingBounds.bottom)
             val width = outgoingBounds.width()

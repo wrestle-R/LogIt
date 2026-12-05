@@ -2,7 +2,6 @@ package dev.logit.app
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -35,7 +34,7 @@ internal class WrappedActivityCard(
     private val stamps = LinearLayout(context).apply {
         repeat(streakDays.coerceAtMost(10)) {
             addView(View(context).apply {
-                background = Theme.shape(0xffbde885.toInt(), wrappedDp(2).toFloat())
+                background = Theme.shape(WrappedPrint.cobalt, 0f)
             }, LayoutParams(wrappedDp(7), wrappedDp(7)).apply { marginEnd = wrappedDp(3) })
         }
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -71,13 +70,11 @@ internal class WrappedActivityCard(
     }
 
     private fun showFace() {
-        val ink = if (flipped) 0xfff0f7dc.toInt() else 0xff141510.toInt()
-        val colors = if (flipped) intArrayOf(0xff263b25.toInt(), 0xff111912.toInt(), 0xff253720.toInt())
-            else intArrayOf(0xfffff6c9.toInt(), 0xffeef582.toInt(), 0xffd6f46b.toInt(), 0xffc0e696.toInt())
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
-            cornerRadius = wrappedDp(18).toFloat()
-            setStroke(wrappedDp(1), if (flipped) 0xffa3c768.toInt() else 0xfffff7ce.toInt())
-        }
+        val ink = if (flipped) WrappedPrint.ink else WrappedPrint.paper
+        background = Theme.bordered(
+            if (flipped) WrappedPrint.paper else WrappedPrint.cobalt,
+            WrappedPrint.ink, 0f, wrappedDp(1),
+        )
         contextName.visibility = if (flipped) VISIBLE else GONE
         contextName.setTextColor(ink)
         eyebrow.text = if (flipped) "Best streak" else "Most logged"
