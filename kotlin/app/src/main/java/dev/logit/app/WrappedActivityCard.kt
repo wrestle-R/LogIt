@@ -62,6 +62,8 @@ internal class WrappedActivityCard(
     private fun flip() {
         animate().cancel()
         performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        // Retain room for either face so long activity names do not move the controls on a flip.
+        minimumHeight = maxOf(minimumHeight, height)
         flipped = !flipped
         if (!ValueAnimator.areAnimatorsEnabled()) {
             rotationY = 0f
