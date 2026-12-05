@@ -1072,7 +1072,8 @@ class WrappedActivity : Activity() {
                     else if (abs(dx) > dp(12) && abs(dx) > abs(dy) * 1.5f) draggingChapter = true
                     if (draggingChapter && ValueAnimator.areAnimatorsEnabled()) {
                         sheet.animate().cancel()
-                        sheet.translationX = dx * (if (canTurn(dx)) 1f else .2f)
+                        val limit = dp(14).toFloat()
+                        sheet.translationX = if (canTurn(dx)) dx else (dx * .2f).coerceIn(-limit, limit)
                         sheet.rotation = 0f
                     }
                 }

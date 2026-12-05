@@ -627,7 +627,8 @@ function WrappedStory({ activities, today, demo, onDone }: {
               const sheet = event.currentTarget;
               const target = index + (dx < 0 ? 1 : -1);
               const canPreview = target >= 0 && target < slides.length && !(dx < 0 && guessPrompt);
-              const travel = Math.sign(dx) * Math.min(Math.abs(dx) * (canPreview ? 1 : .2), sheet.clientWidth);
+              const distance = canPreview ? Math.min(Math.abs(dx), sheet.clientWidth) : Math.min(Math.abs(dx) * .2, 14);
+              const travel = Math.sign(dx) * distance;
               start.travel = travel;
               sheet.setAttribute("data-dragging", "");
               setPreviewIndex(canPreview ? target : undefined);
