@@ -62,7 +62,7 @@
   min-width: 44px;
   min-height: 44px;
   border-radius: 2rem;
-  background: #f8f4e71a;
+  background: #282831;
   cursor: pointer;
 }
 .header button { display: grid; place-items: center; }
@@ -187,7 +187,7 @@
 @media (max-width: 640px) {
   .artwork > span:first-child { top: -2%; }
   .artwork > span:last-child { bottom: -6%; }
-  .story[data-section="cover"] .artwork > span:first-child { top: 13%; right: -56%; }
+  .story[data-section="cover"] .artwork > span:first-child { top: 16%; right: -56%; }
   .story[data-section="cover"] .artwork > span:last-child { bottom: 7%; left: -54%; }
 }
 

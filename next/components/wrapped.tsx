@@ -106,8 +106,8 @@ function WrappedStory({ activities, today, demo, onDone }: {
     id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`, tone: "paper",
     body: logs ? <>
       <div className={styles.number} data-hero="overview">{number.format(days)}<small>{days === 1 ? "day" : "days"}</small></div>
-      {!sparse && <YearGrid year={year} loggedDates={recap.loggedDates} today={today} />}
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
+      {!sparse && <YearGrid year={year} loggedDates={recap.loggedDates} today={today} />}
       {sparse && busiestDay && <>
         <p>{formatDate(busiestDay.day)}</p>
         {shortlist(leaders)}
@@ -223,7 +223,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const last = index === slides.length - 1;
   const guessPrompt = showingGuess && slide.id === "top";
   const nextLabels: Record<string, string> = {
-    opening: "Start recap", top: canGuess ? "Guess your top activity" : "See top activities", streak: "See your streak",
+    opening: "Start recap", top: canGuess ? "Take a guess" : "See top activities", streak: "See your streak",
     months: "See your months", recap: "See your recap",
   };
   function advance() {
