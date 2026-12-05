@@ -290,9 +290,6 @@
   .ticketStrip span:nth-child(3n + 1) { animation-delay: 880ms; }
   .ticketStrip span:nth-child(3n + 2) { animation-delay: 940ms; }
 
-  .leaving .scroll { animation: leave-chapter 300ms var(--ease-out) both; }
-  .leaving[data-direction="back"] { --exit-crop: inset(0 0 0 100%); }
-  .leaving[data-direction="forward"] { --exit-crop: inset(0 100% 0 0); }
 }
 .footer button, .guess button { transition: scale 140ms var(--ease-out); }
 .footer button:active, .guess button:active { scale: .97; }
@@ -356,7 +353,6 @@
   to { transform: none; clip-path: inset(0); opacity: 1; }
 }
 @keyframes ink-strike { from { transform: scaleY(.3); opacity: .15; } to { transform: none; opacity: 1; } }
-@keyframes leave-chapter { from { clip-path: inset(0); } to { clip-path: var(--exit-crop); } }
 
 .story .header, .story .progress {
   padding-left: max(var(--edge), env(safe-area-inset-left));
@@ -368,3 +364,44 @@
   .recapPeaks dd span { font-size: .73rem; }
   .recapPeaks > div { padding-block: .65rem; }
 }
+
+/* The print moves while the reader decides when to turn the page. */
+.stage > .scroll { position: relative; z-index: 1; }
+.motionPrint { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--accent); opacity: .075; }
+.motionPrint i { position: absolute; width: 22rem; aspect-ratio: 1; right: -14rem; top: -9rem; border: 26px solid; }
+.motionPrint i:nth-child(2) { width: 17rem; right: -10rem; top: -6rem; border-width: 12px; }
+.motionPrint i:nth-child(3) { width: 12rem; right: -6rem; top: -3rem; border-width: 5px; }
+.story[data-section="cover"] .motionPrint { display: none; }
+.story[data-section="streak"] .motionPrint i { border-radius: 50%; border-style: dashed; }
+.story[data-section="months"] .motionPrint { inset: auto 0 0; height: 9rem; }
+.story[data-section="months"] .motionPrint i { top: 0; }
+.story[data-section="recap"] .motionPrint { opacity: .12; }
+.story[data-section="recap"] .motionPrint i { top: auto; bottom: -12rem; right: -5rem; }
+.titleWord { display: inline-block; overflow: clip; vertical-align: bottom; padding-block: .12em; margin-block: -.12em; }
+.titleWord > span { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .stage > .scroll { animation: page-arrive 600ms var(--ease-out) both; }
+  .stage:has(.slide[data-direction="back"]) { --page-from: -28%; --page-turn: -5deg; }
+  .stage:has(.slide[data-direction="forward"]) { --page-from: 28%; --page-turn: 5deg; }
+  .motionPrint i { animation: print-orbit 18s linear infinite; }
+  .motionPrint i:nth-child(2) { animation-direction: reverse; animation-duration: 24s; }
+  .motionPrint i:nth-child(3) { animation-duration: 12s; }
+  .titleWord > span { animation: word-turn 750ms var(--ease-out) both; animation-delay: calc(80ms + var(--word) * 75ms); }
+  .coverPattern { animation: paper-sweep 1150ms var(--ease-out) 80ms both, print-drift 9s ease-in-out 1230ms infinite alternate; }
+  .coverStamp { animation: cover-stamp 720ms var(--ease-out) 480ms both, stamp-rock 6s ease-in-out 1200ms infinite; }
+  .cardFront::after { content: ""; pointer-events: none; position: absolute; inset: -50%; background: linear-gradient(110deg, transparent 40%, #ffffff55 49%, transparent 58%); animation: card-flash 5s var(--ease-out) 600ms infinite; }
+  .cardFront { position: relative; overflow: hidden; }
+  .leaving .scroll { animation: none; }
+}
+@keyframes page-arrive {
+  from { translate: var(--page-from, 28%) 0; rotate: var(--page-turn, 5deg); opacity: .6; }
+  to { translate: 0 0; rotate: 0deg; opacity: 1; }
+}
+@keyframes print-orbit { to { transform: rotate(360deg); } }
+@keyframes word-turn {
+  from { transform: perspective(600px) translateY(100%) rotateX(-70deg) rotate(-4deg); opacity: .1; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes print-drift { to { transform: translate(3%, -3%) rotate(3deg) scale(1.04); } }
+@keyframes stamp-rock { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(5deg) translateY(-5px); } 88% { transform: rotate(-2deg); } }
+@keyframes card-flash { 0% { transform: translateX(-60%); opacity: 0; } 10% { opacity: .65; } 30%, 100% { transform: translateX(60%); opacity: 0; } }

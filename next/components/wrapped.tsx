@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { ArrowLeft, ArrowRight, Repeat2, X } from "lucide-react";
 import { prepareWrapped, type WrappedRecap } from "@/lib/wrapped";
@@ -149,7 +149,8 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const [pickedMonth, setPickedMonth] = useState<number>();
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [instantMotion, setInstantMotion] = useState(false);
-  const gesture = useRef<{ x: number; y: number } | null>(null);
+  const keyboardMotion = useRef(false);
+  const gesture = useRef<{ x: number; y: number; time: number; locked: boolean } | null>(null);
   const result = useRef<HTMLHeadingElement>(null);
   const incoming = useRef<HTMLDivElement>(null);
   const outgoing = useRef<HTMLDivElement>(null);
@@ -158,7 +159,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     const destination = outgoing.current;
     if (!source || !destination) return;
     destination.replaceChildren();
-    if (instantMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (keyboardMotion.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     // Leave a noninteractive copy so the new chapter can take focus and respond immediately.
     const ghost = source.cloneNode(true) as HTMLElement;
@@ -171,11 +172,15 @@ function WrappedStory({ activities, today, demo, onDone }: {
     destination.dataset.direction = previousDirection;
     destination.append(ghost);
     ghost.scrollTop = source.scrollTop;
-    const removeGhost = () => ghost.remove();
-    ghost.addEventListener("animationend", removeGhost, { once: true });
-    ghost.addEventListener("animationcancel", removeGhost, { once: true });
+    const exit = ghost.animate([
+      { transform: source.style.transform || "none", opacity: 1 },
+      { transform: `translateX(${previousDirection === "forward" ? -110 : 110}%) rotate(${previousDirection === "forward" ? -5 : 5}deg)`, opacity: .4 },
+    ], { duration: 500, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" });
+    exit.onfinish = () => ghost.remove();
+    exit.oncancel = () => ghost.remove();
   }
   function reveal(choice: string) {
+    setInstantMotion(keyboardMotion.current);
     leaveScene("forward");
     setGuess(choice);
     requestAnimationFrame(() => result.current?.focus());
@@ -191,6 +196,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   const selectedMonth = pickedMonth !== undefined && pickedMonth < monthCount ? pickedMonth : peakMonth;
   const monthCaption = (index: number) => `${month.format(monthDate(index))} · ${quantity(months[index], "log")}${yearToDate && index === monthCount - 1 ? " so far" : ""}`;
   function reset(yearToShow: number) {
+    setInstantMotion(keyboardMotion.current);
     leaveScene("back");
     setPickedYear(yearToShow);
     setChapter(undefined);
@@ -402,6 +408,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   function navigate(target: number) {
     if (target < 0 || target > slides.length - 1 || target === index) return;
     if (showingGuess && target > slides.findIndex(section => section.id === "top")) setGuess("");
+    setInstantMotion(keyboardMotion.current);
     const nextDirection = target > index ? "forward" : "back";
     leaveScene(nextDirection);
     setDirection(nextDirection);
@@ -417,9 +424,9 @@ function WrappedStory({ activities, today, demo, onDone }: {
         className={styles.story}
         data-section={slide.id}
         data-motion={instantMotion ? "instant" : "full"}
-        onPointerDownCapture={() => setInstantMotion(false)}
+        onPointerDownCapture={() => { keyboardMotion.current = false; }}
         onKeyDownCapture={event => {
-          if (event.key === "ArrowLeft" || event.key === "ArrowRight") setInstantMotion(true);
+          if (event.key === "ArrowLeft" || event.key === "ArrowRight") keyboardMotion.current = true;
         }}
         onOpenAutoFocus={event => {
           event.preventDefault();
@@ -435,7 +442,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
         }}
       >
         <Dialog.Title asChild><span className={styles.sr}>LogIt Wrapped</span></Dialog.Title>
-        <Dialog.Description className={styles.sr}>Your annual recap. Use Previous and Next or the arrow keys.</Dialog.Description>
+        <Dialog.Description className={styles.sr}>Your annual recap. Swipe left or right, use Previous and Next, or the arrow keys. Chapters never advance automatically.</Dialog.Description>
         {slides.length > 1 && <nav className={styles.progress} aria-label="Recap sections">
           {slides.map(({ id, label }, position) => <button
             key={id} type="button" aria-current={position === index ? "step" : undefined}
@@ -452,36 +459,58 @@ function WrappedStory({ activities, today, demo, onDone }: {
           </div>
         </header>
         <div className={styles.stage}>
+          <div className={styles.motionPrint} aria-hidden><i /><i /><i /></div>
           <div aria-hidden inert ref={outgoing} className={styles.leaving} />
           <div key={`content-${scene}`} ref={incoming} className={styles.scroll}
             onPointerDown={event => {
-              gesture.current = event.pointerType === "touch" && !(event.target as Element).closest("button, select, a")
-                ? { x: event.clientX, y: event.clientY }
-                : null;
+              gesture.current = event.isPrimary && !(event.target as Element).closest("button, select, a")
+                ? { x: event.clientX, y: event.clientY, time: performance.now(), locked: false } : null;
             }}
-            onPointerCancel={() => { gesture.current = null; }}
+            onPointerMove={event => {
+              const start = gesture.current;
+              if (!start) return;
+              const dx = event.clientX - start.x;
+              const dy = event.clientY - start.y;
+              if (!start.locked && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+                gesture.current = null;
+                return;
+              }
+              if (!start.locked && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+                start.locked = true;
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }
+              if (!start.locked || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+              const blocked = (dx > 0 && index === 0) || (dx < 0 && last);
+              const travel = dx * (blocked ? .15 : .8);
+              event.currentTarget.style.transition = "none";
+              event.currentTarget.style.transform = `translateX(${travel}px) rotate(${travel / 100}deg)`;
+            }}
+            onPointerCancel={event => {
+              gesture.current = null;
+              event.currentTarget.style.transition = "transform 300ms var(--ease-out)";
+              event.currentTarget.style.transform = "none";
+            }}
             onPointerUp={event => {
               const start = gesture.current;
               gesture.current = null;
               if (!start) return;
               const dx = event.clientX - start.x;
               const dy = event.clientY - start.y;
-              const bounds = event.currentTarget.getBoundingClientRect();
-              const tap = Math.abs(dx) < 10 && Math.abs(dy) < 10;
-              const edge = (start.x - bounds.left) / bounds.width;
-              const swipe = Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5;
-              if (swipe || (tap && (edge < .16 || edge > .84))) {
-                const forward = swipe ? dx < 0 : edge > .84;
-                if (forward && guessPrompt) reveal("");
-                else navigate(index + (forward ? 1 : -1));
+              const velocity = Math.abs(dx) / Math.max(1, performance.now() - start.time);
+              const swipe = start.locked && (Math.abs(dx) > 56 || (Math.abs(dx) > 24 && velocity > .45)) && Math.abs(dx) > Math.abs(dy) * 1.5;
+              if (swipe) {
+                if (dx < 0 && guessPrompt) reveal("");
+                else navigate(index + (dx < 0 ? 1 : -1));
               }
+              event.currentTarget.style.transition = "transform 300ms var(--ease-out)";
+              event.currentTarget.style.transform = "none";
             }}
           >
             <article className={styles.slide} data-direction={direction} data-section={slide.id}>
               <div className={styles.copy}>
                 {slide.id === "opening" && <p className={styles.period}>{yearToDate ? `Year to date · Through ${formatDate(today)}` : `January to December ${year}`}</p>}
                 <h2 className={slide.id === "recap" ? styles.sr : undefined} tabIndex={-1} ref={result}>
-                  {slide.id === "cover" ? <><span className={styles.coverLine}><span>Your year</span></span>{" "}<span className={styles.coverLine}><span>in logs.</span></span></> : slide.title}
+                  {slide.id === "cover" ? <><span className={styles.coverLine}><span>Your year</span></span>{" "}<span className={styles.coverLine}><span>in logs.</span></span></> : slide.id === "recap" ? slide.title : slide.title.split(" ").map((word, position) => <Fragment key={position}><span className={styles.titleWord} style={{ "--word": position } as CSSProperties}><span>{word}</span></span>{" "}</Fragment>)}
                 </h2>
                 {slide.body}
               </div>
