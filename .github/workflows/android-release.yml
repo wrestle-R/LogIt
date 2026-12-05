@@ -4,6 +4,11 @@ on:
   push:
     branches: ['release/v*']
   workflow_dispatch:
+    inputs:
+      debug_apk:
+        description: Also build an installable debug APK for device testing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,4 +59,14 @@ jobs:
         with:
           name: logit-unsigned-${{ github.sha }}
           path: kotlin/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+      - name: Assemble a debug APK for device testing
+        if: inputs.debug_apk
+        working-directory: kotlin
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: inputs.debug_apk
+        with:
+          name: logit-debug-${{ github.sha }}
+          path: kotlin/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
