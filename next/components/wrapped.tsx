@@ -48,7 +48,7 @@ function WeekdayPrint({ report }: { report: NonNullable<WrappedRecap["weekdays"]
       ))}
       </ul>
     </div>
-    <p className={styles.note}>Completed dates since your first log. An activity can be done without being logged.</p>
+    <p className={styles.note}>Completed dates since your first log. A missing log is not a missed activity.</p>
     {days < 14 && <p className={styles.note}>Quietest weekdays are ranked after two full weeks.</p>}
   </>;
 }
@@ -72,7 +72,7 @@ function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
       </div>}
       <p className={styles.sleepAverage}>Your nightly average <strong aria-label={spoken(sleep.averageMinutes)}>{duration(sleep.averageMinutes)}</strong></p>
     </div>
-    <p className={styles.note}>Based on {quantity(sleep.nights, "saved night")} in this recap year. Includes estimates and edits.</p>
+    <p className={styles.note}>Based on {quantity(sleep.nights, "saved night")} · Estimates and edits included.</p>
   </>;
 }
 
@@ -144,7 +144,7 @@ function YearGrid({ year, dailyTotals, peak, today }: { year: number; dailyTotal
         </div>;
       })}
     </div>
-    <figcaption>Brighter squares mean more logs. Includes activities you still track.</figcaption>
+    <figcaption>Brighter squares mean more logs.</figcaption>
   </figure>;
 }
 
@@ -182,23 +182,20 @@ function ActivityCard({ activity, total }: { activity: WrappedRecap["leaders"][n
   );
 }
 
-export function Wrapped({ activities, today, demo }: { activities: Activities; today: string; demo: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger className={styles.launch}>
-        <span className={styles.launchMark} aria-hidden>{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</span>
-        <span><strong>Your {today.slice(0, 4)} Wrapped</strong><small>See your year in logs</small></span>
-        <ArrowRight size={20} aria-hidden />
-      </Dialog.Trigger>
-      {open && <WrappedStory activities={activities} today={today} demo={demo} onDone={() => setOpen(false)} />}
-    </Dialog.Root>
-  );
-}
-
-function WrappedStory({ activities, today, demo, onDone }: {
-  activities: Activities; today: string; demo: boolean; onDone: () => void;
+export function WrappedStory({ activities, today, demo, onDone, recapYear, onReady }: {
+  activities: Activities; today: string; demo: boolean; onDone: () => void; recapYear: number; onReady?: () => void;
 }) {
+  const storyContainer = useRef<HTMLDivElement>(null);
+  useEffect(() => { onReady?.(); }, [onReady]);
+  useEffect(() => {
+    const element = storyContainer.current;
+    const update = () => element?.toggleAttribute("data-hidden", document.hidden);
+    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    element?.toggleAttribute("data-economy", memory !== undefined && memory <= 4);
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
   const wrapped = useMemo(() => prepareWrapped(activities, today), [activities, today]);
   const [pickedYear, setPickedYear] = useState<number>();
   const [chapter, setChapter] = useState<string>();
@@ -265,7 +262,8 @@ function WrappedStory({ activities, today, demo, onDone }: {
     setGuess(choice);
     requestAnimationFrame(() => result.current?.focus());
   }
-  const year = pickedYear && wrapped.years.includes(pickedYear) ? pickedYear : wrapped.years[0];
+  const year = pickedYear ?? recapYear;
+  const previousYear = wrapped.years.find(option => option < year);
   const recap = useMemo(() => wrapped.recap(year), [wrapped, year]);
   const { days, logs, leaders, leadersTied, activityStreak, streak, busiestMonths, busiestDay, months, yearToDate } = recap;
   const monthCount = yearToDate ? Number(today.slice(5, 7)) : months.length;
@@ -299,7 +297,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
     </li>)}
   </ul>;
   const historyNote = <p className={styles.note}>Includes activities you still track.</p>;
-  const slides: Slide[] = [{
+  const slides: Slide[] = !logs && recap.sleep ? [] : [{
     id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`,
     body: logs ? <>
       <div className={styles.number} data-hero="overview"><CountUp value={days} instant={instantMotion || previewIndex !== undefined} /><small>{days === 1 ? "day" : "days"}</small></div>
@@ -311,11 +309,11 @@ function WrappedStory({ activities, today, demo, onDone }: {
         {recap.activities > leaders.length && <p className={styles.note}>And {quantity(recap.activities - leaders.length, "more activity", "more activities")}.</p>}
       </>}
       {sparse && historyNote}
-    </> : wrapped.years.length > 1
-      ? <button className={styles.inlineAction} onClick={() => reset(wrapped.years[1])}>View {wrapped.years[1]} recap</button>
+    </> : previousYear
+      ? <button className={styles.inlineAction} onClick={() => reset(previousYear)}>View {previousYear} recap</button>
       : <p>Log an activity to start building your recap.</p>,
   }];
-  if (recap.chapters.story) {
+  if (recap.chapters.story || (recap.sleep?.nights ?? 0) >= 2) {
     slides.unshift({
       id: "cover", label: "Start", title: "Your year in logs.",
       body: <>
@@ -372,7 +370,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
               Best streak for one activity · {quantity(activityStreak.days, "day")} · {formatRange(activityStreak.start, activityStreak.end)}
             </p>}
         </div>
-        <p className={styles.note}>Streaks count days within {year}.</p>
+
       </>,
     });
   }
@@ -467,6 +465,39 @@ function WrappedStory({ activities, today, demo, onDone }: {
     });
   }
 
+  const { firstMark, peakDay, doubleAct, comeback, rhythm } = recap.highlights;
+  if (firstMark) slides.push({ id: "first", label: "First log", title: "Your first mark.", body: <div className={styles.chapterTicket}>
+    <p className={styles.chapterEyebrow}>Where this year began</p><p className={styles.chapterDate}>{formatDate(firstMark.day)}</p>
+    <p className={styles.chapterNames}>{firstMark.names.slice(0, 2).join(" + ")}</p>
+    {firstMark.names.length > 2 && <p>And {firstMark.names.length - 2} more activities.</p>}
+  </div> });
+  if (doubleAct) slides.push({ id: "duo", label: "Double act", title: "A familiar double act.", body: <div className={styles.duoPrint}>
+    <div>{doubleAct.names.map((name, position) => <strong key={position}>{name}</strong>)}</div>
+    <p><b>{number.format(doubleAct.days)}</b> dates logged together</p>
+  </div> });
+  if (peakDay) slides.push({ id: "peak", label: "Biggest day", title: "You showed up big.", body: <div className={styles.chapterTicket}>
+    <p className={styles.chapterEyebrow}>Your most-logged date</p><p className={styles.chapterNumber}>{number.format(peakDay.logs)}<small> logs</small></p>
+    <p className={styles.chapterDate}>{formatDate(peakDay.day)}</p><p className={styles.chapterNames}>{peakDay.names.slice(0, 2).join(" + ")}</p>
+    {peakDay.ties > 1 && <p className={styles.note}>One of {peakDay.ties} dates tied.</p>}
+  </div> });
+  if (comeback) slides.push({ id: "comeback", label: "Comeback", title: "And then you came back.", body: <div className={styles.comebackPrint}>
+    <p><b>{number.format(comeback.days)}</b> dates without logs</p><span aria-hidden>↗</span>
+    <p className={styles.chapterDate}>Back on {formatDate(comeback.end)}</p><p>{quantity(comeback.logs, "log")} on your return.</p>
+    {comeback.ties > 1 && <p className={styles.note}>One of {comeback.ties} equally long gaps.</p>}
+  </div> });
+  if (rhythm) {
+    const left = rhythm.weekday.logged * rhythm.weekend.dates;
+    const right = rhythm.weekend.logged * rhythm.weekday.dates;
+    slides.push({ id: "rhythm", label: "Your rhythm", title: left === right ? "An even rhythm." : left > right ? "Weekdays had the edge." : "Weekends had the edge.", body: <div className={styles.rhythmPrint}>
+      {[['Weekdays', rhythm.weekday], ['Weekends', rhythm.weekend]].map(([label, group]) => {
+        const data = group as typeof rhythm.weekday;
+        return <div key={String(label)}><p>{String(label)}</p><strong>{percent.format(data.logged / data.dates)}</strong><i aria-hidden style={{ '--fill': `${100 * data.logged / data.dates}%` } as CSSProperties} /><span>{data.logged} of {data.dates} dates with logs</span></div>;
+      })}
+    </div> });
+  }
+  const storyOrder = ["cover", "opening", "first", "top", "duo", "peak", "months", "rhythm", "weekdays", "comeback", "streak", "sleep", "recap"];
+  slides.sort((a, b) => storyOrder.indexOf(a.id) - storyOrder.indexOf(b.id));
+
   const index = Math.max(0, slides.findIndex(section => section.id === chapter));
   const slide = slides[index];
   const last = index === slides.length - 1;
@@ -493,7 +524,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   }, [scene]);
   const nextLabels: Record<string, string> = {
     opening: "Start recap", top: canGuess ? "Take a guess" : "See top activities", streak: "See your streak",
-    months: "See your months", weekdays: "See your weekdays", sleep: "See your sleep", recap: "See your recap",
+    first: "Where it began", duo: "Meet your double act", peak: "See your biggest day", rhythm: "Find your rhythm", comeback: "Your comeback", months: "See your months", weekdays: "See your weekdays", sleep: "See your sleep", recap: "See your recap",
   };
   function advance() {
     if (guessPrompt) reveal("");
@@ -540,7 +571,7 @@ function WrappedStory({ activities, today, demo, onDone }: {
   return (
     <Dialog.Portal>
       <Dialog.Overlay className={styles.overlay} />
-      <Dialog.Content
+      <Dialog.Content ref={storyContainer}
         className={styles.story}
         data-section={slide.id}
         data-preview={previewIndex !== undefined ? "" : undefined}

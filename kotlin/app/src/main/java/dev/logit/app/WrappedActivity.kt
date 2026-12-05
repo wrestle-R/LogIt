@@ -56,6 +56,11 @@ class WrappedActivity : Activity() {
         MONTHS("Months", WrappedPrint.peach, WrappedPrint.ink, 0xffa82d1a.toInt(), "See your months"),
         WEEKDAYS("Weekdays", 0xffdbe4c4.toInt(), WrappedPrint.ink, 0xff314924.toInt(), "See your weekdays"),
         SLEEP("Sleep", 0xff272151.toInt(), WrappedPrint.paper, 0xffd8c9ff.toInt(), "See your sleep"),
+        FIRST("First log", 0xfff5c1a9.toInt(), WrappedPrint.ink, 0xff702b20.toInt(), "Where it began"),
+        DUO("Double act", 0xffc9d4ff.toInt(), WrappedPrint.ink, WrappedPrint.cobalt, "Meet your double act"),
+        PEAK("Biggest day", 0xfff8c94f.toInt(), WrappedPrint.ink, 0xff59311d.toInt(), "See your biggest day"),
+        RHYTHM("Your rhythm", 0xffc8e3d5.toInt(), WrappedPrint.ink, 0xff234c3c.toInt(), "Find your rhythm"),
+        COMEBACK("Comeback", 0xffff7659.toInt(), WrappedPrint.ink, WrappedPrint.ink, "Your comeback"),
         RECAP("Recap", WrappedPrint.cobalt, WrappedPrint.paper, WrappedPrint.paper, "See your recap"),
     }
 
@@ -140,7 +145,10 @@ class WrappedActivity : Activity() {
             finish()
             return
         }
-        pickedYear = state?.getInt("year")?.takeUnless { it == 0 }
+        val releasedYear = releasedWrappedYear(LocalDate.parse(Dates.today()))
+        pickedYear = state?.getInt("year")?.takeIf { it in 1..releasedYear }
+            ?: intent.getIntExtra("wrappedYear", releasedYear).takeIf { it in 1..releasedYear } ?: releasedYear
+        getSharedPreferences("wrapped", MODE_PRIVATE).edit().putBoolean("seen:$owner:$pickedYear", true).apply()
         activeSection = Section.entries.firstOrNull { it.name == state?.getString("section") }
         guess = state?.getString("guess")
         pickedMonth = state?.getInt("month", -1)?.takeUnless { it < 0 }
@@ -289,15 +297,26 @@ class WrappedActivity : Activity() {
             style = Paint.Style.STROKE
         }
         private var angle = 0f
+        private var lastFrame = 0L
         private val orbit = ValueAnimator.ofFloat(0f, 360f).apply {
             duration = 18000
             repeatCount = ValueAnimator.INFINITE
             interpolator = android.view.animation.LinearInterpolator()
-            addUpdateListener { angle = it.animatedValue as Float; invalidate() }
+            addUpdateListener {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastFrame >= 33) { angle = it.animatedValue as Float; lastFrame = now; invalidate() }
+            }
         }
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            if (ValueAnimator.areAnimatorsEnabled()) orbit.start()
+            val lowPower = getSystemService(android.os.PowerManager::class.java).isPowerSaveMode
+            val lowMemory = getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+            if (ValueAnimator.areAnimatorsEnabled() && !lowPower && !lowMemory) orbit.start()
+        }
+        override fun onWindowVisibilityChanged(visibility: Int) {
+            super.onWindowVisibilityChanged(visibility)
+            if (visibility != VISIBLE && orbit.isStarted) orbit.pause()
+            else if (visibility == VISIBLE && orbit.isPaused) orbit.resume()
         }
         override fun onDetachedFromWindow() { orbit.cancel(); super.onDetachedFromWindow() }
         override fun onDraw(canvas: Canvas) {
@@ -327,18 +346,24 @@ class WrappedActivity : Activity() {
         val focused = currentFocus?.tag as? String
         var slideHeading: TextView? = null
         var heroStat: View? = null
-        val year = pickedYear?.takeIf { it in history.years } ?: history.years.first()
+        val year = pickedYear ?: releasedWrappedYear(today)
         val recap = history.recap(year)
         val current = year == today.year
         val winner = recap.leaders.firstOrNull()
         val canGuess = recap.hasGuess
+        val highlights = recap.highlights
         val sections = buildList {
-            if (recap.hasStory) add(Section.COVER)
-            add(Section.OVERVIEW)
+            if (recap.hasStory || (recap.sleep?.nights ?: 0) >= 2) add(Section.COVER)
+            if (recap.logs > 0 || !recap.showSleep) add(Section.OVERVIEW)
+            if (highlights.firstMark != null) add(Section.FIRST)
             if (recap.hasStory) add(Section.ACTIVITY)
-            if (recap.hasStreak) add(Section.STREAK)
+            if (highlights.doubleAct != null) add(Section.DUO)
+            if (highlights.peakDay != null) add(Section.PEAK)
             if (recap.hasMonths) add(Section.MONTHS)
+            if (highlights.rhythm != null) add(Section.RHYTHM)
             if (recap.weekdays != null) add(Section.WEEKDAYS)
+            if (highlights.comeback != null) add(Section.COMEBACK)
+            if (recap.hasStreak) add(Section.STREAK)
             if (recap.showSleep) add(Section.SLEEP)
             if (recap.hasStory) add(Section.RECAP)
         }
@@ -543,7 +568,7 @@ class WrappedActivity : Activity() {
                         content.addView(calendar(recap, accent, animateContents), LinearLayout.LayoutParams(-1, -2).apply {
                             topMargin = dp(10)
                         })
-                        lineText("Brighter squares mean more logs. Includes activities you still track.", 12f, muted)
+                        lineText("Brighter squares mean more logs.", 12f, muted)
                     }
                     if (recap.days == 1) recap.busiestDay?.let { day ->
                         lineText(date(day.day))
@@ -553,8 +578,8 @@ class WrappedActivity : Activity() {
                         }
                     }
                     if (!recap.hasStory) lineText("Includes activities you still track.", 13f, muted)
-                } else if (history.years.size > 1) {
-                    val previous = history.years[1]
+                } else if (history.years.any { it < year }) {
+                    val previous = history.years.first { it < year }
                     content.addView(control("View $previous recap") {
                         pickedYear = previous
                         activeSection = null
@@ -661,7 +686,7 @@ class WrappedActivity : Activity() {
                         addView(label("Best streak for one activity · ${quantity(activity.streak.days, "day")} · ${range(activity.streak)}", 13f, WrappedPrint.ink))
                     }
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-                lineText("Streaks count days within $year.", 13f, muted)
+
             }
             Section.MONTHS -> {
                 val peaks = recap.busiestMonths
@@ -787,7 +812,7 @@ class WrappedActivity : Activity() {
                         })
                     }
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(6) })
-                lineText("Completed dates since your first log. An activity can be done without being logged.", 13f, muted)
+                lineText("Completed dates since your first log. A missing log is not a missed activity.", 13f, muted)
                 if (report.days < 14) lineText("Quietest weekdays are ranked after two full weeks.", 13f, muted)
             }
             Section.SLEEP -> {
@@ -825,7 +850,60 @@ class WrappedActivity : Activity() {
                         if (animateContents) arrive(this, 330L, 620, rise = 20, tilt = 4f)
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                     lineText("Your nightly average · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
-                    lineText("Based on ${quantity(sleep.nights, "saved night")} in this recap year. Includes estimates and edits.", 13f, muted)
+                    lineText("Based on ${quantity(sleep.nights, "saved night")} · Estimates and edits included.", 13f, muted)
+                }
+            }
+            Section.FIRST -> {
+                val first = highlights.firstMark!!
+                title("Your first mark.")
+                lineText("Where this year began", 15f, muted)
+                hero(date(first.day), 52f)
+                lineText(first.names.take(2).joinToString(" + "), 23f, ink, bold = true)
+                if (first.names.size > 2) lineText("And ${first.names.size - 2} more activities.")
+            }
+            Section.DUO -> {
+                val duo = highlights.doubleAct!!
+                title("A familiar double act.")
+                duo.names.forEachIndexed { index, name ->
+                    content.addView(label(name, 28f, if (index == 0) ink else surface).apply {
+                        tag = "story-art"
+                        maxLines = 3
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        contentDescription = name
+                        setPadding(dp(14), dp(14), dp(14), dp(14))
+                        setBackgroundColor(if (index == 0) WrappedPrint.paper else accent)
+                        if (animateContents) arrive(this, 150L + index * 180L, 650, rise = 20, tilt = if (index == 0) -3f else 3f)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); if (index > 0) marginStart = dp(20) })
+                }
+                hero(duo.days.toString(), 64f)
+                lineText("dates logged together", 18f, ink)
+            }
+            Section.PEAK -> {
+                val peakDay = highlights.peakDay!!
+                title("You showed up big.")
+                lineText("Your most-logged date", 15f, muted)
+                hero(number.format(peakDay.logs), 78f)
+                lineText("logs on ${date(peakDay.day)}", 22f, ink, bold = true)
+                lineText(peakDay.names.take(2).joinToString(" + "), 18f, ink)
+                if (peakDay.ties > 1) lineText("One of ${peakDay.ties} dates tied.", 13f, muted)
+            }
+            Section.COMEBACK -> {
+                val comeback = highlights.comeback!!
+                title("And then you came back.")
+                hero(comeback.days.toString(), 72f)
+                lineText("dates without logs", 19f, ink)
+                lineText("Back on ${date(comeback.end)}", 25f, ink, bold = true)
+                lineText("${quantity(comeback.logs, "log")} on your return.", 17f, ink)
+                if (comeback.ties > 1) lineText("One of ${comeback.ties} equally long gaps.", 13f, muted)
+            }
+            Section.RHYTHM -> {
+                val rhythm = highlights.rhythm!!
+                val comparison = rhythm.weekday.logged * rhythm.weekend.dates - rhythm.weekend.logged * rhythm.weekday.dates
+                title(if (comparison == 0) "An even rhythm." else if (comparison > 0) "Weekdays had the edge." else "Weekends had the edge.")
+                listOf("Weekdays" to rhythm.weekday, "Weekends" to rhythm.weekend).forEach { (name, group) ->
+                    lineText(name, 19f, ink, bold = true)
+                    hero(NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }.format(group.logged.toDouble() / group.dates), 56f)
+                    lineText("${group.logged} of ${group.dates} dates with logs", 15f, muted)
                 }
             }
             Section.RECAP -> {

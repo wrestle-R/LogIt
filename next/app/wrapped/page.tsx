@@ -8,10 +8,11 @@ export const metadata: Metadata = {
 };
 
 const questions = [
+  { question: "Why do different people get different chapters?", answer: "Chapters follow the data. First log and biggest day need multiple logged dates. The double act needs at least three dates shared by your top two activities and a clear top activity. Rhythm needs four weeks of history and five logged dates. A comeback needs at least seven dates without logs followed by a logged return. Sparse histories stay short." },
   { question: "What music plays during Wrapped?", answer: "Wrapped plays short highlight clips. Use the speaker to mute or resume, and Next song to change tracks. Chill is by Alex McCulloch (Pro Sensory), released under CC0 on OpenGameArt.org. The other four tracks are owner-provided song excerpts, not CC0 music. Music stops when you close Wrapped." },
   {
     question: "When can I open Wrapped?",
-    answer: "Open Wrapped above your activities in LogIt. Your current-year recap updates as you log, including today. If this year is empty and you have an earlier year with logs, you can open that recap from the empty screen.",
+    answer: "Each year’s Wrapped opens December 25. The entry card appears above your activities until you open it. After that, replay it from Settings. The opened state is remembered on this device. The released recap stays available through the next year; the next recap unlocks on December 25.",
   },
   {
     question: "Which entries count?",

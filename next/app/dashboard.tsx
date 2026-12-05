@@ -33,7 +33,7 @@ import { count, total, dayKey, change, streak, shiftDay, monday, goalProgress, l
 import { Introduction } from "@/components/introduction";
 import { Statistics } from "@/components/statistics";
 import type { WrappedSleepSummary } from "@/lib/wrapped";
-import { Wrapped } from "@/components/wrapped";
+import { Wrapped } from "@/components/wrapped-entry";
 import { Button } from "@/components/ui/button";
 import { SkeuoButton } from "@/components/ui/skeuo-button";
 import { DeveloperSettings } from "@/components/developer/settings";
@@ -760,7 +760,7 @@ export default function Dashboard() {
                 <span data-active={dark}><Moon /></span><span data-active={!dark}><Sun /></span>
               </Button>
             </Hint>
-            {(user || demo) && <DeveloperSettings key={user?.uid ?? "demo"} user={user} demo={demo} />}
+            {(user || demo) && <DeveloperSettings key={user?.uid ?? "demo"} user={user} demo={demo} wrappedReplay={loaded ? <Wrapped activities={habits} today={today} demo={demo} owner={user?.uid ?? "demo"} variant="settings" /> : undefined} />}
             {(user || demo) && (
               <Button
                 variant="outline"
@@ -823,7 +823,7 @@ export default function Dashboard() {
             </Button>
           </section>
           {(user || demo) && loaded && (
-            <Wrapped key={demo ? "demo" : user?.uid} activities={habits} today={today} demo={demo} />
+            <Wrapped key={demo ? "demo" : user?.uid} activities={habits} today={today} demo={demo} owner={user?.uid ?? "demo"} />
           )}
           {(user || demo) && (
             <div className="filters">

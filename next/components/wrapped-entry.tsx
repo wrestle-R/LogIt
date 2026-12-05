@@ -1,0 +1,63 @@
+"use client";
+
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Dialog } from "radix-ui";
+import { ArrowRight } from "lucide-react";
+import type { WrappedStory } from "./wrapped";
+import { hasWrappedData, releasedWrappedYear, wrappedReplayYear } from "@/lib/wrapped-access";
+import styles from "./wrapped.module.css";
+
+type Props = Parameters<typeof WrappedStory>[0];
+const loadStory = () => import("./wrapped").then(module => ({ default: module.WrappedStory }));
+class LoadBoundary extends Component<{ children: ReactNode; retry: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed ? <Dialog.Portal><Dialog.Overlay className={styles.overlay} /><Dialog.Content className={styles.loading}><Dialog.Title>Couldn't open Wrapped</Dialog.Title><Dialog.Description>Check your connection and try again.</Dialog.Description><button onClick={this.props.retry}>Try again</button><Dialog.Close>Close</Dialog.Close></Dialog.Content></Dialog.Portal> : this.props.children;
+  }
+}
+
+export function Wrapped({ activities, today, demo, owner, variant = "card", onLaunch }: Omit<Props, "onDone" | "recapYear" | "onReady"> & { owner: string; variant?: "card" | "settings"; onLaunch?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [openedYear, setOpenedYear] = useState<number>();
+  const [attempt, setAttempt] = useState(0);
+  const Story = useMemo(() => lazy(loadStory), [attempt]);
+  const [seen, setSeen] = useState<boolean | null>(null);
+  const released = releasedWrappedYear(today);
+  const replayYear = useMemo(() => variant === "settings" ? wrappedReplayYear(activities, today) : null, [activities, today, variant]);
+  const year = replayYear ?? released;
+  const viewingYear = open ? openedYear ?? year : year;
+  const key = `logit-wrapped-seen:${owner}:${viewingYear}`;
+  const available = useMemo(() => hasWrappedData(activities, year, today), [activities, year, today]);
+  useEffect(() => {
+    const update = () => { try { setSeen(localStorage.getItem(key) === "1"); } catch { setSeen(current => current ?? false); } };
+    update();
+    window.addEventListener("storage", update);
+    window.addEventListener("logit-wrapped-seen", update);
+    return () => { window.removeEventListener("storage", update); window.removeEventListener("logit-wrapped-seen", update); };
+  }, [key]);
+  const markViewed = useCallback(() => {
+    setSeen(true);
+    try { localStorage.setItem(key, "1"); } catch { /* Keep the session state when storage is unavailable. */ }
+    window.dispatchEvent(new Event("logit-wrapped-seen"));
+  }, [key]);
+  const close = () => {
+    setOpen(false);
+    if (variant === "card") requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')?.focus());
+  };
+  if (!available) return variant === "settings" ? <p className="dev-muted">{today.slice(5) < "12-25" ? `Your ${today.slice(0, 4)} Wrapped opens December 25.` : "Log activities to build your Wrapped."}</p> : null;
+  if (variant === "card" && seen !== false && !open) return null;
+  return <Dialog.Root open={open} onOpenChange={next => {
+    if (next) { setOpenedYear(year); setOpen(true); } else close();
+    if (next) onLaunch?.();
+  }}>
+    <Dialog.Trigger className={variant === "card" ? styles.launch : styles.settingsReplay}>
+      {variant === "card" && <span className={styles.launchMark} aria-hidden>{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</span>}
+      <span><strong>{variant === "settings" ? `Replay ${year} Wrapped` : `Your ${year} Wrapped`}</strong>{variant === "card" && <small>Your year. One story.</small>}</span>
+      <ArrowRight size={20} aria-hidden />
+    </Dialog.Trigger>
+    {open && <LoadBoundary key={attempt} retry={() => setAttempt(value => value + 1)}><Suspense fallback={<Dialog.Portal><Dialog.Overlay className={styles.overlay} /><Dialog.Content className={styles.loading}><Dialog.Title>Opening Wrapped…</Dialog.Title><Dialog.Description>Your year is loading.</Dialog.Description><Dialog.Close>Close</Dialog.Close></Dialog.Content></Dialog.Portal>}>
+      <Story activities={activities} today={today} demo={demo} recapYear={viewingYear} onDone={close} onReady={markViewed} />
+    </Suspense></LoadBoundary>}
+  </Dialog.Root>;
+}

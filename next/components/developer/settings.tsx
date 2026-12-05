@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { User } from "firebase/auth";
 import { ChevronRight, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fetchOwner } from "./shared";
 
-export function DeveloperSettings({ user, demo }: { user: User | null; demo: boolean }) {
+export function DeveloperSettings({ user, demo, wrappedReplay }: { user: User | null; demo: boolean; wrappedReplay?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [enabled, setEnabled] = useState<boolean | undefined>();
@@ -43,6 +43,7 @@ export function DeveloperSettings({ user, demo }: { user: User | null; demo: boo
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent>
         <DialogHeader><DialogTitle>Settings</DialogTitle><DialogDescription>Manage optional LogIt features.</DialogDescription></DialogHeader>
+        {wrappedReplay}
         <Button variant="ghost" className="justify-between" aria-expanded={advanced} aria-controls="developer-advanced" onClick={() => setAdvanced(!advanced)}>
           Advanced <ChevronRight className={advanced ? "rotate-90" : ""} />
         </Button>

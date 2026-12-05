@@ -610,3 +610,44 @@
   .sleepLongest > strong { font-size: 2.65rem; }
   .slide[data-section="sleep"] h2 { font-size: 1.65rem; }
 }
+.settingsReplay { display:flex; align-items:center; justify-content:space-between; width:100%; padding:.85rem; border:1px solid currentColor; border-radius:.35rem; cursor:pointer; text-align:left; }
+.loading { position:fixed; z-index:61; inset:30% 1rem auto; max-width:28rem; margin:auto; padding:2rem; background:#faf0d9; color:#1c1713; border-radius:.5rem; }
+.loading button { margin-top:1rem; min-height:44px; text-decoration:underline; }
+:is(.story,.scroll,.preview,.swipeSurface)[data-section="first"] { --surface:#f5c1a9; --accent:#702b20; }
+:is(.story,.scroll,.preview,.swipeSurface)[data-section="duo"] { --surface:#c9d4ff; --accent:#233bd8; }
+:is(.story,.scroll,.preview,.swipeSurface)[data-section="peak"] { --surface:#f8c94f; --accent:#59311d; }
+:is(.story,.scroll,.preview,.swipeSurface)[data-section="rhythm"] { --surface:#c8e3d5; --accent:#234c3c; }
+:is(.story,.scroll,.preview,.swipeSurface)[data-section="comeback"] { --surface:#ff7659; --accent:#1c1713; }
+.chapterTicket { position:relative; background:var(--paper); padding:1.2rem; border:1px solid var(--ink); box-shadow:5px 6px 0 var(--accent); margin-block:1rem; }
+.copy .chapterEyebrow { font-size:.8rem; font-weight:800; }
+.copy .chapterDate { font-size:clamp(1.8rem,8vw,3rem); line-height:1.05; font-weight:900; letter-spacing:-.06em; }
+.copy .chapterNames { font-size:1.1rem; font-weight:700; overflow-wrap:anywhere; }
+.copy .chapterNumber { color:var(--accent); font-size:clamp(4rem,19vw,8rem); font-weight:950; line-height:1; letter-spacing:-.07em; }
+.chapterNumber small { font-size:.22em; letter-spacing:-.02em; }
+.duoPrint { margin-block:1.2rem; }
+.duoPrint > div { display:grid; gap:.6rem; }
+.duoPrint strong { padding:1rem; border:1px solid var(--ink); background:var(--paper); box-shadow:4px 4px 0 var(--accent); font-size:clamp(1.45rem,6vw,2.8rem); line-height:1.1; overflow-wrap:anywhere; }
+.duoPrint strong:nth-child(2) { margin-left:1.5rem; background:var(--accent); color:var(--paper); }
+.duoPrint b { font-size:2.5rem; font-weight:950; }
+.comebackPrint { padding-block:.7rem; }
+.comebackPrint b { font-size:clamp(3rem,14vw,6rem); font-weight:950; letter-spacing:-.07em; }
+.comebackPrint > span { display:block; font-size:5rem; line-height:1; color:var(--accent); }
+.rhythmPrint { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; margin-block:1.1rem; }
+.rhythmPrint > div { padding:.9rem .75rem; border:1px solid var(--ink); background:var(--paper); min-width:0; }
+.rhythmPrint strong { font-size:clamp(1.9rem,9vw,3.5rem); line-height:1; letter-spacing:-.06em; color:var(--accent); }
+.rhythmPrint i { display:block; height:6px; margin-block:.8rem; background:linear-gradient(to right,var(--accent) var(--fill),var(--wash) var(--fill)); }
+.rhythmPrint span { display:block; font-size:.78rem; }
+@media (prefers-reduced-motion:no-preference) {
+ .scroll .chapterTicket { animation:night-deal 700ms var(--ease-out) 160ms both; }
+ .scroll .duoPrint strong { animation:ballot-land 650ms var(--ease-out) 120ms both; }
+ .scroll .duoPrint strong:nth-child(2) { animation-delay:300ms; }
+ .scroll .comebackPrint > span { animation:return-arrow 850ms var(--ease-out) 250ms both; }
+ .scroll .rhythmPrint > div { animation:calendar-deal 700ms var(--ease-out) 160ms both; }
+ .scroll .rhythmPrint > div:nth-child(2) { animation-delay:300ms; }
+}
+@keyframes return-arrow { from { transform:translate(-20px,20px) rotate(-15deg); opacity:.3; } to { transform:none; opacity:1; } }
+@media (max-height:650px) { .chapterTicket { padding:.8rem 1rem; margin-block:.7rem; } .comebackPrint > span { font-size:3.6rem; } .duoPrint strong { padding:.7rem; } }
+.story[data-hidden] *, .story[data-hidden] *::before, .story[data-hidden] *::after { animation-play-state:paused !important; }
+.story[data-economy] .motionPrint i { animation:none !important; }
+.story[data-economy] .streakTrail span { animation-iteration-count:1; }
+.chapterNames, .duoPrint strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
