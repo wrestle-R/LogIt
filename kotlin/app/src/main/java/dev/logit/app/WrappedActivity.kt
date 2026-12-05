@@ -188,33 +188,6 @@ class WrappedActivity : Activity() {
         }
     }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    private fun artwork(section: Section) = object : View(this) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private fun drawStrips(canvas: Canvas, x: Float, y: Float, width: Float, angle: Float) {
-            canvas.save()
-            canvas.translate(x, y)
-            canvas.rotate(angle)
-            canvas.skew(-.28f, 0f)
-            val step = width * .073f
-            repeat(6) { i ->
-                paint.color = section.artwork[i % 3]
-                paint.alpha = if (section == Section.COVER) 255 else 108
-                canvas.drawRect(i * step * .49f, i * step, width, i * step + step * .85f, paint)
-            }
-            canvas.restore()
-        }
-        override fun onDraw(canvas: Canvas) {
-            val cover = section == Section.COVER
-            if (cover) {
-                drawStrips(canvas, width * .89f, height * .145f, width * .86f, 38f)
-                drawStrips(canvas, width * -.27f, height * .66f, width * .93f, 38f)
-            } else {
-                drawStrips(canvas, width * .82f, height * -.01f, width * .51f, 26f)
-                drawStrips(canvas, width * -.34f, height * .83f, width * .55f, 26f)
-            }
-        }
-    }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-
     private fun render(announce: String? = null) {
         val focused = currentFocus?.tag as? String
         var slideHeading: TextView? = null
@@ -262,7 +235,13 @@ class WrappedActivity : Activity() {
         val root = stack()
         val frame = FrameLayout(this).apply {
             setBackgroundColor(surface)
-            addView(artwork(section), FrameLayout.LayoutParams(-1, -1))
+            val angle = when (section) {
+                Section.STREAK -> -48f
+                Section.RECAP -> 14f
+                else -> -29f
+            }
+            addView(WrappedArtwork(context, section.artwork, accent, section == Section.COVER, angle),
+                FrameLayout.LayoutParams(-1, -1))
             addView(root, FrameLayout.LayoutParams(-1, -1))
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
