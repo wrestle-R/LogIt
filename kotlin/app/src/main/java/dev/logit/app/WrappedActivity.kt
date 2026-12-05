@@ -198,14 +198,14 @@ class WrappedActivity : Activity() {
         val recap = history.recap(year)
         val current = year == today.year
         val winner = recap.leaders.firstOrNull()
-        val canGuess = recap.days > 1 && recap.leadersTied == 1 && recap.leaders.size > 1
+        val canGuess = recap.hasGuess
         val sections = buildList {
-            if (recap.days > 1) add(Section.COVER)
+            if (recap.hasStory) add(Section.COVER)
             add(Section.OVERVIEW)
-            if (recap.days > 1) add(Section.ACTIVITY)
-            if ((recap.streak?.days ?: 0) > 1) add(Section.STREAK)
-            if (recap.months.count { it > 0 } > 1) add(Section.MONTHS)
-            if (recap.days > 1) add(Section.RECAP)
+            if (recap.hasStory) add(Section.ACTIVITY)
+            if (recap.hasStreak) add(Section.STREAK)
+            if (recap.hasMonths) add(Section.MONTHS)
+            if (recap.hasStory) add(Section.RECAP)
         }
         position = position.coerceIn(sections.indices)
         val section = sections[position]
@@ -355,7 +355,7 @@ class WrappedActivity : Activity() {
                 if (recap.logs > 0) {
                     hero(number.format(recap.days), 76f)
                     lineText(if (recap.days == 1) "day" else "days", 19f, ink, bold = true)
-                    if (recap.days > 1) {
+                    if (recap.hasStory) {
                         content.addView(calendar(recap, accent), LinearLayout.LayoutParams(-1, -2).apply {
                             topMargin = dp(10)
                         })

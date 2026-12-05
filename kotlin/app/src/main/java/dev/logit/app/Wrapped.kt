@@ -18,7 +18,12 @@ internal data class WrappedRecap(
     val months: List<Long>,
     val busiestMonths: List<Int>,
     val busiestDay: WrappedPeakDay?,
-)
+) {
+    val hasStory get() = days >= 2
+    val hasGuess get() = hasStory && leadersTied == 1 && activities > 1
+    val hasStreak get() = (streak?.days ?: 0) > 1
+    val hasMonths get() = months.count { it > 0 } > 1
+}
 
 internal class Wrapped(activities: List<Habit>, private val today: LocalDate) {
     private data class History(val id: String, val name: String, val days: Map<LocalDate, Long>)
