@@ -15,6 +15,9 @@ class UpdateNotificationDeviceTest : Instrumentation() {
     override fun onStart() {
         val result = Bundle()
         try {
+            // Instrumentation starts before Application.onCreate has returned.
+            // Wait for Android's main thread to finish initializing the real app.
+            waitForIdleSync()
             check(targetContext.packageName.endsWith(".qa")) { "Use the isolated device-test variant" }
             val manager = targetContext.getSystemService(NotificationManager::class.java)
             check(manager.areNotificationsEnabled()) { "Grant notification permission before running" }
