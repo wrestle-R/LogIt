@@ -889,8 +889,7 @@ class WrappedActivity : Activity() {
             }
             Section.PEAK -> {
                 val peakDay = highlights.peakDay!!
-                title("You showed up big.")
-                lineText("Your most-logged date", 15f, muted)
+                title("Most logs in a day")
                 hero(number.format(peakDay.logs), 78f)
                 lineText("logs on ${date(peakDay.day)}", 22f, ink, bold = true)
                 lineText(peakDay.names.take(2).joinToString(" + "), 18f, ink)

@@ -483,11 +483,16 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     <div>{doubleAct.names.map((name, position) => <strong key={position} title={name}><span>{name}</span></strong>)}</div>
     <p><b>{number.format(doubleAct.days)}</b> dates logged together</p>
   </div> });
-  if (peakDay) slides.push({ id: "peak", label: "Biggest day", title: "You showed up big.", body: <div className={styles.chapterTicket}>
-    <p className={styles.chapterEyebrow}>Your most-logged date</p><p className={styles.chapterNumber}>{number.format(peakDay.logs)}<small> logs</small></p>
-    <p className={styles.chapterDate}>{formatDate(peakDay.day)}</p><p className={styles.chapterNames}>{peakDay.names.slice(0, 2).join(" + ")}</p>
-    {peakDay.names.length > 2 && <p>And {quantity(peakDay.names.length - 2, "more activity", "more activities")}.</p>}
-    {peakDay.ties > 1 && <p className={styles.note}>Earliest of {number.format(peakDay.ties)} tied dates.</p>}
+  if (peakDay) slides.push({ id: "peak", label: "Biggest day", title: "Most logs in a day", body: <div className={styles.chapterTicket}>
+    <div className={styles.peakTotal}>
+      <p className={styles.chapterNumber}>{number.format(peakDay.logs)}<small> logs</small></p>
+    </div>
+    <div>
+      <p className={styles.chapterDate}>{formatDate(peakDay.day)}</p>
+      <p className={styles.chapterNames}>{peakDay.names.slice(0, 2).join(" + ")}</p>
+      {peakDay.names.length > 2 && <p>And {quantity(peakDay.names.length - 2, "more activity", "more activities")}.</p>}
+      {peakDay.ties > 1 && <p className={styles.note}>Earliest of {number.format(peakDay.ties)} tied dates.</p>}
+    </div>
   </div> });
   if (comeback) slides.push({ id: "comeback", label: "Comeback", title: "Your longest gap between logs", body: <div className={styles.comebackPrint}>
     <div>

@@ -174,7 +174,7 @@
 .barTrack { height: clamp(5rem, 21vh, 11rem); display: flex; align-items: end; border-bottom: 1px solid var(--ink); margin-bottom: .25rem; }
 .barTrack > span { width: 100%; background: repeating-linear-gradient(to top, #ad5038 0 7px, #ffd9c3 7px 9px); }
 .barTrack > [data-peak="true"] { background: var(--accent); }
-.barTrack > [data-partial="true"] { outline: 1px dashed var(--ink); outline-offset: -2px; }
+.barTrack > [data-partial="true"] { outline: 2px dashed var(--ink); outline-offset: -2px; }
 .chart li[data-future="true"] { opacity: .6; }
 .shortMonth { display: none; }
 .monthPicker { display: grid; gap: .25rem; font-size: .8rem; font-weight: 750; }
@@ -631,7 +631,7 @@
 .duoPrint b { font-size:2.5rem; font-weight:950; }
 .comebackPrint { padding-block:.7rem; }
 .comebackPrint b { font-size:clamp(3rem,14vw,6rem); font-weight:950; letter-spacing:-.07em; }
-.comebackPrint > span { display:block; font-size:5rem; line-height:1; color:var(--accent); }
+.comebackPrint > div + div { border-top: 1px dashed var(--ink); margin-top: .75rem; padding-top: .65rem; }
 .rhythmPrint { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; margin-block:1.1rem; }
 .rhythmPrint > div { padding:.9rem .75rem; border:1px solid var(--ink); background:var(--paper); min-width:0; }
 .rhythmPrint strong { font-size:clamp(1.9rem,9vw,3.5rem); line-height:1; letter-spacing:-.06em; color:var(--accent); }
@@ -641,13 +641,41 @@
  .scroll .chapterTicket { animation:night-deal 700ms var(--ease-out) 160ms both; }
  .scroll .duoPrint strong { animation:ballot-land 650ms var(--ease-out) 120ms both; }
  .scroll .duoPrint strong:nth-child(2) { animation-delay:300ms; }
- .scroll .comebackPrint > span { animation:return-arrow 850ms var(--ease-out) 250ms both; }
+ .scroll .comebackPrint > div + div { animation: ballot-land 560ms var(--ease-out) 250ms both; }
  .scroll .rhythmPrint > div { animation:calendar-deal 700ms var(--ease-out) 160ms both; }
  .scroll .rhythmPrint > div:nth-child(2) { animation-delay:300ms; }
 }
-@keyframes return-arrow { from { transform:translate(-20px,20px) rotate(-15deg); opacity:.3; } to { transform:none; opacity:1; } }
-@media (max-height:650px) { .chapterTicket { padding:.8rem 1rem; margin-block:.7rem; } .comebackPrint > span { font-size:3.6rem; } .duoPrint strong { padding:.7rem; } }
+@media (max-height:650px) { .chapterTicket { padding:.8rem 1rem; margin-block:.7rem; } .duoPrint strong { padding:.7rem; } }
 .story[data-hidden] *, .story[data-hidden] *::before, .story[data-hidden] *::after { animation-play-state:paused !important; }
 .story[data-economy] .motionPrint i { animation:none !important; }
 .story[data-economy] .streakTrail span { animation-iteration-count:1; }
 .chapterNames, .duoPrint strong > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+
+
+@media (max-height: 500px) and (min-width: 600px) {
+  .slide:is([data-section="first"], [data-section="duo"], [data-section="peak"], [data-section="rhythm"], [data-section="comeback"]) .copy {
+    padding-block: .45rem .7rem;
+  }
+  .slide:is([data-section="first"], [data-section="duo"], [data-section="peak"], [data-section="rhythm"], [data-section="comeback"]) h2 {
+    font-size: clamp(1.55rem, 4.3vh, 2.35rem);
+  }
+  .chapterTicket, .duoPrint, .rhythmPrint { margin-block: .45rem; }
+  .chapterTicket { padding: .45rem .7rem; box-shadow: 3px 4px 0 var(--accent); }
+  .slide[data-section="peak"] .chapterTicket, .comebackPrint {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: .75rem;
+    align-items: center;
+  }
+  .slide[data-section="peak"] .chapterTicket > div, .comebackPrint > div { min-width: 0; }
+  .copy .chapterNumber, .comebackPrint b { font-size: clamp(2.7rem, 13vh, 3.6rem); }
+  .copy .chapterDate { font-size: clamp(1.3rem, 5vh, 1.9rem); }
+  .duoPrint > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .duoPrint strong { padding: .45rem .65rem; font-size: 1.25rem; }
+  .duoPrint strong:nth-child(2) { margin-left: 0; }
+  .duoPrint b, .rhythmPrint strong { font-size: 2rem; }
+  .comebackPrint { padding-block: .25rem; }
+  .comebackPrint > div + div { margin-top: 0; padding: 0 0 0 .75rem; border: 0; border-left: 1px dashed var(--ink); }
+  .rhythmPrint > div { padding: .35rem .6rem; }
+  .rhythmPrint i { margin-block: .3rem; }
+}
