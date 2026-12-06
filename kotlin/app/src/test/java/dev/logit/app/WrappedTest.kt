@@ -7,6 +7,18 @@ import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
+    @Test fun aDuplicateSleepIntervalCannotUnlockTwoYears() {
+        val wake = Instant.parse("2026-01-01T06:00:00Z").toEpochMilli()
+        val night = SleepSummary(wake - 28_800_000, wake)
+        val today = LocalDate.parse("2026-12-26")
+        val habits = listOf(Habit("sleep", "Sleep", sleepSummaries = mapOf(
+            "2025-12-31" to night.copy(edited = true),
+            "2026-01-01" to night,
+        )))
+        assertEquals(false, hasWrappedData(habits, 2026, today, wake))
+        assertEquals(2025, wrappedReplayYear(habits, today, wake))
+    }
+
     @Test fun omitsDoubleActWhenSecondPlaceTies() {
         val days = listOf("2026-01-01", "2026-01-02", "2026-01-03")
         val recap = Wrapped(listOf(

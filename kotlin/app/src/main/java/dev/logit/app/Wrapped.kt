@@ -64,50 +64,20 @@ internal class Wrapped(
     private val history = activities.map { activity ->
         val days = mutableMapOf<LocalDate, Long>()
         activity.completions.forEach { key ->
-            validDay(key)?.let { days[it] = 1 }
+            wrappedRecordDay(key, today)?.let { days[it] = 1 }
         }
         activity.counts.forEach { (key, count) ->
-            if (count > 0) validDay(key)?.let { days[it] = count }
+            if (count > 0) wrappedRecordDay(key, today)?.let { days[it] = count }
         }
         History(activity.id, activity.name, days)
     }
 
-    private data class Night(val day: LocalDate, val summary: SleepSummary) {
-        val duration get() = summary.wakeTime - summary.bedtime
-    }
-
     private val firstLog = history.mapNotNull { it.days.keys.minOrNull() }.minOrNull()
-    private val nights = activities.flatMap { activity ->
-        activity.sleepSummaries.mapNotNull { (key, summary) ->
-            val day = validDay(key) ?: return@mapNotNull null
-            if (summary.bedtime <= 0 || summary.wakeTime <= summary.bedtime || summary.wakeTime > nowMillis ||
-                summary.wakeTime - summary.bedtime !in 60_000L..86_400_000L
-            ) return@mapNotNull null
-            Night(day, summary)
-        }
-    }.sortedWith(compareByDescending<Night> { it.summary.sourcePriority }.thenBy { it.day }
-        .thenByDescending { it.duration }.thenBy { it.summary.bedtime }).let { candidates ->
-        val days = mutableSetOf<LocalDate>()
-        val intervals = mutableSetOf<Pair<Long, Long>>()
-        candidates.filter { (day, summary) ->
-            val interval = summary.bedtime to summary.wakeTime
-            if (day in days || interval in intervals) false
-            else {
-                days.add(day)
-                intervals.add(interval)
-                true
-            }
-        }
-    }
+    private val nights = wrappedSleepNights(activities, today, nowMillis)
 
     val years = (history.flatMap { activity -> activity.days.keys.map(LocalDate::getYear) } +
         nights.map { it.day.year } + today.year)
         .distinct().sortedDescending()
-
-    private fun validDay(key: String): LocalDate? =
-        runCatching { LocalDate.parse(key) }.getOrNull()?.takeIf {
-            key.length == 10 && it.toString() == key && it <= today
-        }
 
     private val recaps = mutableMapOf<Int, WrappedRecap>()
     fun recap(year: Int): WrappedRecap = recaps.getOrPut(year) { buildRecap(year) }
@@ -132,15 +102,15 @@ internal class Wrapped(
         val peak = months.max()
         val inYear = nights.filter { it.day.year == year }
         fun extremeNight(longest: Boolean): WrappedSleepNight {
-            val sorted = inYear.sortedWith(if (longest) compareByDescending<Night> { it.duration }.thenBy { it.day }
-                else compareBy<Night> { it.duration }.thenBy { it.day })
+            val sorted = inYear.sortedWith(if (longest) compareByDescending<WrappedNight> { it.duration }.thenBy { it.day }
+                else compareBy<WrappedNight> { it.duration }.thenBy { it.day })
             val night = sorted.first()
             return WrappedSleepNight(night.day, ((night.duration + 30_000L) / 60_000L).toInt(), inYear.count { it.duration == night.duration })
         }
         val sleep = inYear.takeIf { it.isNotEmpty() }?.let {
             WrappedSleep(
                 nights = it.size,
-                averageMinutes = ((it.sumOf(Night::duration) + it.size * 30_000L) / (it.size * 60_000L)).toInt(),
+                averageMinutes = ((it.sumOf(WrappedNight::duration) + it.size * 30_000L) / (it.size * 60_000L)).toInt(),
                 estimated = it.count { night -> night.summary.sourcePriority == 0 },
                 imported = it.count { night -> night.summary.sourcePriority == 1 },
                 edited = it.count { night -> night.summary.sourcePriority == 2 },
