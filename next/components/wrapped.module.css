@@ -62,12 +62,14 @@
 .header > div:last-child { display: flex; align-items: center; gap: .35rem; flex: none; }
 .header button { min-height: 44px; min-width: 44px; cursor: pointer; color: inherit; }
 .header button { display: grid; place-items: center; }
+.brand { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .5rem; }
+.stepCount { font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .monthPicker option { color: #1c1713; background: #faf0d9; }
 .progress { display: flex; gap: .33rem; margin-bottom: -.55rem; }
 .progress button { min-width: 0; min-height: 44px; flex: 1; display: grid; align-items: center; cursor: pointer; }
 .marker { height: 2px; display: block; background: var(--rule); }
-.progress button[data-passed="true"] .marker { background: var(--ink); }
-.progress button[aria-current="step"] .marker { height: 4px; background: var(--accent); }
+.progress button[data-passed="true"] .marker { background: color-mix(in srgb, var(--ink) 62%, var(--surface)); }
+.progress button[aria-current="step"] .marker { height: 6px; border-radius: 999px; background: var(--ink); }
 
 .stage { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 .stage:has(> .scroll[data-more="true"])::after { content: ""; position: absolute; z-index: 2; pointer-events: none; inset: auto 0 0; height: 1.25rem; background: linear-gradient(transparent, var(--surface)); }

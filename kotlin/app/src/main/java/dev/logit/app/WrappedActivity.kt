@@ -427,12 +427,13 @@ class WrappedActivity : Activity() {
                         isFocusable = true
                         contentDescription = "${chapterLabel(item)}, step ${index + 1} of ${sections.size}"
                         val barColor = when {
-                            index <= position -> ink
+                            currentSection -> ink
+                            index < position -> ColorUtils.blendARGB(surface, ink, .62f)
                             else -> ColorUtils.blendARGB(surface, ink, .26f)
                         }
                         addView(View(context).apply {
-                            background = Theme.shape(barColor, 0f)
-                        }, FrameLayout.LayoutParams(-1, dp(if (currentSection) 4 else 3), Gravity.CENTER).apply {
+                            background = Theme.shape(barColor, if (currentSection) dp(3).toFloat() else 0f)
+                        }, FrameLayout.LayoutParams(-1, dp(if (currentSection) 6 else 3), Gravity.CENTER).apply {
                             marginStart = dp(2)
                             marginEnd = dp(2)
                         })
@@ -447,6 +448,10 @@ class WrappedActivity : Activity() {
                 addView(label("LogIt Wrapped", 17f, ink).apply {
                     typeface = Theme.semibold
                     setPadding(0, 0, 0, 0)
+                })
+                if (sections.size > 1) addView(label("${position + 1}/${sections.size}", 11f, muted).apply {
+                    setPadding(0, 0, 0, 0)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             musicButton = control(if (soundtrack.playing) "♫" else "♪") { soundtrack.toggle() }
