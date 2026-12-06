@@ -67,7 +67,6 @@ class WrappedActivity : Activity() {
     private val surface get() = (activeSection ?: Section.OVERVIEW).surface
     private val ink get() = (activeSection ?: Section.OVERVIEW).ink
     private val muted get() = ColorUtils.blendARGB(ink, surface, .2f)
-    private val wash get() = ColorUtils.blendARGB(surface, ink, .09f)
     private val posterTypeface by lazy {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(Theme.regular, 900, false) else Typeface.DEFAULT_BOLD
     }
@@ -361,7 +360,6 @@ class WrappedActivity : Activity() {
         val section = sections[position]
         activeSection = section
         val guessing = section == Section.ACTIVITY && canGuess && guess == null
-        val accent = section.accent
         fun chapterLabel(item: Section) = if (item == Section.ACTIVITY && !canGuess) "Top" else item.title
         WindowCompat.getInsetsController(window, window.decorView).apply {
             val lightSurface = section != Section.STREAK && section != Section.RECAP && section != Section.SLEEP
@@ -457,7 +455,7 @@ class WrappedActivity : Activity() {
             var slideHeading: TextView? = null
             var heroStat: View? = null
             fun control(text: String, filled: Boolean = false, choice: Boolean = false, action: () -> Unit) =
-                control(text, filled, choice, section, action)
+                this@WrappedActivity.control(text, filled, choice, section, action)
 
             val scroll = ScrollView(this).apply {
                 isFillViewport = true
@@ -471,7 +469,13 @@ class WrappedActivity : Activity() {
                 setPadding(dp(4), dp(if (section == Section.COVER) 16 else 12), dp(4), dp(12))
             }
             scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
-            val sheet = FrameLayout(this).apply {
+            val sheet = object : FrameLayout(this) {
+                override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
+                    preview || super.onInterceptTouchEvent(event)
+
+                override fun onTouchEvent(event: MotionEvent): Boolean =
+                    preview || super.onTouchEvent(event)
+            }.apply {
                 setBackgroundColor(surface)
                 if (section != Section.COVER) addView(
                     chapterPrint(accent, section == Section.STREAK || section == Section.SLEEP).apply {
@@ -713,7 +717,7 @@ class WrappedActivity : Activity() {
                     val monthControls = mutableListOf<View>()
                     lateinit var picker: Button
                     fun select(index: Int) {
-                        pickedMonth = index
+                        if (!preview) pickedMonth = index
                         picker.text = "${caption(index)}  ⌄"
                         monthControls.forEachIndexed { month, view -> view.isSelected = month == index }
                         monthLabels.forEachIndexed { month, view ->
