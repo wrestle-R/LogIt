@@ -7,6 +7,16 @@ import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
+    @Test fun omitsDoubleActWhenSecondPlaceTies() {
+        val days = listOf("2026-01-01", "2026-01-02", "2026-01-03")
+        val recap = Wrapped(listOf(
+            Habit("a", "Read", days, mapOf("2026-01-01" to 3L)),
+            Habit("b", "Walk", days),
+            Habit("c", "Run", listOf("2026-02-01", "2026-02-02", "2026-02-03")),
+        ), LocalDate.parse("2026-12-26")).recap(2026)
+        assertNull(recap.highlights.doubleAct)
+    }
+
     @Test fun countsLegacyDatesAndModernLogsOnceAndIgnoresInvalidOrFutureDays() {
         val wrapped = Wrapped(listOf(
             Habit("read", "Read", listOf("2023-02-28", "2023-02-29", "2024-02-29", "2024-02-29", "2024-03-02"),

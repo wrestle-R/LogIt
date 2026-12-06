@@ -180,3 +180,13 @@ test("rhythm compares logged dates against the available weekday and weekend dat
   assert.equal(rhythm.weekday.logged, 0);
   assert.equal(rhythm.weekend.logged, rhythm.weekend.dates);
 });
+
+test("does not select an arbitrary partner when second place ties", () => {
+  const days = ["2026-01-01", "2026-01-02", "2026-01-03"];
+  const recap = prepareWrapped([
+    { id: "a", name: "Read", dailyCounts: { "2026-01-01": 3 }, completions: days },
+    { id: "b", name: "Walk", completions: days },
+    { id: "c", name: "Run", completions: ["2026-02-01", "2026-02-02", "2026-02-03"] },
+  ], "2026-12-26").recap(2026);
+  assert.equal(recap.highlights.doubleAct, null);
+});

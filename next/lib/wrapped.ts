@@ -163,7 +163,8 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
       const peakDay = busiestDay && busiestDay[1] > 1 && story ? { day: busiestDay[0], logs: busiestDay[1], names: namesOn(busiestDay[0]), ties: [...totals.values()].filter(logs => logs === busiestDay[1]).length } : null;
       const topTwo = leaders.slice(0, 2);
       const together = topTwo.length === 2 ? orderedDays.filter(day => topTwo.every(leader => daysById.get(leader.id)!.has(day))).length : 0;
-      const doubleAct = leadersTied === 1 && together >= 3 ? { names: topTwo.map(item => item.name), days: together } : null;
+      const distinctTopTwo = topTwo.length === 2 && leadersTied === 1 && topTwo[1].logs !== leaders[2]?.logs;
+      const doubleAct = distinctTopTwo && together >= 3 ? { names: topTwo.map(item => item.name), days: together } : null;
       let comeback: { start: string; end: string; days: number; logs: number; ties: number } | null = null;
       for (let i = 1; i < orderedDays.length; i++) {
         const gap = Math.round((Date.parse(orderedDays[i]) - Date.parse(orderedDays[i - 1])) / 86400000) - 1;

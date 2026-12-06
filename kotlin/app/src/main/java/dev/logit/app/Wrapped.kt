@@ -157,7 +157,8 @@ internal class Wrapped(
         val topTwo = leaders.take(2)
         val daysById = history.associate { it.id to it.days.keys }
         val together = if (topTwo.size == 2) orderedDays.count { day -> topTwo.all { day in daysById.getValue(it.id) } } else 0
-        val doubleAct = if (leaders.count { it.logs == leaders.firstOrNull()?.logs } == 1 && together >= 3) WrappedDoubleAct(topTwo.map { it.name }, together) else null
+        val distinctTopTwo = topTwo.size == 2 && topTwo[0].logs > topTwo[1].logs && topTwo[1].logs != leaders.getOrNull(2)?.logs
+        val doubleAct = if (distinctTopTwo && together >= 3) WrappedDoubleAct(topTwo.map { it.name }, together) else null
         var comeback: WrappedComeback? = null
         orderedDays.zipWithNext().forEach { (before, after) ->
             val gap = java.time.temporal.ChronoUnit.DAYS.between(before, after).toInt() - 1
