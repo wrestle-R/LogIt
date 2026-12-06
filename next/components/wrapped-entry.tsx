@@ -8,6 +8,7 @@ import { hasWrappedData, releasedWrappedYear, wrappedReplayYear } from "@/lib/wr
 import styles from "./wrapped.module.css";
 
 type Props = Parameters<typeof WrappedStory>[0];
+const viewedInSession = new Set<string>();
 const loadStory = () => import("./wrapped").then(module => ({ default: module.WrappedStory }));
 class LoadBoundary extends Component<{ children: ReactNode; retry: () => void }, { failed: boolean }> {
   state = { failed: false };
@@ -22,7 +23,7 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
   const [openedYear, setOpenedYear] = useState<number>();
   const [attempt, setAttempt] = useState(0);
   const Story = useMemo(() => lazy(loadStory), [attempt]);
-  const [seen, setSeen] = useState<boolean | null>(null);
+  const [seen, setSeen] = useState<{ key: string; value: boolean }>();
   const released = releasedWrappedYear(today);
   const replayYear = useMemo(() => variant === "settings" ? wrappedReplayYear(activities, today) : null, [activities, today, variant]);
   const year = replayYear ?? released;
@@ -30,14 +31,19 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
   const key = `logit-wrapped-seen:${owner}:${viewingYear}`;
   const available = useMemo(() => hasWrappedData(activities, year, today), [activities, year, today]);
   useEffect(() => {
-    const update = () => { try { setSeen(localStorage.getItem(key) === "1"); } catch { setSeen(current => current ?? false); } };
+    const update = () => {
+      let viewed = viewedInSession.has(key);
+      try { viewed ||= localStorage.getItem(key) === "1"; } catch { /* The in-memory set still covers this session. */ }
+      setSeen({ key, value: viewed });
+    };
     update();
     window.addEventListener("storage", update);
     window.addEventListener("logit-wrapped-seen", update);
     return () => { window.removeEventListener("storage", update); window.removeEventListener("logit-wrapped-seen", update); };
   }, [key]);
   const markViewed = useCallback(() => {
-    setSeen(true);
+    viewedInSession.add(key);
+    setSeen({ key, value: true });
     try { localStorage.setItem(key, "1"); } catch { /* Keep the session state when storage is unavailable. */ }
     window.dispatchEvent(new Event("logit-wrapped-seen"));
   }, [key]);
@@ -46,7 +52,7 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
     if (variant === "card") requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')?.focus());
   };
   if (!available) return variant === "settings" ? <p className="dev-muted">{today.slice(5) < "12-25" ? `Your ${today.slice(0, 4)} Wrapped opens December 25.` : "Log activities to build your Wrapped."}</p> : null;
-  if (variant === "card" && seen !== false && !open) return null;
+  if (variant === "card" && !open && (seen?.key !== key || seen.value)) return null;
   return <Dialog.Root open={open} onOpenChange={next => {
     if (next) { setOpenedYear(year); setOpen(true); } else close();
     if (next) onLaunch?.();
