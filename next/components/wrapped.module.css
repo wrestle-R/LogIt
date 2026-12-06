@@ -243,7 +243,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .slide[data-direction="back"] { --offset: -1.2rem; }
   .slide[data-direction="forward"] { --offset: 1.2rem; }
-  .copy > * { animation: story-copy 360ms var(--ease-out) both; }
+  .copy > :not(.sleepOrbit) { animation: story-copy 360ms var(--ease-out) both; }
   .copy h2 { animation-delay: 40ms; }
   .copy .number { animation: number-land 420ms var(--ease-out) 90ms both; }
   .copy > .period { animation-duration: 260ms; }
@@ -645,7 +645,7 @@
 .comebackPrint > div + div { border-top: 1px dashed var(--ink); margin-top: .75rem; padding-top: .65rem; }
 .rhythmPrint { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; margin-block:1.1rem; }
 .rhythmPrint > div { padding:.9rem .75rem; border:1px solid var(--ink); background:var(--paper); min-width:0; }
-.rhythmPrint strong { font-size:clamp(1.9rem,9vw,3.5rem); line-height:1; letter-spacing:-.06em; color:var(--accent); }
+.rhythmPrint strong { font-size:clamp(1.5rem,8vw,3.5rem); line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums; letter-spacing:-.06em; color:var(--accent); }
 .rhythmPrint i { display:block; height:6px; margin-block:.8rem; background:linear-gradient(to right,var(--accent) var(--fill),var(--wash) var(--fill)); }
 .rhythmPrint span { display:block; font-size:.78rem; }
 @media (prefers-reduced-motion:no-preference) {
