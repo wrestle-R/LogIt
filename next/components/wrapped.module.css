@@ -679,3 +679,43 @@
   .rhythmPrint > div { padding: .35rem .6rem; }
   .rhythmPrint i { margin-block: .3rem; }
 }
+
+@media (max-height: 500px) and (min-width: 600px) {
+  .slide[data-section="cover"] .copy {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: var(--edge);
+    align-items: center;
+    padding-block: .6rem;
+  }
+  .slide[data-section="cover"] h2 { font-size: clamp(2.6rem, 14vh, 4.9rem); }
+  .coverPrint { align-self: stretch; min-height: 0; margin-inline: 0 calc(-1 * var(--edge)); }
+  .coverPattern { inset: 0; background-size: max(125%, 405px) auto; }
+  .coverStamp { margin-right: var(--edge); }
+
+  .slide:is([data-section="opening"], [data-section="months"], [data-section="top"]) .copy {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+    column-gap: var(--edge);
+    align-items: center;
+    padding-block: .55rem;
+  }
+  .slide:is([data-section="opening"], [data-section="months"], [data-section="top"]) .copy > * { grid-column: 1; }
+  .slide:is([data-section="opening"], [data-section="months"], [data-section="top"]) h2 { font-size: clamp(1.55rem, 6vh, 2.4rem); }
+  .slide[data-section="opening"] .number { font-size: clamp(3.5rem, 17vh, 5rem); }
+  .slide[data-section="opening"] .copy > .yearGrid { grid-column: 2; grid-row: 1 / span 4; }
+  .yearGrid { margin: 0; padding: 0; border-top: 0; }
+  .calendar { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35rem; }
+  .calendarMonth > div { gap: 1px; }
+  .yearGrid figcaption { margin-top: .25rem; }
+
+  .slide[data-section="months"] .copy > .chart { grid-column: 2; grid-row: 1 / span 5; margin: 0; }
+  .slide[data-section="months"] .hero { font-size: clamp(1.85rem, 8vh, 3rem); }
+  .chart .barTrack { height: clamp(5rem, 30vh, 8.5rem); }
+
+  .slide[data-section="top"] .copy > :is(.guess, .cardScene, .tiePlaque) { grid-column: 2; grid-row: 1 / span 3; margin-block: 0; }
+  .guess { gap: .35rem; }
+  .guess button { min-height: 44px; padding-block: .3rem; }
+  .cardFront, .cardBack { min-height: clamp(6.5rem, 36vh, 9rem); padding: .65rem; }
+  .cardFaces strong { font-size: clamp(1.6rem, 7vh, 2.75rem); }
+}
