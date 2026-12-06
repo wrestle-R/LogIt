@@ -321,7 +321,7 @@
   .stage > .scroll { animation: page-arrive 320ms var(--ease-out) both; }
   .stage:has(.slide[data-direction="back"]) { --page-from: -18%; }
   .stage:has(.slide[data-direction="forward"]) { --page-from: 18%; }
-  .scroll .motionPrint { animation: print-impression 420ms var(--ease-out) both; }
+  .scroll .motionPrint i { animation: print-impression 420ms var(--ease-out) both; }
   .coverPattern { animation: paper-sweep 1150ms var(--ease-out) 80ms both, print-drift 9s ease-in-out 1230ms infinite alternate; }
   .coverStamp { animation: cover-stamp 720ms var(--ease-out) 480ms both, stamp-rock 6s ease-in-out 1200ms infinite; }
   .cardFront { position: relative; overflow: hidden; }
