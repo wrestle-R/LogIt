@@ -756,6 +756,7 @@ class WrappedActivity : Activity() {
                         }, LinearLayout.LayoutParams(0, -2, 1f))
                     }
                 })
+                if (current) lineText("${month(today.monthValue - 1)} counted through ${date(today)}.", 13f, muted)
                 lineText("Month details", 13f, muted)
                 picker = control(caption(initial)) {
                     PrettyDialog.Builder(this)

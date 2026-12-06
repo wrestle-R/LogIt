@@ -407,6 +407,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
             {months.slice(0, monthCount).map((_, index) => <option key={index} value={index}>{monthCaption(index)}</option>)}
           </select>
         </label>
+        {yearToDate && <p className={styles.note}>{month.format(monthDate(monthCount - 1))} counted through {formatDate(today)}.</p>}
       </>,
     });
   }
