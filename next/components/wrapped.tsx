@@ -208,7 +208,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   const [previewIndex, setPreviewIndex] = useState<number>();
   const snapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(snapTimer.current), []);
-  const gesture = useRef<{ x: number; y: number; time: number; locked: boolean; travel: number } | null>(null);
+  const gesture = useRef<{ pointer: number; x: number; y: number; time: number; locked: boolean; travel: number } | null>(null);
   const result = useRef<HTMLHeadingElement>(null);
   const incoming = useRef<HTMLDivElement>(null);
   const outgoing = useRef<HTMLDivElement>(null);
@@ -566,7 +566,18 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     story?.setAttribute("data-settling", "");
     story?.style.removeProperty("--drag-x");
     clearTimeout(snapTimer.current);
-    snapTimer.current = setTimeout(() => setPreviewIndex(undefined), 300);
+    snapTimer.current = setTimeout(() => {
+      setPreviewIndex(undefined);
+      story?.removeAttribute("data-settling");
+      sheet.removeAttribute("data-cover-pull");
+      sheet.style.removeProperty("transition");
+    }, 300);
+  }
+  function cancelDrag(sheet: HTMLDivElement, pointer: number) {
+    const start = gesture.current;
+    if (start?.pointer !== pointer) return;
+    gesture.current = null;
+    if (start.locked) snapBack(sheet);
   }
   return (
     <Dialog.Portal>
@@ -628,16 +639,17 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
             data-swipe={swipeFrom !== undefined ? "" : undefined}
             style={swipeFrom !== undefined ? { "--swipe-from": `${swipeFrom}px` } as CSSProperties : undefined}
             onPointerDown={event => {
-              if (event.button !== 0) return;
+              if (event.button !== 0 || !event.isPrimary) return;
               clearTimeout(snapTimer.current);
+              event.currentTarget.removeAttribute("data-cover-pull");
               setPreviewIndex(undefined);
               event.currentTarget.closest(`.${styles.story}`)?.removeAttribute("data-settling");
-              gesture.current = event.isPrimary && !(event.target as Element).closest("button, select, a")
-                ? { x: event.clientX, y: event.clientY, time: performance.now(), locked: false, travel: 0 } : null;
+              gesture.current = !(event.target as Element).closest("button, select, a")
+                ? { pointer: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now(), locked: false, travel: 0 } : null;
             }}
             onPointerMove={event => {
               const start = gesture.current;
-              if (!start) return;
+              if (start?.pointer !== event.pointerId) return;
               const dx = event.clientX - start.x;
               const dy = event.clientY - start.y;
               if (!start.locked && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
@@ -663,14 +675,12 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
               sheet.toggleAttribute("data-cover-pull", coverPull);
               sheet.style.transform = coverPull ? "none" : `translateX(${travel}px)`;
             }}
-            onPointerCancel={event => {
-              gesture.current = null;
-              snapBack(event.currentTarget);
-            }}
+            onPointerCancel={event => cancelDrag(event.currentTarget, event.pointerId)}
+            onLostPointerCapture={event => cancelDrag(event.currentTarget, event.pointerId)}
             onPointerUp={event => {
               const start = gesture.current;
+              if (start?.pointer !== event.pointerId) return;
               gesture.current = null;
-              if (!start) return;
               const dx = event.clientX - start.x;
               const dy = event.clientY - start.y;
               const velocity = Math.abs(dx) / Math.max(1, performance.now() - start.time);
@@ -679,7 +689,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
               if (swipe && !(dx < 0 && guessPrompt) && target >= 0 && target < slides.length) {
                 setPreviewIndex(undefined);
                 navigate(target, start.travel);
-              } else {
+              } else if (start.locked) {
                 snapBack(event.currentTarget);
               }
             }}
