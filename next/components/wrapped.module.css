@@ -379,6 +379,10 @@
   position: absolute; inset: 0; overflow: hidden; pointer-events: none;
   transform: translateX(calc(var(--preview-side) * 100% + var(--drag-x, 0px)));
 }
+.preview[data-direction="forward"] { box-shadow: inset 1px 0 #1c17134d, inset 8px 0 8px -8px #1c171363; }
+.preview[data-direction="back"] { box-shadow: inset -1px 0 #1c17134d, inset -8px 0 8px -8px #1c171363; }
+.leaving[data-direction="forward"] > .scroll[data-dragging] { box-shadow: inset -1px 0 #1c17134d; }
+.leaving[data-direction="back"] > .scroll[data-dragging] { box-shadow: inset 1px 0 #1c17134d; }
 .story[data-settling] .preview { transition: transform 300ms var(--ease-out); }
 .preview *, .preview *::before, .preview *::after { animation: none !important; transition: none !important; }
 .scroll .copy, .preview .copy { position: relative; }

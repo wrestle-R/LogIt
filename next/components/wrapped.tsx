@@ -597,7 +597,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
         </header>
         <div className={styles.stage}>
           {previewIndex !== undefined && slides[previewIndex] && <div className={styles.preview}
-            data-section={slides[previewIndex].id} aria-hidden inert
+            data-section={slides[previewIndex].id} data-direction={previewIndex > index ? "forward" : "back"} aria-hidden inert
             style={{ "--preview-side": Math.sign(previewIndex - index) } as CSSProperties}
           >{renderSheet(slides[previewIndex], true)}</div>}
           <div aria-hidden inert ref={outgoing} className={styles.leaving} />
