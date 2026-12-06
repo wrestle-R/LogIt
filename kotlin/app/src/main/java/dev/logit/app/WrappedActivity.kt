@@ -824,8 +824,8 @@ class WrappedActivity : Activity() {
                 if (report.days < 14) lineText("Quietest weekdays are ranked after two full weeks.", 13f, muted)
             }
             Section.SLEEP -> {
-                title("Your recorded sleep")
                 val sleep = checkNotNull(recap.sleep)
+                title(if (sleep.nights == 1) "A night for the record" else "The long and short of sleep")
                 fun duration(minutes: Int) = "${minutes / 60}h ${minutes % 60}m"
                 fun spoken(minutes: Int) = "${quantity(minutes / 60, "hour")} ${quantity(minutes % 60, "minute")}"
                 val same = sleep.shortest.minutes == sleep.longest.minutes
@@ -854,12 +854,8 @@ class WrappedActivity : Activity() {
                     if (animateContents) arrive(this, 330L, 620, rise = 20, tilt = 4f)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                 if (sleep.nights > 1) lineText("Average saved duration · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
-                val sources = buildList {
-                    if (sleep.estimated > 0) add(quantity(sleep.estimated, "estimate"))
-                    if (sleep.imported > 0) add(quantity(sleep.imported, "Health Connect import"))
-                    if (sleep.edited > 0) add(quantity(sleep.edited, "edited night"))
-                }
-                lineText("${quantity(sleep.nights, "saved night")} · ${sources.joinToString()}", 13f, muted)
+                val estimateNote = if (sleep.estimated > 0) " · Includes estimates" else ""
+                lineText(quantity(sleep.nights, "saved night") + estimateNote, 13f, muted)
             }
             Section.FIRST -> {
                 val first = highlights.firstMark!!

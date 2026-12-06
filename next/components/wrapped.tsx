@@ -57,11 +57,6 @@ function WeekdayPrint({ report }: { report: NonNullable<WrappedRecap["weekdays"]
 function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
   const duration = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   const same = sleep.shortest.minutes === sleep.longest.minutes;
-  const sources = [
-    sleep.estimated && quantity(sleep.estimated, "estimate"),
-    sleep.imported && quantity(sleep.imported, "Health Connect import"),
-    sleep.edited && quantity(sleep.edited, "edited night"),
-  ].filter(Boolean);
   const spoken = (minutes: number) => `${quantity(Math.floor(minutes / 60), "hour")} ${quantity(minutes % 60, "minute")}`;
   return <>
     <div className={styles.sleepOrbit} aria-hidden><span>z</span><span>z</span><span>Z</span></div>
@@ -78,7 +73,7 @@ function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
       </div>}
       {sleep.nights > 1 && <p className={styles.sleepAverage}>Average saved duration <strong aria-label={spoken(sleep.averageMinutes)}>{duration(sleep.averageMinutes)}</strong></p>}
     </div>
-    <p className={styles.note}>{quantity(sleep.nights, "saved night")} · {sources.join(", ")}</p>
+    <p className={styles.note}>{quantity(sleep.nights, "saved night")}{sleep.estimated > 0 ? " · Includes estimates" : ""}</p>
   </>;
 }
 
@@ -424,7 +419,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   }
   if (recap.sleep) {
     slides.push({
-      id: "sleep", label: "Sleep", title: "Your recorded sleep",
+      id: "sleep", label: "Sleep", title: recap.sleep.nights === 1 ? "A night for the record" : "The long and short of sleep",
       body: <SleepPrint sleep={recap.sleep} />,
     });
   }
