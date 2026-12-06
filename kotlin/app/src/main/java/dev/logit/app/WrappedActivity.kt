@@ -284,41 +284,18 @@ class WrappedActivity : Activity() {
         }
     }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    private fun movingPrint(color: Int, circular: Boolean) = object : View(this) {
+    private fun chapterPrint(color: Int, circular: Boolean) = object : View(this) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             alpha = 20
             style = Paint.Style.STROKE
         }
-        private var angle = 0f
-        private var lastFrame = 0L
-        private val orbit = ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 18000
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = android.view.animation.LinearInterpolator()
-            addUpdateListener {
-                val now = android.os.SystemClock.uptimeMillis()
-                if (now - lastFrame >= 33) { angle = it.animatedValue as Float; lastFrame = now; invalidate() }
-            }
-        }
-        override fun onAttachedToWindow() {
-            super.onAttachedToWindow()
-            val lowPower = getSystemService(android.os.PowerManager::class.java).isPowerSaveMode
-            val lowMemory = getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
-            if (ValueAnimator.areAnimatorsEnabled() && !lowPower && !lowMemory) orbit.start()
-        }
-        override fun onWindowVisibilityChanged(visibility: Int) {
-            super.onWindowVisibilityChanged(visibility)
-            if (visibility != VISIBLE && orbit.isStarted) orbit.pause()
-            else if (visibility == VISIBLE && orbit.isPaused) orbit.resume()
-        }
-        override fun onDetachedFromWindow() { orbit.cancel(); super.onDetachedFromWindow() }
         override fun onDraw(canvas: Canvas) {
             canvas.save()
             canvas.translate(width + dp(20).toFloat(), dp(95).toFloat())
             repeat(3) { index ->
                 canvas.save()
-                canvas.rotate(if (index == 1) -angle else angle)
+                canvas.rotate(if (index == 1) -8f else 6f)
                 val radius = dp(100 + index * 35).toFloat()
                 paint.strokeWidth = dp(5 + index * 5).toFloat()
                 if (circular) canvas.drawArc(-radius, -radius, radius, radius, 0f, 270f, false, paint)
@@ -465,7 +442,12 @@ class WrappedActivity : Activity() {
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
         sheet = FrameLayout(this).apply {
             setBackgroundColor(surface)
-            if (section != Section.COVER) addView(movingPrint(accent, section == Section.STREAK || section == Section.SLEEP), FrameLayout.LayoutParams(-1, -1))
+            if (section != Section.COVER) addView(
+                chapterPrint(accent, section == Section.STREAK || section == Section.SLEEP).apply {
+                    if (animateContents && !swipe) arrive(this, 0L, 420L, rise = 8)
+                },
+                FrameLayout.LayoutParams(-1, -1),
+            )
             addView(scroll, FrameLayout.LayoutParams(-1, -1))
         }
         root.addView(sheet, LinearLayout.LayoutParams(-1, 0, 1f))

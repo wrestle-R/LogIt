@@ -385,13 +385,10 @@
   .stage > .scroll { animation: page-arrive 600ms var(--ease-out) both; }
   .stage:has(.slide[data-direction="back"]) { --page-from: -28%; --page-turn: -5deg; }
   .stage:has(.slide[data-direction="forward"]) { --page-from: 28%; --page-turn: 5deg; }
-  .motionPrint i { animation: print-orbit 18s linear infinite; }
-  .motionPrint i:nth-child(2) { animation-direction: reverse; animation-duration: 24s; }
-  .motionPrint i:nth-child(3) { animation-duration: 12s; }
+  .scroll .motionPrint { animation: print-impression 420ms var(--ease-out) both; }
   .titleWord > span { animation: word-turn 350ms var(--ease-out) both; animation-delay: calc(35ms + var(--word) * 22ms); }
   .coverPattern { animation: paper-sweep 1150ms var(--ease-out) 80ms both, print-drift 9s ease-in-out 1230ms infinite alternate; }
   .coverStamp { animation: cover-stamp 720ms var(--ease-out) 480ms both, stamp-rock 6s ease-in-out 1200ms infinite; }
-  .cardFront::after { content: ""; pointer-events: none; position: absolute; inset: -50%; background: linear-gradient(110deg, transparent 40%, #ffffff55 49%, transparent 58%); animation: card-flash 5s var(--ease-out) 600ms infinite; }
   .cardFront { position: relative; overflow: hidden; }
   .leaving .scroll { animation: none; }
 }
@@ -399,14 +396,13 @@
   from { translate: var(--page-from, 28%) 0; rotate: var(--page-turn, 5deg); opacity: .6; }
   to { translate: 0 0; rotate: 0deg; opacity: 1; }
 }
-@keyframes print-orbit { to { transform: rotate(360deg); } }
+@keyframes print-impression { from { opacity: 0; transform: translateY(12px); } to { transform: none; } }
 @keyframes word-turn {
   from { transform: perspective(600px) translateY(22%) rotateX(-20deg) rotate(-2deg); opacity: .7; }
   to { transform: none; opacity: 1; }
 }
 @keyframes print-drift { to { transform: translate(3%, -3%) rotate(3deg) scale(1.04); } }
 @keyframes stamp-rock { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(5deg) translateY(-5px); } 88% { transform: rotate(-2deg); } }
-@keyframes card-flash { 0% { transform: translateX(-60%); opacity: 0; } 10% { opacity: .65; } 30%, 100% { transform: translateX(60%); opacity: 0; } }
 
 :is(.story, .scroll, .preview)[data-section="weekdays"] { --surface: #dbe4c4; --accent: #314924; }
 :is(.story, .scroll, .preview)[data-section="sleep"] { --surface: #e1d9f3; --accent: #4a3577; }
@@ -552,14 +548,14 @@
   .scroll .calendarMonth i[data-logged="true"] { animation: ink-pop 420ms var(--ease-out) both; animation-delay: calc(300ms + var(--tile) * 45ms + var(--cell) * 8ms); }
   .scroll .cardScene { animation: trophy-deal 850ms var(--ease-out) 100ms both; }
   .scroll .guess button { animation: ballot-land 650ms var(--ease-out) both; animation-delay: calc(140ms + var(--tile) * 110ms); }
-  .scroll .streakTrail span { animation: chain-link 620ms var(--ease-out) both, chain-wave 4s ease-in-out infinite; animation-delay: calc(140ms + var(--tile) * 30ms), calc(1600ms + var(--tile) * 65ms); }
+  .scroll .streakTrail span { animation: chain-link 460ms var(--ease-out) both; animation-delay: calc(110ms + var(--tile) * 18ms); }
   .scroll .barTrack > span { animation: tower-rise 950ms var(--ease-out) both; animation-delay: calc(180ms + var(--tile) * 48ms); }
   .scroll .weekdayTrack i { animation: rank-in 950ms var(--ease-out) both; animation-delay: calc(200ms + var(--tile) * 75ms); }
   .scroll .sleepLongest { animation: night-deal 850ms var(--ease-out) 120ms both; }
   .scroll .sleepShortest { animation: night-deal 850ms var(--ease-out) 360ms both; animation-direction: normal; }
-  .scroll .sleepOrbit span { animation: snooze-float 5s ease-in-out infinite alternate; }
-  .scroll .sleepOrbit span:nth-child(2) { animation-delay: -1.5s; }
-  .scroll .sleepOrbit span:nth-child(3) { animation-delay: -3s; }
+  .scroll .sleepOrbit span { animation: snooze-float 330ms var(--ease-out) both; }
+  .scroll .sleepOrbit span:nth-child(2) { animation-delay: 45ms; }
+  .scroll .sleepOrbit span:nth-child(3) { animation-delay: 90ms; }
   .scroll .recapPoster { animation: ticket-feed 1050ms var(--ease-out) both; }
   .scroll[data-swipe] :is(.sleepLongest, .sleepShortest, .recapPoster) {
     animation: paper-reveal 330ms var(--ease-out) 145ms both;
@@ -577,10 +573,9 @@
   to { transform: none; opacity: 1; }
 }
 @keyframes chain-link { from { transform: perspective(500px) translateY(-24px) rotateX(80deg) rotate(-12deg); opacity: .25; } 70% { transform: translateY(2px) rotate(3deg); opacity: 1; } to { transform: none; opacity: 1; } }
-@keyframes chain-wave { 0%, 65%, 100% { translate: 0 0; } 80% { translate: 0 -5px; } }
 @keyframes tower-rise { from { transform: scaleY(.08) skewX(-12deg); opacity: .5; } 75% { transform: scaleY(1.03) skewX(2deg); opacity: 1; } to { transform: none; opacity: 1; } }
 @keyframes night-deal { from { transform: translateY(35px) rotate(-7deg) scale(.94); opacity: .5; } 70% { transform: translateY(-3px) rotate(1deg); opacity: 1; } to { transform: none; opacity: 1; } }
-@keyframes snooze-float { to { transform: translate(-8px, -16px) rotate(8deg); } }
+@keyframes snooze-float { from { transform: translateY(12px) rotate(-6deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-height: 650px) {
   .sleepHighlights { gap: .65rem; margin-block: .5rem; }
   .sleepLongest, .sleepShortest { padding: .65rem .8rem; }
@@ -658,8 +653,7 @@
 }
 @media (max-height:650px) { .chapterTicket { padding:.8rem 1rem; margin-block:.7rem; } .duoPrint strong { padding:.7rem; } }
 .story[data-hidden] *, .story[data-hidden] *::before, .story[data-hidden] *::after { animation-play-state:paused !important; }
-.story[data-economy] .motionPrint i { animation:none !important; }
-.story[data-economy] .streakTrail span { animation-iteration-count:1; }
+.story[data-economy] :is(.coverPattern, .coverStamp) { animation-iteration-count: 1, 1; }
 .chapterNames, .duoPrint strong > span { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; }
 .chapterNames { -webkit-line-clamp:3; }
 .duoPrint strong > span { -webkit-line-clamp:2; }
