@@ -438,7 +438,7 @@
 }
 .soundtrack:has(.soundtrackName) .soundtrackName { padding-inline: .55rem .1rem; }
 .soundtrack[data-playing="false"] .soundtrackName { color: var(--muted); }
-.soundtrack[data-failed="true"] { border-style: dashed; }
+.soundtrack[data-failed="true"] { border-style: dashed; border-color: var(--ink); }
 .header > div:last-child > button { border: 1px solid transparent; border-radius: 50%; }
 .header > div:last-child > button:hover { border-color: var(--rule); }
 .soundtrackName { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .65rem; font-weight: 600; opacity: .8; }
