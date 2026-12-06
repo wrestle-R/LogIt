@@ -33,6 +33,8 @@ internal class WrappedSoundtrack(private val context: Context, private val chang
     }
     var playing = false
         private set
+    var failed = false
+        private set
     val title get() = titles[index]
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
@@ -89,6 +91,7 @@ internal class WrappedSoundtrack(private val context: Context, private val chang
     }
     private fun load() {
         closePlayer()
+        failed = false
         changed()
         try {
             val media = MediaPlayer()
@@ -102,12 +105,18 @@ internal class WrappedSoundtrack(private val context: Context, private val chang
                 if (player === it) { prepared = true; startIfReady() }
             }
             media.setOnCompletionListener { if (player === it) next() }
-            media.setOnErrorListener { failed, _, _ ->
-                if (player === failed) { closePlayer(); abandonFocus(); changed() }
+            media.setOnErrorListener { failedPlayer, _, _ ->
+                if (player === failedPlayer) markFailed()
                 true
             }
             media.prepareAsync()
-        } catch (_: Exception) { closePlayer(); abandonFocus(); changed() }
+        } catch (_: Exception) { markFailed() }
+    }
+    private fun markFailed() {
+        closePlayer()
+        abandonFocus()
+        failed = true
+        changed()
     }
     private fun startIfReady() {
         if (prepared && active && wanted && focused) {

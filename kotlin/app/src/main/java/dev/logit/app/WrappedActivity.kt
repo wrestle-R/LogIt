@@ -23,6 +23,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -71,13 +72,24 @@ class WrappedActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(Theme.regular, 900, false) else Typeface.DEFAULT_BOLD
     }
 
-    private var musicButton: Button? = null
-    private var skipSongButton: Button? = null
+    private var musicButton: ImageButton? = null
+    private var skipSongButton: ImageButton? = null
     private val soundtrack by lazy { WrappedSoundtrack(this) { updateSoundControls() } }
     private fun updateSoundControls() {
-        musicButton?.text = if (soundtrack.playing) "♫" else "♪"
-        musicButton?.contentDescription = "${if (soundtrack.playing) "Mute" else "Play"} soundtrack · ${soundtrack.title}"
-        skipSongButton?.contentDescription = "Next song · ${soundtrack.title}"
+        val (icon, action) = when {
+            soundtrack.failed -> R.drawable.ic_wrapped_retry to "Retry soundtrack"
+            soundtrack.playing -> R.drawable.ic_wrapped_volume_on to "Mute soundtrack"
+            else -> R.drawable.ic_wrapped_volume_off to "Play soundtrack"
+        }
+        musicButton?.apply {
+            setImageResource(icon)
+            contentDescription = "$action · ${soundtrack.title}"
+            tooltipText = contentDescription
+        }
+        skipSongButton?.apply {
+            contentDescription = "Next song · ${soundtrack.title}"
+            tooltipText = contentDescription
+        }
     }
 
     private var owner: String? = null
@@ -244,6 +256,16 @@ class WrappedActivity : Activity() {
         )
         setOnClickListener { action() }
     }
+
+    private fun headerAction(resource: Int, description: String, tint: Int = ink, action: () -> Unit) =
+        iconAction(resource, description, action = action).apply {
+            setColorFilter(tint)
+            background = android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(ColorUtils.setAlphaComponent(ink, 36)),
+                null,
+                Theme.shape(0xffffffff.toInt(), dp(8).toFloat()),
+            )
+        }
 
     private fun calendar(recap: WrappedRecap, ink: Int, accent: Int, playMotion: Boolean) = object : View(this) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -435,13 +457,15 @@ class WrappedActivity : Activity() {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 })
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            musicButton = control(if (soundtrack.playing) "♫" else "♪") { soundtrack.toggle() }
-            addView(musicButton, LinearLayout.LayoutParams(dp(44), -2))
-            skipSongButton = control("»") { soundtrack.next() }
-            addView(skipSongButton, LinearLayout.LayoutParams(dp(44), -2))
+            addView(row().apply {
+                musicButton = headerAction(R.drawable.ic_wrapped_volume_off, "Play soundtrack") { soundtrack.toggle() }
+                addView(musicButton, LinearLayout.LayoutParams(dp(44), dp(48)))
+                skipSongButton = headerAction(R.drawable.ic_wrapped_next, "Next song") { soundtrack.next() }
+                addView(skipSongButton, LinearLayout.LayoutParams(dp(44), dp(48)))
+            })
             updateSoundControls()
-            addView(control("×") { finish() }.apply { contentDescription = "Close Wrapped"; textSize = 22f },
-                LinearLayout.LayoutParams(dp(48), -2).apply { marginStart = dp(6) })
+            addView(headerAction(R.drawable.ic_close, "Close Wrapped", tint = muted) { finish() },
+                LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
         })
 
         fun buildPage(section: Section, preview: Boolean): ChapterPage {
