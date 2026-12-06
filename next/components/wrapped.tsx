@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { ArrowLeft, ArrowRight, Repeat2, X } from "lucide-react";
 import { shiftDay } from "@/lib/model.mjs";
@@ -198,10 +198,10 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     const distance = previousDirection === "forward" ? -1 : 1;
     const start = { transform: source.style.transform || "none", opacity: 1 };
     const end = {
-      transform: swipe ? `translateX(${distance * 100}%)` : `translateX(${distance * 110}%) rotate(${distance * 5}deg)`,
-      opacity: swipe ? 1 : .4,
+      transform: `translateX(${distance * 100}%)`,
+      opacity: 1,
     };
-    const timing = { duration: swipe ? 280 : 420, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" as const };
+    const timing = { duration: swipe ? 280 : 320, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" as const };
     const exit = ghost.animate([start, end], timing);
     const removeSheet = () => ghost.remove();
     exit.onfinish = removeSheet;
@@ -524,7 +524,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
         <div className={styles.copy}>
           {item.id === "opening" && <p className={styles.period}>{yearToDate ? `Year to date · Through ${formatDate(today)}` : `January to December ${year}`}</p>}
           <h2 className={item.id === "recap" ? styles.sr : undefined} tabIndex={-1} ref={preview ? undefined : result}>
-            {item.id === "cover" ? <><span className={styles.coverLine}><span>Your year</span></span>{" "}<span className={styles.coverLine}><span>in logs.</span></span></> : item.id === "recap" ? item.title : item.title.split(" ").map((word, position) => <Fragment key={position}><span className={styles.titleWord} style={{ "--word": position } as CSSProperties}><span>{word}</span></span>{" "}</Fragment>)}
+            {item.id === "cover" ? <><span className={styles.coverLine}><span>Your year</span></span>{" "}<span className={styles.coverLine}><span>in logs.</span></span></> : item.title}
           </h2>
           {item.body}
         </div>

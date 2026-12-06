@@ -239,59 +239,15 @@
   .fullMonth { display: none; }
   .shortMonth { display: inline; }
 }
-/* The annual story unfolds once per chapter. Its controls stay available throughout. */
 @media (prefers-reduced-motion: no-preference) {
-  .slide[data-direction="back"] { --offset: -1.2rem; }
-  .slide[data-direction="forward"] { --offset: 1.2rem; }
-  .copy > :not(.sleepOrbit) { animation: story-copy 360ms var(--ease-out) both; }
-  .copy h2 { animation-delay: 40ms; }
-  .copy .number { animation: number-land 420ms var(--ease-out) 90ms both; }
-  .copy > .period { animation-duration: 260ms; }
-  .copy > .note { animation-delay: 650ms; }
-
-  .slide[data-section="cover"] h2, .copy .coverPrint { animation: none; }
   .coverLine > span { animation: headline-rise 680ms var(--ease-out) 70ms both; }
   .coverLine:nth-child(2) > span { animation-delay: 160ms; }
-  .coverPattern { animation: paper-sweep 1150ms var(--ease-out) 80ms both; }
-  .coverStamp { animation: cover-stamp 720ms var(--ease-out) 480ms both; }
-
-  .copy .yearGrid { --offset: 0px; animation: story-copy 360ms var(--ease-out) 85ms both; }
-  .calendarMonth { animation: month-board 500ms var(--ease-out) both; animation-delay: calc(95ms + var(--tile) * 18ms); }
-  .calendarMonth i[data-logged="true"] {
-    animation: calendar-ink 280ms var(--ease-out) both;
-    animation-delay: calc(145ms + var(--tile) * 20ms + var(--cell) * 7ms);
-  }
-  .yearGrid figcaption { animation: story-copy 320ms var(--ease-out) 365ms both; }
-
-  .copy .guess { animation: none; }
-  .guess > p { animation: story-copy 330ms var(--ease-out) 100ms both; }
-  .guess button { animation: ballot-land 600ms var(--ease-out) both; animation-delay: calc(190ms + var(--tile) * 90ms); }
-  .copy .cardScene { animation: card-land 520ms var(--ease-out) 100ms both; }
-  .slide[data-section="top"] .leaders li { animation: story-copy 430ms var(--ease-out) both; }
-  .slide[data-section="top"] .leaders li:nth-child(1) { animation-delay: 145ms; }
-  .slide[data-section="top"] .leaders li:nth-child(2) { animation-delay: 180ms; }
-  .slide[data-section="top"] .leaders li:nth-child(n + 3) { animation-delay: 215ms; }
-  .rankTrack i { transform-origin: left; animation: rank-in 600ms var(--ease-out) 580ms both; }
-
-  .streakTrail span { animation: streak-stamp 440ms var(--ease-out) both; animation-delay: calc(300ms + var(--tile) * 25ms); }
-  .copy .detail { --offset: 0px; animation: story-copy 360ms var(--ease-out) 220ms both; }
-  .barTrack > span { transform-origin: bottom; animation: chart-in 720ms var(--ease-out) both; animation-delay: calc(170ms + var(--tile) * 32ms); }
-  .monthPicker { animation: story-copy 400ms var(--ease-out) 780ms both; }
-
-  .copy .recapPoster { transform-origin: top center; animation: ticket-feed 480ms var(--ease-out) both; }
-  .ticketYear { animation: story-copy 370ms var(--ease-out) 95ms both; }
-  .recapLead { animation: story-copy 380ms var(--ease-out) 120ms both; }
-  .recap > div { animation: story-copy 440ms var(--ease-out) both; }
-  .recap > div:nth-child(1) { animation-delay: 140ms; }
-  .recap > div:nth-child(2) { animation-delay: 160ms; }
-  .recap > div:nth-child(3) { animation-delay: 180ms; }
-  .recap > div:nth-child(4) { animation-delay: 200ms; }
-  .recapPeaks { animation: story-copy 380ms var(--ease-out) 220ms both; }
-  .ticketStrip span { animation: ink-strike 240ms var(--ease-out) both; }
-  .ticketStrip span:nth-child(3n) { animation-delay: 290ms; }
-  .ticketStrip span:nth-child(3n + 1) { animation-delay: 320ms; }
-  .ticketStrip span:nth-child(3n + 2) { animation-delay: 350ms; }
-
+  .copy .number { animation: number-land 280ms var(--ease-out) both; }
+  .rankTrack i { transform-origin: left; animation: rank-in 320ms var(--ease-out) 180ms both; }
+  .ticketStrip span { animation: ink-strike 270ms var(--ease-out) both; }
+  .ticketStrip span:nth-child(3n + 1) { animation-delay: 160ms; }
+  .ticketStrip span:nth-child(3n + 2) { animation-delay: 195ms; }
+  .ticketStrip span:nth-child(3n) { animation-delay: 230ms; }
 }
 .footer button, .guess button { transition: scale 140ms var(--ease-out); }
 .footer button:active, .guess button:active { scale: .97; }
@@ -301,10 +257,6 @@
   .cardFaces { transition: none; }
   .footer button, .guess button { transition: none; }
   .footer button:active, .guess button:active { scale: none; }
-}
-@keyframes story-copy {
-  from { transform: translate(var(--offset, 0), 8px); opacity: .72; }
-  to { transform: none; opacity: 1; }
 }
 @keyframes headline-rise {
   from { transform: translateY(95%) rotate(3deg); opacity: .3; }
@@ -321,36 +273,17 @@
   to { transform: none; opacity: 1; }
 }
 @keyframes number-land {
-  from { transform: translateY(-7px) scale(.96); opacity: .72; }
-  to { transform: none; opacity: 1; }
-}
-@keyframes month-board {
-  from { transform: translateY(8px) rotateX(-20deg); opacity: .67; }
-  to { transform: none; opacity: 1; }
-}
-@keyframes calendar-ink {
-  from { transform: scale(.75); opacity: .56; }
+  from { transform: translateY(-4px) scale(.97); }
   to { transform: none; opacity: 1; }
 }
 @keyframes ballot-land {
-  from { transform: translate(14px, 8px) rotate(3deg); opacity: .7; }
+  from { transform: translate(9px, 5px) rotate(2deg); }
   70% { transform: translate(-2px, 0) rotate(-.5deg); opacity: 1; }
   to { transform: none; opacity: 1; }
 }
-@keyframes card-land {
-  from { transform: perspective(1000px) translateY(23px) rotateY(-22deg) rotateZ(-5deg) scale(.96); opacity: .72; }
-  70% { transform: perspective(1000px) translateY(-3px) rotateY(2deg) rotateZ(1deg) scale(1.01); opacity: 1; }
-  to { transform: none; opacity: 1; }
-}
-@keyframes streak-stamp {
-  from { transform: translateY(-18px) rotate(-14deg) scale(.85); opacity: .15; }
-  65% { transform: translateY(2px) rotate(2deg) scale(1.04); opacity: 1; }
-  to { transform: none; opacity: 1; }
-}
-@keyframes chart-in { from { transform: scaleY(.04); opacity: .3; } to { transform: scaleY(1); opacity: 1; } }
-@keyframes rank-in { from { transform: scaleX(.05); } to { transform: scaleX(1); } }
+@keyframes rank-in { from { transform: scaleX(.22); } to { transform: scaleX(1); } }
 @keyframes ticket-feed {
-  from { transform: perspective(1000px) translateY(-14px) rotateX(-8deg) rotate(2deg); clip-path: inset(0 0 9%); opacity: .72; }
+  from { transform: perspective(1000px) translateY(-14px) rotateX(-4deg) rotate(1deg); clip-path: inset(0 0 5%); }
   60% { transform: perspective(1000px) translateY(3px) rotateX(0) rotate(-.5deg); opacity: 1; }
   to { transform: none; clip-path: inset(0); opacity: 1; }
 }
@@ -382,25 +315,20 @@
 .titleWord { display: inline-block; overflow: clip; vertical-align: bottom; padding-block: .12em; margin-block: -.12em; }
 .titleWord > span { display: inline-block; }
 @media (prefers-reduced-motion: no-preference) {
-  .stage > .scroll { animation: page-arrive 600ms var(--ease-out) both; }
-  .stage:has(.slide[data-direction="back"]) { --page-from: -28%; --page-turn: -5deg; }
-  .stage:has(.slide[data-direction="forward"]) { --page-from: 28%; --page-turn: 5deg; }
+  .stage > .scroll { animation: page-arrive 320ms var(--ease-out) both; }
+  .stage:has(.slide[data-direction="back"]) { --page-from: -18%; }
+  .stage:has(.slide[data-direction="forward"]) { --page-from: 18%; }
   .scroll .motionPrint { animation: print-impression 420ms var(--ease-out) both; }
-  .titleWord > span { animation: word-turn 350ms var(--ease-out) both; animation-delay: calc(35ms + var(--word) * 22ms); }
   .coverPattern { animation: paper-sweep 1150ms var(--ease-out) 80ms both, print-drift 9s ease-in-out 1230ms infinite alternate; }
   .coverStamp { animation: cover-stamp 720ms var(--ease-out) 480ms both, stamp-rock 6s ease-in-out 1200ms infinite; }
   .cardFront { position: relative; overflow: hidden; }
   .leaving .scroll { animation: none; }
 }
 @keyframes page-arrive {
-  from { translate: var(--page-from, 28%) 0; rotate: var(--page-turn, 5deg); opacity: .6; }
-  to { translate: 0 0; rotate: 0deg; opacity: 1; }
+  from { translate: var(--page-from, 18%) 0; }
+  to { translate: 0 0; }
 }
 @keyframes print-impression { from { opacity: 0; transform: translateY(12px); } to { transform: none; } }
-@keyframes word-turn {
-  from { transform: perspective(600px) translateY(22%) rotateX(-20deg) rotate(-2deg); opacity: .7; }
-  to { transform: none; opacity: 1; }
-}
 @keyframes print-drift { to { transform: translate(3%, -3%) rotate(3deg) scale(1.04); } }
 @keyframes stamp-rock { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(5deg) translateY(-5px); } 88% { transform: rotate(-2deg); } }
 
@@ -439,10 +367,7 @@
 .sleepPrint dd { margin: 0; font-weight: 850; }
 [data-section="sleep"] > .motionPrint i { border-radius: 50%; border-style: dotted; }
 @media (prefers-reduced-motion: no-preference) {
-  .weekdayPrint li { animation: ballot-land 540ms var(--ease-out) both; animation-delay: calc(45ms + var(--tile) * 23ms); }
-  .weekdayTrack i { animation: rank-in 740ms var(--ease-out) both; animation-delay: calc(270ms + var(--tile) * 45ms); }
-  .sleepPrint { transform-origin: top center; animation: ballot-land 470ms var(--ease-out) 75ms both; }
-  .sleepStrip { transform-origin: left; animation: rank-in 690ms var(--ease-out) 340ms both; }
+  .weekdayTrack i { animation: rank-in 360ms var(--ease-out) both; animation-delay: calc(60ms + var(--tile) * 24ms); }
 }
 
 .scroll, .preview {
@@ -542,39 +467,37 @@
 .scroll[data-section="sleep"] .motionPrint { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   /* Keep the sheet readable under the finger; let its artifacts perform on arrival. */
-  .scroll[data-swipe] .copy > *, .scroll[data-swipe] .titleWord > span { animation: none; }
-  .scroll[data-swipe] .cardScene { animation: trophy-deal 850ms var(--ease-out) 180ms both; }
-  .scroll .calendarMonth { animation: calendar-deal 760ms var(--ease-out) both; animation-delay: calc(130ms + var(--tile) * 45ms); }
-  .scroll .calendarMonth i[data-logged="true"] { animation: ink-pop 420ms var(--ease-out) both; animation-delay: calc(300ms + var(--tile) * 45ms + var(--cell) * 8ms); }
-  .scroll .cardScene { animation: trophy-deal 850ms var(--ease-out) 100ms both; }
-  .scroll .guess button { animation: ballot-land 650ms var(--ease-out) both; animation-delay: calc(140ms + var(--tile) * 110ms); }
-  .scroll .streakTrail span { animation: chain-link 460ms var(--ease-out) both; animation-delay: calc(110ms + var(--tile) * 18ms); }
-  .scroll .barTrack > span { animation: tower-rise 950ms var(--ease-out) both; animation-delay: calc(180ms + var(--tile) * 48ms); }
-  .scroll .weekdayTrack i { animation: rank-in 950ms var(--ease-out) both; animation-delay: calc(200ms + var(--tile) * 75ms); }
-  .scroll .sleepLongest { animation: night-deal 850ms var(--ease-out) 120ms both; }
-  .scroll .sleepShortest { animation: night-deal 850ms var(--ease-out) 360ms both; animation-direction: normal; }
+  .scroll[data-swipe] .copy .number { animation: none; }
+  .scroll .calendarMonth { animation: calendar-deal 370ms var(--ease-out) both; animation-delay: calc(var(--tile) * 17ms); }
+  .scroll .calendarMonth i[data-logged="true"] { animation: ink-pop 240ms var(--ease-out) both; animation-delay: calc(80ms + var(--tile) * 16ms + var(--cell) * 4ms); }
+  .scroll .cardScene { animation: trophy-deal 460ms var(--ease-out) 75ms both; }
+  .scroll .guess button { animation: ballot-land 300ms var(--ease-out) both; animation-delay: calc(40ms + var(--tile) * 36ms); }
+  .scroll .streakTrail span { animation: chain-link 360ms var(--ease-out) both; animation-delay: calc(75ms + var(--tile) * 7ms); }
+  .scroll .barTrack > span { transform-origin: bottom; animation: tower-rise 420ms var(--ease-out) both; animation-delay: calc(40ms + var(--tile) * 16ms); }
+  .scroll .sleepLongest { animation: night-deal 380ms var(--ease-out) 60ms both; }
+  .scroll .sleepShortest { animation: night-deal 380ms var(--ease-out) 135ms both; }
   .scroll .sleepOrbit span { animation: snooze-float 330ms var(--ease-out) both; }
   .scroll .sleepOrbit span:nth-child(2) { animation-delay: 45ms; }
   .scroll .sleepOrbit span:nth-child(3) { animation-delay: 90ms; }
-  .scroll .recapPoster { animation: ticket-feed 1050ms var(--ease-out) both; }
+  .scroll .recapPoster { transform-origin: top center; animation: ticket-feed 480ms var(--ease-out) both; }
   .scroll[data-swipe] :is(.sleepLongest, .sleepShortest, .recapPoster) {
     animation: paper-reveal 330ms var(--ease-out) 145ms both;
   }
 }
 @keyframes calendar-deal {
-  from { transform: perspective(700px) translate(0, 28px) rotateX(-55deg) rotateZ(-5deg); opacity: .5; }
-  70% { transform: perspective(700px) translateY(-2px) rotateX(3deg); opacity: 1; }
+  from { transform: perspective(700px) translateY(12px) rotateX(-14deg); }
+  70% { transform: perspective(700px) translateY(-1px) rotateX(2deg); }
   to { transform: none; opacity: 1; }
 }
-@keyframes ink-pop { from { transform: scale(.5) rotate(25deg); opacity: .2; } 70% { transform: scale(1.12); opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes ink-pop { from { transform: scale(.72) rotate(9deg); } 70% { transform: scale(1.06); } to { transform: none; } }
 @keyframes trophy-deal {
-  from { transform: perspective(900px) translate(15%, 35px) rotateY(-38deg) rotateZ(9deg) scale(.92); opacity: .5; }
+  from { transform: perspective(900px) translate(15%, 35px) rotateY(-22deg) rotateZ(4deg) scale(.96); }
   70% { transform: perspective(900px) rotateY(3deg) rotateZ(-2deg) scale(1.02); opacity: 1; }
   to { transform: none; opacity: 1; }
 }
 @keyframes chain-link { from { transform: perspective(500px) translateY(-24px) rotateX(80deg) rotate(-12deg); opacity: .25; } 70% { transform: translateY(2px) rotate(3deg); opacity: 1; } to { transform: none; opacity: 1; } }
-@keyframes tower-rise { from { transform: scaleY(.08) skewX(-12deg); opacity: .5; } 75% { transform: scaleY(1.03) skewX(2deg); opacity: 1; } to { transform: none; opacity: 1; } }
-@keyframes night-deal { from { transform: translateY(35px) rotate(-7deg) scale(.94); opacity: .5; } 70% { transform: translateY(-3px) rotate(1deg); opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes tower-rise { from { transform: scaleY(.25); } to { transform: none; } }
+@keyframes night-deal { from { transform: translateY(12px) rotate(-2deg); } to { transform: none; } }
 @keyframes snooze-float { from { transform: translateY(12px) rotate(-6deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-height: 650px) {
   .sleepHighlights { gap: .65rem; margin-block: .5rem; }
@@ -644,12 +567,12 @@
 .rhythmPrint i { display:block; height:6px; margin-block:.8rem; background:linear-gradient(to right,var(--accent) var(--fill),var(--wash) var(--fill)); }
 .rhythmPrint span { display:block; font-size:.78rem; }
 @media (prefers-reduced-motion:no-preference) {
- .scroll .chapterTicket { animation:night-deal 700ms var(--ease-out) 160ms both; }
- .scroll .duoPrint strong { animation:ballot-land 650ms var(--ease-out) 120ms both; }
- .scroll .duoPrint strong:nth-child(2) { animation-delay:300ms; }
- .scroll .comebackPrint > div + div { animation: ballot-land 560ms var(--ease-out) 250ms both; }
- .scroll .rhythmPrint > div { animation:calendar-deal 700ms var(--ease-out) 160ms both; }
- .scroll .rhythmPrint > div:nth-child(2) { animation-delay:300ms; }
+ .scroll .chapterTicket { animation: night-deal 390ms var(--ease-out) 80ms both; }
+ .scroll .duoPrint strong { animation: ballot-land 350ms var(--ease-out) 70ms both; }
+ .scroll .duoPrint strong:nth-child(2) { animation-delay: 145ms; }
+ .scroll .comebackPrint > div + div { animation: ballot-land 360ms var(--ease-out) 130ms both; }
+ .scroll .rhythmPrint > div { animation: calendar-deal 380ms var(--ease-out) 80ms both; }
+ .scroll .rhythmPrint > div:nth-child(2) { animation-delay: 140ms; }
 }
 @media (max-height:650px) { .chapterTicket { padding:.8rem 1rem; margin-block:.7rem; } .duoPrint strong { padding:.7rem; } }
 .story[data-hidden] *, .story[data-hidden] *::before, .story[data-hidden] *::after { animation-play-state:paused !important; }
