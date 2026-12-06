@@ -88,7 +88,6 @@ class WrappedActivity : Activity() {
     private var pickedMonth: Int? = null
     private lateinit var today: LocalDate
     private lateinit var history: Wrapped
-    private var sleepEnabled = false
     private var lastHabits: List<Habit>? = null
     private var opened = false
     private val refresh: () -> Unit = { runOnUiThread { refreshHistory() } }
@@ -178,12 +177,10 @@ class WrappedActivity : Activity() {
         }
         val day = LocalDate.parse(Dates.today())
         val habits = Store.habitsFor(account)
-        val enabled = PhoneTracking.sleep(account) != null
-        if (::today.isInitialized && day == today && habits == lastHabits && enabled == sleepEnabled) return
-        sleepEnabled = enabled
+        if (::today.isInitialized && day == today && habits == lastHabits) return
         today = day
         lastHabits = habits
-        history = Wrapped(habits, day, sleepEnabled)
+        history = Wrapped(habits, day)
         val year = pickedYear ?: releasedWrappedYear(day)
         val recap = history.recap(year)
         if (!opened && recap.logs == 0L && recap.sleep == null) {
@@ -364,7 +361,7 @@ class WrappedActivity : Activity() {
         val highlights = recap.highlights
         val sections = buildList {
             if (recap.hasStory || (recap.sleep?.nights ?: 0) >= 2) add(Section.COVER)
-            if (recap.logs > 0 || !recap.showSleep) add(Section.OVERVIEW)
+            if (recap.logs > 0 || recap.sleep == null) add(Section.OVERVIEW)
             if (highlights.firstMark != null) add(Section.FIRST)
             if (recap.hasStory) add(Section.ACTIVITY)
             if (highlights.doubleAct != null) add(Section.DUO)
@@ -374,7 +371,7 @@ class WrappedActivity : Activity() {
             if (recap.weekdays != null) add(Section.WEEKDAYS)
             if (highlights.comeback != null) add(Section.COMEBACK)
             if (recap.hasStreak) add(Section.STREAK)
-            if (recap.showSleep) add(Section.SLEEP)
+            if (recap.sleep != null) add(Section.SLEEP)
             if (recap.hasStory) add(Section.RECAP)
         }
         val position = sections.indexOf(activeSection).coerceAtLeast(0)
@@ -827,41 +824,36 @@ class WrappedActivity : Activity() {
             }
             Section.SLEEP -> {
                 title("You & the snooze button.")
-                val sleep = recap.sleep
-                if (sleep == null) {
-                    hero("No nights recorded", 38f)
-                    lineText("Your sleep story starts with your first saved night.")
-                } else {
-                    fun duration(minutes: Int) = "${minutes / 60}h ${minutes % 60}m"
-                    fun spoken(minutes: Int) = "${quantity(minutes / 60, "hour")} ${quantity(minutes % 60, "minute")}"
-                    val same = sleep.shortest.minutes == sleep.longest.minutes
-                    content.addView(stack().apply {
-                        tag = "story-art"
-                        setPadding(dp(16), dp(16), dp(16), dp(16))
-                        setBackgroundColor(WrappedPrint.paper)
-                        addView(label(if (sleep.nights == 1) "Your one recorded night" else "Longest recorded sleep", 14f, WrappedPrint.ink))
-                        addView(label(duration(sleep.longest.minutes), 52f, 0xff4a3577.toInt()).apply {
-                            typeface = posterTypeface
-                            contentDescription = spoken(sleep.longest.minutes)
-                        })
-                        addView(label("${date(sleep.longest.day)}${if (sleep.longest.ties > 1) " · ${sleep.longest.ties} nights tied" else ""}", 14f, WrappedPrint.ink))
-                        addView(label(if (sleep.nights == 1) "The sleep story starts here." else if (same) "Same duration to the minute." else "Do not disturb. You meant it.", 14f, WrappedPrint.ink))
-                        if (animateContents) arrive(this, 120L, 720, rise = 32, tilt = -5f)
-                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-                    if (sleep.nights > 1 && !same) content.addView(stack().apply {
-                        tag = "story-art"
-                        setPadding(dp(16), dp(12), dp(16), dp(12))
-                        setBackgroundColor(WrappedPrint.orange)
-                        addView(label("Shortest recorded sleep", 14f, WrappedPrint.ink))
-                        addView(label(duration(sleep.shortest.minutes), 34f, WrappedPrint.ink).apply {
-                            typeface = posterTypeface; contentDescription = spoken(sleep.shortest.minutes)
-                        })
-                        addView(label("${date(sleep.shortest.day)}${if (sleep.shortest.ties > 1) " · ${sleep.shortest.ties} nights tied" else " · A short night on the record."}", 13f, WrappedPrint.ink))
-                        if (animateContents) arrive(this, 330L, 620, rise = 20, tilt = 4f)
-                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-                    lineText("Your nightly average · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
-                    lineText("Based on ${quantity(sleep.nights, "saved night")} · Estimates and edits included.", 13f, muted)
-                }
+                val sleep = checkNotNull(recap.sleep)
+                fun duration(minutes: Int) = "${minutes / 60}h ${minutes % 60}m"
+                fun spoken(minutes: Int) = "${quantity(minutes / 60, "hour")} ${quantity(minutes % 60, "minute")}"
+                val same = sleep.shortest.minutes == sleep.longest.minutes
+                content.addView(stack().apply {
+                    tag = "story-art"
+                    setPadding(dp(16), dp(16), dp(16), dp(16))
+                    setBackgroundColor(WrappedPrint.paper)
+                    addView(label(if (sleep.nights == 1) "Your one recorded night" else "Longest recorded sleep", 14f, WrappedPrint.ink))
+                    addView(label(duration(sleep.longest.minutes), 52f, 0xff4a3577.toInt()).apply {
+                        typeface = posterTypeface
+                        contentDescription = spoken(sleep.longest.minutes)
+                    })
+                    addView(label("${date(sleep.longest.day)}${if (sleep.longest.ties > 1) " · ${sleep.longest.ties} nights tied" else ""}", 14f, WrappedPrint.ink))
+                    addView(label(if (sleep.nights == 1) "The sleep story starts here." else if (same) "Same duration to the minute." else "Do not disturb. You meant it.", 14f, WrappedPrint.ink))
+                    if (animateContents) arrive(this, 120L, 720, rise = 32, tilt = -5f)
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                if (sleep.nights > 1 && !same) content.addView(stack().apply {
+                    tag = "story-art"
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                    setBackgroundColor(WrappedPrint.orange)
+                    addView(label("Shortest recorded sleep", 14f, WrappedPrint.ink))
+                    addView(label(duration(sleep.shortest.minutes), 34f, WrappedPrint.ink).apply {
+                        typeface = posterTypeface; contentDescription = spoken(sleep.shortest.minutes)
+                    })
+                    addView(label("${date(sleep.shortest.day)}${if (sleep.shortest.ties > 1) " · ${sleep.shortest.ties} nights tied" else " · A short night on the record."}", 13f, WrappedPrint.ink))
+                    if (animateContents) arrive(this, 330L, 620, rise = 20, tilt = 4f)
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                lineText("Your nightly average · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
+                lineText("Based on ${quantity(sleep.nights, "saved night")} · Estimates and edits included.", 13f, muted)
             }
             Section.FIRST -> {
                 val first = highlights.firstMark!!

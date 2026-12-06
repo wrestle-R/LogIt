@@ -46,7 +46,6 @@ internal data class WrappedRecap(
     val busiestDay: WrappedPeakDay?,
     val weekdays: WrappedWeekdays?,
     val sleep: WrappedSleep?,
-    val showSleep: Boolean,
     val highlights: WrappedHighlights,
 ) {
     val hasStory get() = days >= 2
@@ -58,7 +57,6 @@ internal data class WrappedRecap(
 internal class Wrapped(
     activities: List<Habit>,
     private val today: LocalDate,
-    private val sleepEnabled: Boolean = false,
     nowMillis: Long = System.currentTimeMillis(),
 ) {
     private data class History(val id: String, val name: String, val days: Map<LocalDate, Long>)
@@ -185,7 +183,6 @@ internal class Wrapped(
             weekdays = weekdays,
             highlights = WrappedHighlights(firstMark, peakDay, doubleAct, comeback, rhythm),
             sleep = sleep,
-            showSleep = sleep != null || (sleepEnabled && year == today.year),
         )
     }
 

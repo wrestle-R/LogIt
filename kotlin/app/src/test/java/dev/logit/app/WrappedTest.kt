@@ -138,15 +138,13 @@ class WrappedTest {
         assertEquals(1, history.recap(2023).sleep?.nights)
     }
 
-    @Test fun showsEnabledSleepWithoutInventingRecords() {
-        val today = LocalDate.parse("2024-01-06")
-        val habits = listOf(Habit("unrelated", "Sleep"))
-        val enabled = Wrapped(habits, today, sleepEnabled = true)
-        assertEquals(true, enabled.recap(2024).showSleep)
-        assertEquals(false, enabled.recap(2023).showSleep)
-        assertNull(enabled.recap(2024).sleep)
-        assertEquals(false, Wrapped(habits, today).recap(2024).showSleep)
+    @Test fun aSleepActivityWithoutSavedNightsHasNoSleepStats() {
+        val habits = listOf(Habit("unrelated", "Sleep", listOf("2024-01-02")))
+        val recap = Wrapped(habits, LocalDate.parse("2024-01-06")).recap(2024)
+        assertNull(recap.sleep)
+        assertEquals(1L, recap.logs)
     }
+
     @Test fun sleepHighlightsKeepTiesAndSingleNights() {
         fun night(day: Int, hours: Int): SleepSummary {
             val wake = java.time.Instant.parse("2024-01-${day.toString().padStart(2, '0')}T08:00:00Z").toEpochMilli()
