@@ -505,7 +505,15 @@
 .scroll[data-cover-pull] :is(.copy h2, .coverStamp) { transform: translateX(var(--drag-x, 0px)); }
 .story[data-settling] .scroll[data-cover-pull] :is(.copy h2, .coverStamp) { transition: transform 300ms var(--ease-out); }
 
-.soundtrack { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.soundtrack {
+  display: flex; align-items: center; gap: .15rem; min-width: 0;
+  border: 1px solid var(--rule); border-radius: 2rem;
+}
+.soundtrack:has(.soundtrackName) .soundtrackName { padding-inline: .55rem .1rem; }
+.soundtrack[data-playing="false"] .soundtrackName { color: var(--muted); }
+.soundtrack[data-failed="true"] { border-style: dashed; }
+.header > div:last-child > button { border: 1px solid transparent; border-radius: 50%; }
+.header > div:last-child > button:hover { border-color: var(--rule); }
 .soundtrackName { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .65rem; font-weight: 600; opacity: .8; }
 @media (max-width: 385px) { .soundtrackName { display: none; } }
 

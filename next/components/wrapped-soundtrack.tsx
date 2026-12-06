@@ -71,8 +71,8 @@ export function WrappedSoundtrack() {
     };
   }, []);
   const song = songs[selected];
-  return <div className={styles.soundtrack} aria-label="Wrapped soundtrack">
-    <span className={styles.soundtrackName} title={`${song.title} · ${song.artist}`}>{song.title}</span>
+  return <div className={styles.soundtrack} role="group" aria-label="Wrapped soundtrack" data-playing={playing} data-failed={failed}>
+    <span className={styles.soundtrackName} title={`${song.title} · ${song.artist}`}>{failed ? "Track unavailable" : song.title}</span>
     <button type="button" aria-label={playing ? "Mute soundtrack" : "Play soundtrack"}
       title={`${playing ? "Mute" : "Play"} · ${song.title} · ${song.artist}`}
       onClick={() => {
@@ -81,7 +81,7 @@ export function WrappedSoundtrack() {
         wanted.current = !playing;
         if (playing) player.pause(); else { setFailed(false); play(player); }
       }}>{playing ? <Volume2 size={18} aria-hidden /> : <VolumeX size={18} aria-hidden />}</button>
-    <button type="button" aria-label="Next song" title="Next highlight" onClick={next}><SkipForward size={18} aria-hidden /></button>
+    <button type="button" aria-label="Next song" title="Next song" onClick={next}><SkipForward size={18} aria-hidden /></button>
     <span className={styles.sr} role="status">{failed ? "Soundtrack unavailable. Try the next song." : `${playing ? "Playing" : "Paused"}: ${song.title} by ${song.artist}`}</span>
   </div>;
 }
