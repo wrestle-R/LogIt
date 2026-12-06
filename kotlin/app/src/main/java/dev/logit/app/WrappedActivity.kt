@@ -903,13 +903,17 @@ class WrappedActivity : Activity() {
             }
             Section.RHYTHM -> {
                 val rhythm = highlights.rhythm!!
-                val comparison = rhythm.weekday.logged * rhythm.weekend.dates - rhythm.weekend.logged * rhythm.weekday.dates
-                title(if (comparison == 0) "An even rhythm." else if (comparison > 0) "Weekdays had the edge." else "Weekends had the edge.")
+                val period = checkNotNull(recap.weekdays)
+                val difference = rhythm.weekday.logged * rhythm.weekend.dates - rhythm.weekend.logged * rhythm.weekday.dates
+                val similar = abs(difference) * 50 < rhythm.weekday.dates * rhythm.weekend.dates
+                title(if (similar) "Similar logging rates" else if (difference > 0) "More often on weekdays" else "More often on weekends")
+                lineText("${date(period.start)} to ${date(period.end)} · Completed days", 14f, muted)
                 listOf("Weekdays" to rhythm.weekday, "Weekends" to rhythm.weekend).forEach { (name, group) ->
                     lineText(name, 19f, ink, bold = true)
                     hero(NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }.format(group.logged.toDouble() / group.dates), 56f)
-                    lineText("${group.logged} of ${group.dates} dates with logs", 15f, muted)
+                    lineText("${number.format(group.logged)} of ${quantity(group.dates, "day")} with logs", 15f, muted)
                 }
+                lineText("Rates count days with at least one saved log.", 13f, muted)
             }
             Section.RECAP -> {
                 fun posterText(text: String, size: Float, color: Int, strong: Boolean = false) =

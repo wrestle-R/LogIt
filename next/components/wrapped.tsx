@@ -494,15 +494,21 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
       <p>{quantity(comeback.logs, "log")} on that date.</p>
     </div>
   </div> });
-  if (rhythm) {
-    const left = rhythm.weekday.logged * rhythm.weekend.dates;
-    const right = rhythm.weekend.logged * rhythm.weekday.dates;
-    slides.push({ id: "rhythm", label: "Your rhythm", title: left === right ? "An even rhythm." : left > right ? "Weekdays had the edge." : "Weekends had the edge.", body: <div className={styles.rhythmPrint}>
-      {[['Weekdays', rhythm.weekday], ['Weekends', rhythm.weekend]].map(([label, group]) => {
-        const data = group as typeof rhythm.weekday;
-        return <div key={String(label)}><p>{String(label)}</p><strong>{percent.format(data.logged / data.dates)}</strong><i aria-hidden style={{ '--fill': `${100 * data.logged / data.dates}%` } as CSSProperties} /><span>{data.logged} of {data.dates} dates with logs</span></div>;
-      })}
-    </div> });
+  if (rhythm && recap.weekdays) {
+    const { weekday, weekend } = rhythm;
+    const difference = weekday.logged * weekend.dates - weekend.logged * weekday.dates;
+    const similar = Math.abs(difference) * 50 < weekday.dates * weekend.dates;
+    const title = similar ? "Similar logging rates" : difference > 0 ? "More often on weekdays" : "More often on weekends";
+    slides.push({ id: "rhythm", label: "Your rhythm", title, body: <>
+      <p className={styles.period}>{formatRange(recap.weekdays.start, recap.weekdays.end)} · Completed days</p>
+      <div className={styles.rhythmPrint}>
+        {(["weekday", "weekend"] as const).map(group => {
+          const { logged, dates } = rhythm[group];
+          return <div key={group}><p>{group === "weekday" ? "Weekdays" : "Weekends"}</p><strong>{percent.format(logged / dates)}</strong><i aria-hidden style={{ "--fill": `${100 * logged / dates}%` } as CSSProperties} /><span>{number.format(logged)} of {quantity(dates, "day")} with logs</span></div>;
+        })}
+      </div>
+      <p className={styles.note}>Rates count days with at least one saved log.</p>
+    </> });
   }
   const storyOrder = ["cover", "opening", "first", "top", "duo", "peak", "months", "rhythm", "weekdays", "comeback", "streak", "sleep", "recap"];
   slides.sort((a, b) => storyOrder.indexOf(a.id) - storyOrder.indexOf(b.id));
