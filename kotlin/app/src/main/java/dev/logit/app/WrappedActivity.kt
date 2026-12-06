@@ -824,7 +824,7 @@ class WrappedActivity : Activity() {
                 if (report.days < 14) lineText("Quietest weekdays are ranked after two full weeks.", 13f, muted)
             }
             Section.SLEEP -> {
-                title("You & the snooze button.")
+                title("Your recorded sleep")
                 val sleep = checkNotNull(recap.sleep)
                 fun duration(minutes: Int) = "${minutes / 60}h ${minutes % 60}m"
                 fun spoken(minutes: Int) = "${quantity(minutes / 60, "hour")} ${quantity(minutes % 60, "minute")}"
@@ -839,7 +839,7 @@ class WrappedActivity : Activity() {
                         contentDescription = spoken(sleep.longest.minutes)
                     })
                     addView(label("${date(sleep.longest.day)}${if (sleep.longest.ties > 1) " · ${sleep.longest.ties} nights tied" else ""}", 14f, WrappedPrint.ink))
-                    addView(label(if (sleep.nights == 1) "The sleep story starts here." else if (same) "Same duration to the minute." else "Do not disturb. You meant it.", 14f, WrappedPrint.ink))
+                    if (sleep.nights > 1 && same) addView(label("All saved nights round to this duration.", 14f, WrappedPrint.ink))
                     if (animateContents) arrive(this, 120L, 720, rise = 32, tilt = -5f)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                 if (sleep.nights > 1 && !same) content.addView(stack().apply {
@@ -850,11 +850,16 @@ class WrappedActivity : Activity() {
                     addView(label(duration(sleep.shortest.minutes), 34f, WrappedPrint.ink).apply {
                         typeface = posterTypeface; contentDescription = spoken(sleep.shortest.minutes)
                     })
-                    addView(label("${date(sleep.shortest.day)}${if (sleep.shortest.ties > 1) " · ${sleep.shortest.ties} nights tied" else " · A short night on the record."}", 13f, WrappedPrint.ink))
+                    addView(label("${date(sleep.shortest.day)}${if (sleep.shortest.ties > 1) " · ${sleep.shortest.ties} nights tied" else ""}", 13f, WrappedPrint.ink))
                     if (animateContents) arrive(this, 330L, 620, rise = 20, tilt = 4f)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-                lineText("Your nightly average · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
-                lineText("Based on ${quantity(sleep.nights, "saved night")} · Estimates and edits included.", 13f, muted)
+                if (sleep.nights > 1) lineText("Average saved duration · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
+                val sources = buildList {
+                    if (sleep.estimated > 0) add(quantity(sleep.estimated, "estimate"))
+                    if (sleep.imported > 0) add(quantity(sleep.imported, "Health Connect import"))
+                    if (sleep.edited > 0) add(quantity(sleep.edited, "edited night"))
+                }
+                lineText("${quantity(sleep.nights, "saved night")} · ${sources.joinToString()}", 13f, muted)
             }
             Section.FIRST -> {
                 val first = highlights.firstMark!!

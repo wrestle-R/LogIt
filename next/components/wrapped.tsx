@@ -57,6 +57,11 @@ function WeekdayPrint({ report }: { report: NonNullable<WrappedRecap["weekdays"]
 function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
   const duration = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   const same = sleep.shortest.minutes === sleep.longest.minutes;
+  const sources = [
+    sleep.estimated && quantity(sleep.estimated, "estimate"),
+    sleep.imported && quantity(sleep.imported, "Health Connect import"),
+    sleep.edited && quantity(sleep.edited, "edited night"),
+  ].filter(Boolean);
   const spoken = (minutes: number) => `${quantity(Math.floor(minutes / 60), "hour")} ${quantity(minutes % 60, "minute")}`;
   return <>
     <div className={styles.sleepOrbit} aria-hidden><span>z</span><span>z</span><span>Z</span></div>
@@ -65,15 +70,15 @@ function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
         <p>{sleep.nights === 1 ? "Your one recorded night" : "Longest recorded sleep"}</p>
         <strong aria-label={spoken(sleep.longest.minutes)}>{duration(sleep.longest.minutes)}</strong>
         <p>{formatDate(sleep.longest.day)}{sleep.longest.ties > 1 ? ` · ${sleep.longest.ties} nights tied` : ""}</p>
-        <span>{sleep.nights === 1 ? "The sleep story starts here." : same ? "Same duration to the minute." : "Do not disturb. You meant it."}</span>
+        {sleep.nights > 1 && same && <span>All saved nights round to this duration.</span>}
       </div>
       {sleep.nights > 1 && !same && <div className={styles.sleepShortest}>
         <div><p>Shortest recorded sleep</p><strong aria-label={spoken(sleep.shortest.minutes)}>{duration(sleep.shortest.minutes)}</strong></div>
-        <div><p>{formatDate(sleep.shortest.day)}</p><span>{sleep.shortest.ties > 1 ? `${sleep.shortest.ties} nights tied` : "A short night on the record."}</span></div>
+        <div><p>{formatDate(sleep.shortest.day)}</p>{sleep.shortest.ties > 1 && <span>{quantity(sleep.shortest.ties, "night")} tied</span>}</div>
       </div>}
-      <p className={styles.sleepAverage}>Your nightly average <strong aria-label={spoken(sleep.averageMinutes)}>{duration(sleep.averageMinutes)}</strong></p>
+      {sleep.nights > 1 && <p className={styles.sleepAverage}>Average saved duration <strong aria-label={spoken(sleep.averageMinutes)}>{duration(sleep.averageMinutes)}</strong></p>}
     </div>
-    <p className={styles.note}>Based on {quantity(sleep.nights, "saved night")} · Estimates and edits included.</p>
+    <p className={styles.note}>{quantity(sleep.nights, "saved night")} · {sources.join(", ")}</p>
   </>;
 }
 
@@ -419,7 +424,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   }
   if (recap.sleep) {
     slides.push({
-      id: "sleep", label: "Sleep", title: "You & the snooze button.",
+      id: "sleep", label: "Sleep", title: "Your recorded sleep",
       body: <SleepPrint sleep={recap.sleep} />,
     });
   }
