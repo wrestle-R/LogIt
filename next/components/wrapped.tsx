@@ -64,12 +64,12 @@ function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
       <div className={styles.sleepLongest}>
         <p>{sleep.nights === 1 ? "Your one recorded night" : "Longest recorded sleep"}</p>
         <strong aria-label={spoken(sleep.longest.minutes)}>{duration(sleep.longest.minutes)}</strong>
-        <p>{formatDate(sleep.longest.day)}{sleep.longest.ties > 1 ? ` · ${sleep.longest.ties} nights tied` : ""}</p>
+        <p>{formatDate(sleep.longest.day)}{sleep.longest.ties > 1 ? ` · Earliest of ${quantity(sleep.longest.ties, "tied night")}` : ""}</p>
         {sleep.nights > 1 && same && <span>All saved nights round to this duration.</span>}
       </div>
       {sleep.nights > 1 && !same && <div className={styles.sleepShortest}>
         <div><p>Shortest recorded sleep</p><strong aria-label={spoken(sleep.shortest.minutes)}>{duration(sleep.shortest.minutes)}</strong></div>
-        <div><p>{formatDate(sleep.shortest.day)}</p>{sleep.shortest.ties > 1 && <span>{quantity(sleep.shortest.ties, "night")} tied</span>}</div>
+        <div><p>{formatDate(sleep.shortest.day)}</p>{sleep.shortest.ties > 1 && <span>Earliest of {quantity(sleep.shortest.ties, "tied night")}</span>}</div>
       </div>}
       {sleep.nights > 1 && <p className={styles.sleepAverage}>Average saved duration <strong aria-label={spoken(sleep.averageMinutes)}>{duration(sleep.averageMinutes)}</strong></p>}
     </div>

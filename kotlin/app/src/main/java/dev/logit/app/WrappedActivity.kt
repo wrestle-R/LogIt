@@ -843,7 +843,7 @@ class WrappedActivity : Activity() {
                         typeface = posterTypeface
                         contentDescription = spoken(sleep.longest.minutes)
                     })
-                    addView(label("${date(sleep.longest.day)}${if (sleep.longest.ties > 1) " · ${sleep.longest.ties} nights tied" else ""}", 14f, WrappedPrint.ink))
+                    addView(label("${date(sleep.longest.day)}${if (sleep.longest.ties > 1) " · Earliest of ${quantity(sleep.longest.ties, "tied night")}" else ""}", 14f, WrappedPrint.ink))
                     if (sleep.nights > 1 && same) addView(label("All saved nights round to this duration.", 14f, WrappedPrint.ink))
                     if (animateContents) arrive(this, 120L, 720, rise = 32, tilt = -5f)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -855,7 +855,7 @@ class WrappedActivity : Activity() {
                     addView(label(duration(sleep.shortest.minutes), 34f, WrappedPrint.ink).apply {
                         typeface = posterTypeface; contentDescription = spoken(sleep.shortest.minutes)
                     })
-                    addView(label("${date(sleep.shortest.day)}${if (sleep.shortest.ties > 1) " · ${sleep.shortest.ties} nights tied" else ""}", 13f, WrappedPrint.ink))
+                    addView(label("${date(sleep.shortest.day)}${if (sleep.shortest.ties > 1) " · Earliest of ${quantity(sleep.shortest.ties, "tied night")}" else ""}", 13f, WrappedPrint.ink))
                     if (animateContents) arrive(this, 330L, 620, rise = 20, tilt = 4f)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                 if (sleep.nights > 1) lineText("Average saved duration · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
