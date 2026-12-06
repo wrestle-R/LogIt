@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { ArrowLeft, ArrowRight, Repeat2, X } from "lucide-react";
+import { shiftDay } from "@/lib/model.mjs";
 import { prepareWrapped, type WrappedRecap } from "@/lib/wrapped";
 import styles from "./wrapped.module.css";
 import { WrappedSoundtrack } from "./wrapped-soundtrack";
@@ -482,10 +483,16 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     {peakDay.names.length > 2 && <p>And {quantity(peakDay.names.length - 2, "more activity", "more activities")}.</p>}
     {peakDay.ties > 1 && <p className={styles.note}>Earliest of {number.format(peakDay.ties)} tied dates.</p>}
   </div> });
-  if (comeback) slides.push({ id: "comeback", label: "Comeback", title: "And then you came back.", body: <div className={styles.comebackPrint}>
-    <p><b>{number.format(comeback.days)}</b> dates without logs</p><span aria-hidden>↗</span>
-    <p className={styles.chapterDate}>Back on {formatDate(comeback.end)}</p><p>{quantity(comeback.logs, "log")} on your return.</p>
-    {comeback.ties > 1 && <p className={styles.note}>One of {comeback.ties} equally long gaps.</p>}
+  if (comeback) slides.push({ id: "comeback", label: "Comeback", title: "Your longest gap between logs", body: <div className={styles.comebackPrint}>
+    <div>
+      <p><b>{number.format(comeback.days)}</b> days without logs</p>
+      <p>{formatRange(shiftDay(comeback.start, 1), shiftDay(comeback.end, -1))}</p>
+      {comeback.ties > 1 && <p className={styles.note}>Earliest of {number.format(comeback.ties)} equally long gaps.</p>}
+    </div>
+    <div>
+      <p className={styles.chapterDate}>Next log on {formatDate(comeback.end)}</p>
+      <p>{quantity(comeback.logs, "log")} on that date.</p>
+    </div>
   </div> });
   if (rhythm) {
     const left = rhythm.weekday.logged * rhythm.weekend.dates;

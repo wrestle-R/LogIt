@@ -893,12 +893,13 @@ class WrappedActivity : Activity() {
             }
             Section.COMEBACK -> {
                 val comeback = highlights.comeback!!
-                title("And then you came back.")
+                title("Your longest gap between logs")
                 hero(comeback.days.toString(), 72f)
-                lineText("dates without logs", 19f, ink)
-                lineText("Back on ${date(comeback.end)}", 25f, ink, bold = true)
-                lineText("${quantity(comeback.logs, "log")} on your return.", 17f, ink)
-                if (comeback.ties > 1) lineText("One of ${comeback.ties} equally long gaps.", 13f, muted)
+                lineText("days without logs", 19f, ink)
+                lineText("${date(comeback.start.plusDays(1))} to ${date(comeback.end.minusDays(1))}", 16f, muted)
+                if (comeback.ties > 1) lineText("Earliest of ${number.format(comeback.ties)} equally long gaps.", 13f, muted)
+                lineText("Next log on ${date(comeback.end)}", 25f, ink, bold = true)
+                lineText("${quantity(comeback.logs, "log")} on that date.", 17f, ink)
             }
             Section.RHYTHM -> {
                 val rhythm = highlights.rhythm!!
