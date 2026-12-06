@@ -191,7 +191,7 @@
 .ticketYear span { font-size: .78rem; font-weight: 850; line-height: 1.04; }
 .recapLead { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .24rem .55rem; padding: .44rem 0; border-block: 1px dashed var(--ticket-rule); }
 .recapLead > div { flex: 1 1 7rem; min-width: 0; }
-.recapLead .hero { margin: .13rem 0 0; color: var(--black); font-size: clamp(1.55rem, 8vw, 3.5rem); }
+.recapLead .hero { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: .13rem 0 0; color: var(--black); font-size: clamp(1.55rem, 8vw, 3.5rem); }
 .recapLead .recapEyebrow { font-size: .69rem; line-height: 1; margin: 0; font-weight: 750; }
 .recapLead .recapCount { margin: 0; font-size: .76rem; font-weight: 850; }
 .recapLead .recapTies, .recapLead .note { flex-basis: 100%; margin: .05rem 0; color: inherit; }
@@ -634,9 +634,10 @@
 .copy .chapterNames { font-size:1.1rem; font-weight:700; overflow-wrap:anywhere; }
 .copy .chapterNumber { color:var(--accent); font-size:clamp(4rem,19vw,8rem); font-weight:950; line-height:1; letter-spacing:-.07em; }
 .chapterNumber small { font-size:.22em; letter-spacing:-.02em; }
-.duoPrint { margin-block:1.2rem; }
+.duoPrint { margin-block:.7rem; }
+.copy .duoCount { margin-block: .35rem .65rem; }
 .duoPrint > div { display:grid; gap:.6rem; }
-.duoPrint strong { padding:1rem; border:1px solid var(--ink); background:var(--paper); box-shadow:4px 4px 0 var(--accent); font-size:clamp(1.45rem,6vw,2.8rem); line-height:1.1; overflow-wrap:anywhere; }
+.duoPrint strong { padding:1rem; border:1px solid var(--ink); background:var(--paper); box-shadow:4px 4px 0 var(--accent); font-size:clamp(1.15rem,5.5vw,2.4rem); line-height:1.12; overflow-wrap:anywhere; }
 .duoPrint strong:nth-child(2) { margin-left:1.5rem; background:var(--accent); color:var(--paper); }
 .duoPrint b { font-size:2.5rem; font-weight:950; }
 .comebackPrint { padding-block:.7rem; }
@@ -659,7 +660,9 @@
 .story[data-hidden] *, .story[data-hidden] *::before, .story[data-hidden] *::after { animation-play-state:paused !important; }
 .story[data-economy] .motionPrint i { animation:none !important; }
 .story[data-economy] .streakTrail span { animation-iteration-count:1; }
-.chapterNames, .duoPrint strong > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+.chapterNames, .duoPrint strong > span { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; }
+.chapterNames { -webkit-line-clamp:3; }
+.duoPrint strong > span { -webkit-line-clamp:2; }
 
 
 @media (max-height: 500px) and (min-width: 600px) {

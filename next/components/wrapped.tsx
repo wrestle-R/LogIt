@@ -418,7 +418,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
         {top && <div className={styles.recapLead}>
           <div>
             <p className={styles.recapEyebrow}>Most logged</p>
-            <p className={styles.hero}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
+            <p className={styles.hero} title={leadersTied === 1 ? top.name : undefined}>{leadersTied > 1 ? `${leadersTied} activities tied` : top.name}</p>
           </div>
           <p className={styles.recapCount}>{quantity(top.logs, "log")}{leadersTied > 1 ? " each" : ""}</p>
           {leadersTied > 1 && <ul className={styles.recapTies}>
@@ -462,8 +462,8 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   </div> });
   if (doubleAct) slides.push({ id: "duo", label: "Double act", title: "A familiar double act.", body: <div className={styles.duoPrint}>
     <p className={styles.chapterEyebrow}>Your top two activities by logs</p>
+    <p className={styles.duoCount}><b>{number.format(doubleAct.days)}</b> days with logs for both</p>
     <div>{doubleAct.names.map((name, position) => <strong key={position} title={name}><span>{name}</span></strong>)}</div>
-    <p><b>{number.format(doubleAct.days)}</b> dates logged together</p>
   </div> });
   if (peakDay) slides.push({ id: "peak", label: "Biggest day", title: "Most logs in a day", body: <div className={styles.chapterTicket}>
     <div className={styles.peakTotal}>

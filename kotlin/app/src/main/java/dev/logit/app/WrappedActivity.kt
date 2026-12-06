@@ -874,19 +874,18 @@ class WrappedActivity : Activity() {
                 val duo = highlights.doubleAct!!
                 title("A familiar double act.")
                 lineText("Your top two activities by logs", 15f, muted)
+                lineText("${quantity(duo.days, "day")} with logs for both", 21f, ink, bold = true)
                 duo.names.forEachIndexed { index, name ->
-                    content.addView(label(name, 28f, if (index == 0) ink else surface).apply {
+                    content.addView(label(name, 22f, if (index == 0) ink else surface).apply {
                         tag = "story-art"
-                        maxLines = 3
+                        maxLines = 2
                         ellipsize = android.text.TextUtils.TruncateAt.END
                         contentDescription = name
-                        setPadding(dp(14), dp(14), dp(14), dp(14))
+                        setPadding(dp(14), dp(10), dp(14), dp(10))
                         setBackgroundColor(if (index == 0) WrappedPrint.paper else accent)
                         if (animateContents) arrive(this, 150L + index * 180L, 650, rise = 20, tilt = if (index == 0) -3f else 3f)
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); if (index > 0) marginStart = dp(20) })
                 }
-                hero(duo.days.toString(), 64f)
-                lineText("dates logged together", 18f, ink)
             }
             Section.PEAK -> {
                 val peakDay = highlights.peakDay!!
@@ -959,7 +958,10 @@ class WrappedActivity : Activity() {
                     val total = quantity(leader.logs, "log") + if (tied) " each" else ""
                     val showInline = resources.configuration.fontScale < 1.35f && !tied
                     val band = if (showInline) row() else stack()
-                    band.addView(posterText(value, 30f, WrappedPrint.ink, strong = true),
+                    band.addView(posterText(value, 30f, WrappedPrint.ink, strong = true).apply {
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    },
                         LinearLayout.LayoutParams(if (showInline) 0 else -1, -2, if (showInline) 1f else 0f))
                     band.addView(posterText(total, 12f, WrappedPrint.ink, strong = true).apply {
                         setPadding(dp(6), dp(3), dp(6), dp(3))
