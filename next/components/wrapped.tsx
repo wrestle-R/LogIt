@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { ArrowLeft, ArrowRight, Repeat2, X } from "lucide-react";
 import { shiftDay } from "@/lib/model.mjs";
@@ -115,10 +115,12 @@ function YearGrid({ year, dailyTotals, peak, today }: { year: number; dailyTotal
 
 function ActivityCard({ activity, total }: { activity: WrappedRecap["leaders"][number]; total: number }) {
   const [flipped, setFlipped] = useState(false);
+  const detailsId = useId();
   return (
     <div className={styles.cardScene}>
-      <button type="button" className={styles.activityCard} aria-pressed={flipped}
-        onClick={() => setFlipped(value => !value)} aria-label="Show activity streak">
+      <button type="button" className={styles.activityCard}
+        aria-label={flipped ? "Show total logs" : "Show activity streak"}
+        aria-describedby={detailsId} onClick={() => setFlipped(value => !value)}>
         <span className={styles.cardFaces} data-flipped={flipped}>
           <span className={styles.cardFront} aria-hidden={flipped}>
             <span className={styles.cardLabel}>
@@ -140,7 +142,7 @@ function ActivityCard({ activity, total }: { activity: WrappedRecap["leaders"][n
           </span>
         </span>
       </button>
-      <span className={styles.sr} role="status">{flipped
+      <span id={detailsId} className={styles.sr} role="status">{flipped
         ? `Best streak for ${activity.name}, ${quantity(activity.streak.days, "day")}, ${formatRange(activity.streak.start, activity.streak.end)}.`
         : `${activity.name}, ${quantity(activity.logs, "log")}, ${percent.format(activity.logs / total)} of your logs.`}</span>
     </div>
