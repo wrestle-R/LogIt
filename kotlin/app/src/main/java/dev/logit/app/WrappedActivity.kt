@@ -1065,7 +1065,7 @@ class WrappedActivity : Activity() {
             val label = when {
                 guessing -> "Reveal answer"
                 next == Section.ACTIVITY && !canGuess -> "See top activities"
-                else -> next?.nextLabel ?: "Back to LogIt"
+                else -> next?.nextLabel ?: "Done"
             }
             addView(control(label, filled = !guessing) {
                 when {

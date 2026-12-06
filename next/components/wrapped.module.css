@@ -520,7 +520,7 @@
 .scroll[data-cover-pull] :is(.copy h2, .coverStamp) { transform: translateX(var(--drag-x, 0px)); }
 .story[data-settling] .scroll[data-cover-pull] :is(.copy h2, .coverStamp) { transition: transform 300ms var(--ease-out); }
 
-.soundtrack { display: flex; align-items: center; gap: 0; min-width: 0; }
+.soundtrack { display: flex; align-items: center; gap: .45rem; min-width: 0; }
 .soundtrackName { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .65rem; font-weight: 600; opacity: .8; }
 @media (max-width: 385px) { .soundtrackName { display: none; } }
 

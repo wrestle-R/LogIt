@@ -732,7 +732,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
             requestAnimationFrame(() => result.current?.focus());
           }}>Replay</button>}
           <button className={guessPrompt ? styles.replay : styles.primary} onClick={advance}>
-            {guessPrompt ? "Reveal answer" : last ? "Back to LogIt" : nextLabels[slides[index + 1].id]}
+            {guessPrompt ? "Reveal answer" : last ? "Done" : nextLabels[slides[index + 1].id]}
             {!last && <ArrowRight size={20} aria-hidden />}
           </button>
         </footer>
