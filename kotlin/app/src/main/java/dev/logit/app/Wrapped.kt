@@ -63,15 +63,22 @@ internal class Wrapped(
 ) {
     private data class History(val id: String, val name: String, val days: Map<LocalDate, Long>)
 
-    private val history = activities.map { activity ->
-        val days = mutableMapOf<LocalDate, Long>()
-        activity.completions.forEach { key ->
-            wrappedRecordDay(key, today)?.let { days[it] = 1 }
+    private val history = run {
+        val calendarDays = mutableMapOf<String, LocalDate?>()
+        fun observedDay(key: String): LocalDate? {
+            if (key in calendarDays) return calendarDays[key]
+            return wrappedRecordDay(key, today).also { calendarDays[key] = it }
         }
-        activity.counts.forEach { (key, count) ->
-            if (count > 0) wrappedRecordDay(key, today)?.let { days[it] = count }
+        activities.map { activity ->
+            val days = mutableMapOf<LocalDate, Long>()
+            activity.completions.forEach { key ->
+                observedDay(key)?.let { days[it] = 1 }
+            }
+            activity.counts.forEach { (key, count) ->
+                if (count > 0) observedDay(key)?.let { days[it] = count }
+            }
+            History(activity.id, activity.name, days)
         }
-        History(activity.id, activity.name, days)
     }
 
     private val firstLog = history.mapNotNull { it.days.keys.minOrNull() }.minOrNull()

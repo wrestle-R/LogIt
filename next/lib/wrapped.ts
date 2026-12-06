@@ -15,13 +15,13 @@ type Streak = { start: string; end: string; days: number };
 
 const compareText = (left: string, right: string) => left < right ? -1 : Number(left > right);
 
-function activityDays(activity: Pick<Activity, "completions" | "dailyCounts">, today: string) {
+function activityDays(activity: Pick<Activity, "completions" | "dailyCounts">, isObservedDay: (day: string) => boolean) {
   const days = new Map<string, number>();
   for (const day of activity.completions ?? []) {
-    if (day <= today && isCalendarDay(day)) days.set(day, 1);
+    if (isObservedDay(day)) days.set(day, 1);
   }
   for (const [day, logs] of Object.entries(activity.dailyCounts ?? {})) {
-    if (Number.isSafeInteger(logs) && logs > 0 && day <= today && isCalendarDay(day)) {
+    if (Number.isSafeInteger(logs) && logs > 0 && isObservedDay(day)) {
       days.set(day, logs);
     }
   }
@@ -68,8 +68,16 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
   let first: string | undefined;
   const nights = sleepNights(activities, today, now);
   for (const { day } of nights) years.add(Number(day.slice(0, 4)));
+  const calendarDays = new Map<string, boolean>();
+  function isObservedDay(day: string) {
+    const cached = calendarDays.get(day);
+    if (cached !== undefined) return cached;
+    const valid = day <= today && isCalendarDay(day);
+    calendarDays.set(day, valid);
+    return valid;
+  }
   const history = activities.map(({ id, name, ...activity }) => {
-    const days = activityDays(activity, today);
+    const days = activityDays(activity, isObservedDay);
     for (const day of days.keys()) {
       years.add(Number(day.slice(0, 4)));
       if (!first || day < first) first = day;
