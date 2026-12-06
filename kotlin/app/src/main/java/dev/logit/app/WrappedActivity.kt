@@ -578,7 +578,7 @@ class WrappedActivity : Activity() {
             Section.ACTIVITY -> if (winner != null) {
                 if (canGuess && guess == null) {
                     title("What did you log most?")
-                    lineText("Pick an activity to reveal your top card.", 15f, muted)
+                    lineText("Choose an activity to reveal the result.", 15f, muted)
                     recap.leaders.sortedBy { it.id }.forEachIndexed { index, leader ->
                         content.addView(control(leader.name, choice = true) { reveal(leader.id) }.apply {
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -1035,7 +1035,7 @@ class WrappedActivity : Activity() {
             }
             val next = sections.getOrNull(position + 1)
             val label = when {
-                guessing -> "Reveal answer"
+                guessing -> "Skip guess"
                 next == Section.ACTIVITY && !canGuess -> "See top activities"
                 else -> next?.nextLabel ?: "Done"
             }

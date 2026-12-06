@@ -283,7 +283,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     slides.push({
       id: "top", label: canGuess ? "Guess" : "Top", title: showingGuess ? "What did you log most?" : "Your most-logged activity",
       body: showingGuess ? <div className={styles.guess}>
-        <p>Pick an activity to reveal your top card.</p>
+        <p>Choose an activity to reveal the result.</p>
         {options.map((activity, index) => <button key={activity.id} onClick={() => reveal(activity.id)}
           style={{ "--tile": index } as CSSProperties}>
           <i aria-hidden /> <span>{activity.name}</span>
@@ -676,8 +676,8 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
             requestAnimationFrame(() => result.current?.focus());
           }}>Replay</button>}
           <button className={guessPrompt ? styles.replay : styles.primary} onClick={advance}>
-            {guessPrompt ? "Reveal answer" : last ? "Done" : nextLabels[slides[index + 1].id]}
-            {!last && <ArrowRight size={20} aria-hidden />}
+            {guessPrompt ? "Skip guess" : last ? "Done" : nextLabels[slides[index + 1].id]}
+            {!last && !guessPrompt && <ArrowRight size={20} aria-hidden />}
           </button>
         </footer>
         <p className={styles.sr} role="status">
