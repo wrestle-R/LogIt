@@ -609,8 +609,20 @@
   .slide[data-section="sleep"] h2 { font-size: 1.65rem; }
 }
 .settingsReplay { display:flex; align-items:center; justify-content:space-between; width:100%; padding:.85rem; border:1px solid currentColor; border-radius:.35rem; cursor:pointer; text-align:left; }
-.loading { position:fixed; z-index:61; inset:30% 1rem auto; max-width:28rem; margin:auto; padding:2rem; background:#faf0d9; color:#1c1713; border-radius:.5rem; }
-.loading button { margin-top:1rem; min-height:44px; text-decoration:underline; }
+.loading {
+  position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(28rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem);
+  overflow: auto; padding: clamp(1rem, 6vw, 2rem); background: #faf0d9; color: #1c1713; border-radius: .5rem;
+}
+.loading h2 { margin: 0; font-size: 1.2rem; font-weight: 850; letter-spacing: -.025em; }
+.loading p { margin: .35rem 0 0; color: #55483c; }
+.loadActions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1rem; }
+.loadActions button {
+  min-height: 48px; min-width: 48px; padding: .45rem .85rem; border: 1px solid currentColor;
+  border-radius: 2rem; font-weight: 750; cursor: pointer;
+}
+.loadActions button:first-child:not(:last-child) { background: #1c1713; color: #faf0d9; }
+.loadActions button:focus-visible { outline: 2px solid #233bd8; outline-offset: 3px; }
 :is(.story,.scroll,.preview)[data-section="first"] { --surface:#f5c1a9; --accent:#702b20; }
 :is(.story,.scroll,.preview)[data-section="duo"] { --surface:#c9d4ff; --accent:#233bd8; }
 :is(.story,.scroll,.preview)[data-section="peak"] { --surface:#f8c94f; --accent:#59311d; }

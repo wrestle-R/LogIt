@@ -10,11 +10,27 @@ import styles from "./wrapped.module.css";
 type Props = Parameters<typeof WrappedStory>[0];
 const viewedInSession = new Set<string>();
 const loadStory = () => import("./wrapped").then(module => ({ default: module.WrappedStory }));
+function LoadStatus({ retry }: { retry?: () => void }) {
+  return (
+    <Dialog.Portal>
+      <Dialog.Overlay className={styles.overlay} />
+      <Dialog.Content className={styles.loading} {...(!retry && { "aria-describedby": undefined })}>
+        <Dialog.Title>{retry ? "Couldn't open Wrapped" : "Opening Wrapped…"}</Dialog.Title>
+        {retry && <Dialog.Description>Check your connection and try again.</Dialog.Description>}
+        <div className={styles.loadActions}>
+          {retry && <button type="button" onClick={retry}>Try again</button>}
+          <Dialog.Close>Close</Dialog.Close>
+        </div>
+      </Dialog.Content>
+    </Dialog.Portal>
+  );
+}
+
 class LoadBoundary extends Component<{ children: ReactNode; retry: () => void }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
-    return this.state.failed ? <Dialog.Portal><Dialog.Overlay className={styles.overlay} /><Dialog.Content className={styles.loading}><Dialog.Title>Couldn't open Wrapped</Dialog.Title><Dialog.Description>Check your connection and try again.</Dialog.Description><button onClick={this.props.retry}>Try again</button><Dialog.Close>Close</Dialog.Close></Dialog.Content></Dialog.Portal> : this.props.children;
+    return this.state.failed ? <LoadStatus retry={this.props.retry} /> : this.props.children;
   }
 }
 
@@ -49,7 +65,9 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
   }, [key]);
   const close = () => {
     setOpen(false);
-    if (variant === "card") requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')?.focus());
+    if (variant === "card" && seen?.key === key && seen.value) {
+      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')?.focus());
+    }
   };
   if (!available) return variant === "settings" ? <p className="dev-muted">{today.slice(5) < "12-25" ? `Your ${today.slice(0, 4)} Wrapped opens December 25.` : "Log activities to build your Wrapped."}</p> : null;
   if (variant === "card" && !open && (seen?.key !== key || seen.value)) return null;
@@ -62,7 +80,7 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
       <span><strong>{variant === "settings" ? `Replay ${year} Wrapped` : `Your ${year} Wrapped`}</strong>{variant === "card" && <small>Your year. One story.</small>}</span>
       <ArrowRight size={20} aria-hidden />
     </Dialog.Trigger>
-    {open && <LoadBoundary key={attempt} retry={() => setAttempt(value => value + 1)}><Suspense fallback={<Dialog.Portal><Dialog.Overlay className={styles.overlay} /><Dialog.Content className={styles.loading}><Dialog.Title>Opening Wrapped…</Dialog.Title><Dialog.Description>Your year is loading.</Dialog.Description><Dialog.Close>Close</Dialog.Close></Dialog.Content></Dialog.Portal>}>
+    {open && <LoadBoundary key={attempt} retry={() => setAttempt(value => value + 1)}><Suspense fallback={<LoadStatus />}>
       <Story activities={activities} today={today} demo={demo} recapYear={viewingYear} onDone={close} onReady={markViewed} />
     </Suspense></LoadBoundary>}
   </Dialog.Root>;
