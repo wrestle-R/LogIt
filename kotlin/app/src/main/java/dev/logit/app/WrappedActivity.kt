@@ -100,7 +100,7 @@ class WrappedActivity : Activity() {
 
     private fun arrive(view: View, delay: Long, duration: Long, rise: Int = 14, tilt: Float = 0f, scale: Float = 1f) {
         val finalRotation = view.rotation
-        view.alpha = .25f
+        view.alpha = if (activeSection == Section.COVER) .25f else 1f
         view.translationY = dp(rise).toFloat()
         view.rotation = finalRotation + tilt
         view.scaleX = scale
@@ -233,8 +233,9 @@ class WrappedActivity : Activity() {
         private val calendarInk = ink
         private var fill = if (playMotion) 0f else 1f
         private val reveal = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1100
-            startDelay = 170
+            duration = 500
+            startDelay = 60
+            interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
             addUpdateListener {
                 fill = it.animatedValue as Float
                 invalidate()
@@ -271,7 +272,7 @@ class WrappedActivity : Activity() {
                     val shade = if (count == 0L) 0 else (86 + 169 * ceil(count.toDouble() * 4 / peak) / 4).toInt()
                     paint.color = if (count == 0L) 0xffe0d5bc.toInt() else accent
                     if (count > 0L) {
-                        val wave = ((fill * 480 - index * 23 - i * 3) / 100).coerceIn(.12f, 1f)
+                        val wave = ((fill * 470 - index * 20 - i * 3) / 100).coerceIn(.42f, 1f)
                         paint.alpha = (shade * wave).toInt()
                     }
                     val column = (offset + i) % 7
@@ -450,7 +451,10 @@ class WrappedActivity : Activity() {
             )
             addView(scroll, FrameLayout.LayoutParams(-1, -1))
         }
-        root.addView(sheet, LinearLayout.LayoutParams(-1, 0, 1f))
+        val chapterViewport = FrameLayout(this).apply {
+            addView(sheet, FrameLayout.LayoutParams(-1, -1))
+        }
+        root.addView(chapterViewport, LinearLayout.LayoutParams(-1, 0, 1f))
 
         fun lineText(text: String, size: Float = 16f, color: Int = ink, bold: Boolean = false) {
             content.addView(label(text, size, color).apply {
@@ -586,7 +590,7 @@ class WrappedActivity : Activity() {
                             compoundDrawablePadding = dp(11)
                             contentDescription = leader.name
                             tag = "story-art"
-                            if (animateContents) arrive(this, 190L + index * 90L, 600, rise = 18, tilt = 4f)
+                            if (animateContents) arrive(this, 40L + index * 36L, 300, rise = 9, tilt = 2f)
                         }.also(excludedSwipeTargets::add), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
                     }
                 } else {
@@ -604,8 +608,8 @@ class WrappedActivity : Activity() {
                             tag = "story-art"
                             if (animateContents) {
                                 cameraDistance = dp(1400).toFloat()
-                                rotationY = -32f
-                                arrive(this, 100, 760, rise = 48, tilt = -8f, scale = .94f)
+                                rotationY = -22f
+                                arrive(this, 75, 460, rise = 22, tilt = -4f, scale = .96f)
                                 animate().rotationY(0f)
                             }
                         }.also(excludedSwipeTargets::add), LinearLayout.LayoutParams(-1, -2).apply {
@@ -649,7 +653,7 @@ class WrappedActivity : Activity() {
                             addView(View(this@WrappedActivity).apply {
                                 setBackgroundColor(if (index % 4 == 0) WrappedPrint.paper else accent)
                                 if (animateContents) {
-                                    arrive(this, 300L + index * 25L, 440, rise = -18, tilt = -14f, scale = .85f)
+                                    arrive(this, 70L + index * 7L, 360, rise = -12, tilt = -7f, scale = .9f)
                                 }
                             }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(4) })
                         }
@@ -708,13 +712,12 @@ class WrappedActivity : Activity() {
                                 if (available && logs > 0) addView(View(this@WrappedActivity).apply {
                                     setBackgroundColor(if (index in peaks) accent else 0xffc77960.toInt())
                                     if (animateContents) {
-                                        scaleY = .08f
-                                        alpha = .4f
+                                        scaleY = .25f
                                         addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
                                             view.pivotY = view.height.toFloat()
                                         }
-                                        animate().alpha(1f).scaleY(1f).setDuration(720)
-                                            .setStartDelay(170L + index * 32L)
+                                        animate().scaleY(1f).setDuration(420)
+                                            .setStartDelay(40L + index * 16L)
                                             .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
                                     }
                                 }, LinearLayout.LayoutParams(-1, dp((64.0 * logs / peakLogs).toInt().coerceAtLeast(2))))
@@ -778,8 +781,8 @@ class WrappedActivity : Activity() {
                                     setBackgroundColor(color)
                                     if (animateContents) {
                                         pivotX = 0f
-                                        scaleX = 0f
-                                        animate().scaleX(1f).setStartDelay(270L + index * 45L).setDuration(740).start()
+                                        scaleX = .22f
+                                        animate().scaleX(1f).setStartDelay(60L + index * 24L).setDuration(360).start()
                                     }
                                 }, LinearLayout.LayoutParams(0, -1, item.quiet.toFloat()))
                             }, LinearLayout.LayoutParams(0, dp(6), 2f))
@@ -788,7 +791,6 @@ class WrappedActivity : Activity() {
                                 if (peak) typeface = Theme.semibold
                                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                             }, LinearLayout.LayoutParams(0, -2, 1f))
-                            if (animateContents) arrive(this, 130L + index * 45L, 540, rise = 16, tilt = 3f)
                         })
                     }
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(6) })
@@ -812,7 +814,7 @@ class WrappedActivity : Activity() {
                     })
                     addView(label("${date(sleep.longest.day)}${if (sleep.longest.ties > 1) " · Earliest of ${quantity(sleep.longest.ties, "tied night")}" else ""}", 14f, WrappedPrint.ink))
                     if (sleep.nights > 1 && same) addView(label("All saved nights round to this duration.", 14f, WrappedPrint.ink))
-                    if (animateContents) arrive(this, 120L, 720, rise = 32, tilt = -5f)
+                    if (animateContents) arrive(this, 60L, 380, rise = 12, tilt = -2f)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                 if (sleep.nights > 1 && !same) content.addView(stack().apply {
                     tag = "story-art"
@@ -823,7 +825,7 @@ class WrappedActivity : Activity() {
                         typeface = posterTypeface; contentDescription = spoken(sleep.shortest.minutes)
                     })
                     addView(label("${date(sleep.shortest.day)}${if (sleep.shortest.ties > 1) " · Earliest of ${quantity(sleep.shortest.ties, "tied night")}" else ""}", 13f, WrappedPrint.ink))
-                    if (animateContents) arrive(this, 330L, 620, rise = 20, tilt = 4f)
+                    if (animateContents) arrive(this, 135L, 380, rise = 9, tilt = 2f)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                 if (sleep.nights > 1) lineText("Average saved duration · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
                 val estimateNote = if (sleep.estimated > 0) " · Includes estimates" else ""
@@ -850,7 +852,7 @@ class WrappedActivity : Activity() {
                         contentDescription = name
                         setPadding(dp(14), dp(10), dp(14), dp(10))
                         setBackgroundColor(if (index == 0) WrappedPrint.paper else accent)
-                        if (animateContents) arrive(this, 150L + index * 180L, 650, rise = 20, tilt = if (index == 0) -3f else 3f)
+                        if (animateContents) arrive(this, 70L + index * 75L, 350, rise = 12, tilt = if (index == 0) -2f else 2f)
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); if (index > 0) marginStart = dp(20) })
                 }
             }
@@ -1001,13 +1003,13 @@ class WrappedActivity : Activity() {
                     })
                 }
                 if (animateContents) {
-                    arrive(poster, 0, 1050, rise = -32, tilt = 3f)
+                    arrive(poster, 0, 480, rise = -14, tilt = 1f)
                     poster.rotationX = -12f
                     poster.cameraDistance = dp(1400).toFloat()
                     poster.animate().rotationX(0f)
                     poster.children.forEachIndexed { index, view ->
                         if (view !is TextView && view !is LinearLayout) return@forEachIndexed
-                        arrive(view, 230L + index.coerceAtMost(12) * 55L, 440, rise = 10)
+                        arrive(view, 95L + index.coerceAtMost(12) * 14L, 300, rise = 5)
                     }
                 }
                 content.addView(poster, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -1055,29 +1057,29 @@ class WrappedActivity : Activity() {
             stage = FrameLayout(this)
             setContentView(stage)
         }
-        stage.overlay.clear()
         stage.removeAllViews()
         stage.addView(frame, FrameLayout.LayoutParams(-1, -1))
+        val turnDuration = if (swipe) 280L else 320L
+        val swipeOffset = if (swipe && departing != null && outgoingBounds != null) {
+            direction * outgoingBounds.width() + departing.translationX
+        } else null
         if (departing != null && outgoingBounds != null) {
             (departing.parent as? ViewGroup)?.removeView(departing)
             departing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            stage.overlay.add(departing)
+            chapterViewport.overlay.add(departing)
             departing.layout(outgoingBounds.left, outgoingBounds.top, outgoingBounds.right, outgoingBounds.bottom)
             val width = outgoingBounds.width()
             val startX = departing.translationX
-            val startRotation = departing.rotation
             chapterAnimators.add(ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = if (swipe) 360 else 500
+                duration = turnDuration
                 interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
                 addUpdateListener {
                     val progress = it.animatedValue as Float
-                    departing.translationX = startX + (-direction * width * 1.1f - startX) * progress
-                    departing.rotation = if (swipe) 0f else startRotation + (-direction * 5f - startRotation) * progress
-                    departing.alpha = if (swipe) 1f else 1f - progress * .6f
+                    departing.translationX = startX + (-direction * width - startX) * progress
                 }
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
-                        stage.overlay.remove(departing)
+                        chapterViewport.overlay.remove(departing)
                     }
                 })
                 start()
@@ -1086,23 +1088,11 @@ class WrappedActivity : Activity() {
         ViewCompat.requestApplyInsets(root)
         if (focused != null) root.findViewWithTag<View>(focused)?.requestFocus()
         if (animateContents) {
-            sheet.translationX = dp(100).toFloat() * direction
-            sheet.rotation = direction * 5f
-            sheet.animate().translationX(0f).rotation(0f).setDuration(600)
+            sheet.translationX = swipeOffset ?: (dp(48).toFloat() * direction)
+            sheet.animate().translationX(0f).setDuration(turnDuration)
                 .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
-            content.children.forEachIndexed { index, view ->
-                if (view.tag == "story-art") return@forEachIndexed
-                val isHero = view === heroStat
-                val isHeading = view === slideHeading
-                val delay = when {
-                    isHeading -> 40L
-                    isHero -> 90L
-                    else -> 220L + index.coerceAtMost(6) * 70L
-                }
-                arrive(view, delay, if (isHero) 700 else 420,
-                    rise = if (isHero) 22 else 12,
-                    tilt = if (isHero) -4f else 0f,
-                    scale = if (isHero) .94f else 1f)
+            if (!swipe && section != Section.COVER) {
+                heroStat?.let { arrive(it, 0, 280, rise = 4, scale = .97f) }
             }
         }
         val accessibility = getSystemService(AccessibilityManager::class.java)

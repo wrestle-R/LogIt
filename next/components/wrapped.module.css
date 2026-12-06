@@ -312,8 +312,6 @@
 [data-section="months"] > .motionPrint i { top: 0; }
 [data-section="recap"] > .motionPrint { opacity: .12; }
 [data-section="recap"] > .motionPrint i { top: auto; bottom: -12rem; right: -5rem; }
-.titleWord { display: inline-block; overflow: clip; vertical-align: bottom; padding-block: .12em; margin-block: -.12em; }
-.titleWord > span { display: inline-block; }
 @media (prefers-reduced-motion: no-preference) {
   .stage > .scroll { animation: page-arrive 320ms var(--ease-out) both; }
   .stage:has(.slide[data-direction="back"]) { --page-from: -18%; }
