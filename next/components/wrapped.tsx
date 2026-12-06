@@ -678,7 +678,11 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
               sheet.style.transform = coverPull ? "none" : `translateX(${travel}px)`;
             }}
             onPointerCancel={event => cancelDrag(event.currentTarget, event.pointerId)}
-            onLostPointerCapture={event => cancelDrag(event.currentTarget, event.pointerId)}
+            onLostPointerCapture={event => {
+              // Touch starts with implicit capture on the touched child.
+              // Its loss as the sheet captures the pointer is part of the turn.
+              if (event.target === event.currentTarget) cancelDrag(event.currentTarget, event.pointerId);
+            }}
             onPointerUp={event => {
               const start = gesture.current;
               if (start?.pointer !== event.pointerId) return;
