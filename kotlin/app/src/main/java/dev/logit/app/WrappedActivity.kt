@@ -110,19 +110,6 @@ class WrappedActivity : Activity() {
             .setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
     }
 
-    private fun revealNumber(view: TextView, value: Int) {
-        val format = number
-        view.contentDescription = format.format(value)
-        view.text = format.format(0)
-        chapterAnimators.add(ValueAnimator.ofInt(0, value).apply {
-            duration = 900
-            startDelay = 100
-            interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
-            addUpdateListener { view.text = format.format(it.animatedValue as Int) }
-            start()
-        })
-    }
-
     private fun cancelMotion(view: View) {
         view.animate().cancel()
         if (view is ViewGroup) view.children.forEach(::cancelMotion)
@@ -573,7 +560,6 @@ class WrappedActivity : Activity() {
                 title(if (recap.logs == 0L) "No logs in $year" else "You logged on")
                 if (recap.logs > 0) {
                     hero(number.format(recap.days), if (resources.configuration.screenHeightDp <= 650) 58f else 76f)
-                    if (animateContents) (heroStat as? TextView)?.let { revealNumber(it, recap.days) }
                     lineText(if (recap.days == 1) "day" else "days", 19f, ink, bold = true)
                     lineText("${quantity(recap.logs, "log")} across ${quantity(recap.activities, "activity", "activities")}.")
                     if (recap.hasStory) {
@@ -667,7 +653,6 @@ class WrappedActivity : Activity() {
                 title("Longest streak")
                 val compact = resources.configuration.screenHeightDp <= 650
                 hero(number.format(streak.days), if (compact) 64f else 78f)
-                if (animateContents) (heroStat as? TextView)?.let { revealNumber(it, streak.days) }
                 lineText("days in a row", 21f, ink, bold = true)
                 lineText(range(streak), 15f, ink, bold = true)
                 lineText("At least one log each day", 14f, muted)

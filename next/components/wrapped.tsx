@@ -86,42 +86,6 @@ function StoryDigits({ value }: { value: string }) {
   </span>;
 }
 
-function CountUp({ value, instant = false }: { value: number; instant?: boolean }) {
-  const revealed = useRef(false);
-  const [visible, setVisible] = useState(() =>
-    !instant && typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: no-preference)").matches ? 0 : value
-  );
-  useEffect(() => {
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (instant || preference.matches || revealed.current) {
-      revealed.current = true;
-      setVisible(value);
-      return;
-    }
-    let frame = 0;
-    const start = performance.now();
-    function tick(now: number) {
-      const progress = Math.max(0, Math.min(1, (now - start) / 900));
-      setVisible(Math.round(value * (1 - (1 - progress) ** 3)));
-      if (progress < 1) frame = requestAnimationFrame(tick);
-      else revealed.current = true;
-    }
-    frame = requestAnimationFrame(tick);
-    const finish = () => {
-      if (preference.matches) {
-        cancelAnimationFrame(frame);
-        setVisible(value);
-      }
-    };
-    preference.addEventListener("change", finish);
-    return () => {
-      cancelAnimationFrame(frame);
-      preference.removeEventListener("change", finish);
-    };
-  }, [value, instant]);
-  return <span><span aria-hidden>{number.format(visible)}</span><span className={styles.sr}>{number.format(value)}</span></span>;
-}
-
 function YearGrid({ year, dailyTotals, peak, today }: { year: number; dailyTotals: ReadonlyMap<string, number>; peak: number; today: string }) {
   return <figure className={styles.yearGrid}>
     <div aria-hidden className={styles.calendar}>
@@ -288,7 +252,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   const slides: Slide[] = !logs && recap.sleep ? [] : [{
     id: "opening", label: "Logs", title: logs ? "You logged on" : `No logs in ${year}`,
     body: logs ? <>
-      <div className={styles.number} data-hero="overview"><CountUp value={days} instant={instantMotion || previewIndex !== undefined} /><small>{days === 1 ? "day" : "days"}</small></div>
+      <div className={styles.number} data-hero="overview"><span>{number.format(days)}</span><small>{days === 1 ? "day" : "days"}</small></div>
       <p>{quantity(logs, "log")} across {quantity(recap.activities, "activity", "activities")}.</p>
       {!sparse && <YearGrid year={year} dailyTotals={recap.dailyTotals} peak={busiestDay?.logs ?? 1} today={today} />}
       {sparse && busiestDay && <>
@@ -345,7 +309,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     const sameRun = streak.start === activityStreak.start && streak.end === activityStreak.end;
     slides.push({
       id: "streak", label: "Streak", title: "Longest streak", body: <>
-        <div className={styles.number}><CountUp value={streak.days} instant={instantMotion || previewIndex !== undefined} /><small>days in a row</small></div>
+        <div className={styles.number}><span>{number.format(streak.days)}</span><small>days in a row</small></div>
         <p className={styles.runDates}>{formatRange(streak.start, streak.end)}</p>
         <p>At least one log each day</p>
         <div className={styles.streakTrail} data-long={streak.days >= 14} aria-hidden>
