@@ -213,13 +213,11 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   const result = useRef<HTMLHeadingElement>(null);
   const incoming = useRef<HTMLDivElement>(null);
   const outgoing = useRef<HTMLDivElement>(null);
-  const backdrop = useRef<HTMLDivElement>(null);
   function leaveScene(previousDirection: "back" | "forward", swipe = false) {
     const source = incoming.current;
     const destination = outgoing.current;
     if (!source || !destination) return;
     destination.replaceChildren();
-    backdrop.current?.replaceChildren();
     if (keyboardMotion.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     // Leave a noninteractive copy so the new chapter can take focus and respond immediately.
@@ -240,19 +238,8 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
       opacity: swipe ? 1 : .4,
     };
     const timing = { duration: swipe ? 280 : 420, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" as const };
-    let surface: HTMLElement | undefined;
-    if (swipe && backdrop.current) {
-      surface = document.createElement("i");
-      surface.className = styles.swipeSurface;
-      surface.dataset.section = source.dataset.section;
-      backdrop.current.append(surface);
-      surface.animate([start, end], timing);
-    }
     const exit = ghost.animate([start, end], timing);
-    function removeSheet() {
-      ghost.remove();
-      surface?.remove();
-    }
+    const removeSheet = () => ghost.remove();
     exit.onfinish = removeSheet;
     exit.oncancel = removeSheet;
   }
@@ -555,7 +542,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   function navigate(target: number, drag?: number) {
     if (target < 0 || target > slides.length - 1 || target === index) return;
     if (showingGuess && target > slides.findIndex(section => section.id === "top")) setGuess("");
-    const swipeSheet = !keyboardMotion.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const swipeSheet = drag !== undefined && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setSwipeFrom(swipeSheet ? (incoming.current?.clientWidth ?? 0) * Math.sign(target - index) + (drag ?? 0) : undefined);
     setInstantMotion(keyboardMotion.current);
     const nextDirection = target > index ? "forward" : "back";
@@ -606,7 +593,6 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
       <Dialog.Content ref={storyContainer}
         className={styles.story}
         data-section={slide.id}
-        data-preview={previewIndex !== undefined ? "" : undefined}
         data-empty={slide.id === "opening" && !logs ? "" : undefined}
         data-motion={instantMotion ? "instant" : "full"}
         onPointerDownCapture={() => { keyboardMotion.current = false; }}
@@ -628,12 +614,6 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
       >
         <Dialog.Title asChild><span className={styles.sr}>LogIt Wrapped</span></Dialog.Title>
         <Dialog.Description className={styles.sr}>Your annual recap. Swipe left or right, use Previous and Next, or the arrow keys. Chapters never advance automatically.</Dialog.Description>
-        <div aria-hidden ref={backdrop} className={styles.turnBackdrop} />
-        {previewIndex !== undefined && slides[previewIndex] && <div
-          aria-hidden className={`${styles.swipeSurface} ${styles.previewSurface}`}
-          data-section={slides[previewIndex].id}
-          style={{ "--preview-side": Math.sign(previewIndex - index) } as CSSProperties}
-        />}
         {slides.length > 1 && <nav className={styles.progress} aria-label="Recap sections">
           {slides.map(({ id, label }, position) => <button
             key={id} type="button" aria-current={position === index ? "step" : undefined}
