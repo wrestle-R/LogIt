@@ -472,7 +472,8 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     {firstMark.names.length > 2 && <p>And {quantity(firstMark.names.length - 2, "more activity", "more activities")}.</p>}
   </div> });
   if (doubleAct) slides.push({ id: "duo", label: "Double act", title: "A familiar double act.", body: <div className={styles.duoPrint}>
-    <div>{doubleAct.names.map((name, position) => <strong key={position}>{name}</strong>)}</div>
+    <p className={styles.chapterEyebrow}>Your top two activities by logs</p>
+    <div>{doubleAct.names.map((name, position) => <strong key={position} title={name}><span>{name}</span></strong>)}</div>
     <p><b>{number.format(doubleAct.days)}</b> dates logged together</p>
   </div> });
   if (peakDay) slides.push({ id: "peak", label: "Biggest day", title: "You showed up big.", body: <div className={styles.chapterTicket}>

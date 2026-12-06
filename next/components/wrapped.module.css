@@ -650,4 +650,4 @@
 .story[data-hidden] *, .story[data-hidden] *::before, .story[data-hidden] *::after { animation-play-state:paused !important; }
 .story[data-economy] .motionPrint i { animation:none !important; }
 .story[data-economy] .streakTrail span { animation-iteration-count:1; }
-.chapterNames, .duoPrint strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+.chapterNames, .duoPrint strong > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }

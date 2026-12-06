@@ -866,6 +866,7 @@ class WrappedActivity : Activity() {
             Section.DUO -> {
                 val duo = highlights.doubleAct!!
                 title("A familiar double act.")
+                lineText("Your top two activities by logs", 15f, muted)
                 duo.names.forEachIndexed { index, name ->
                     content.addView(label(name, 28f, if (index == 0) ink else surface).apply {
                         tag = "story-art"
