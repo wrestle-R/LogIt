@@ -63,9 +63,16 @@
 }
 .footer { padding-inline: var(--edge); }
 .header { display: flex; align-items: center; justify-content: space-between; gap: .45rem; min-height: 46px; font-size: .91rem; font-weight: 850; letter-spacing: -.022em; }
-.header > div:last-child { display: flex; align-items: center; gap: .35rem; flex: none; }
-.header button { min-height: 44px; min-width: 44px; cursor: pointer; color: inherit; }
-.header button { display: grid; place-items: center; }
+.headerActions { display: flex; align-items: center; gap: .6rem; flex: none; }
+.header button {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: .4rem; background: transparent; color: inherit; cursor: pointer;
+}
+.header .close { color: var(--muted); }
+.header button:active { background: var(--wash); }
+@media (hover: hover) {
+  .header button:hover { background: var(--wash); color: var(--ink); }
+}
 .brand { min-width: 0; line-height: 1.12; text-wrap: pretty; }
 .stepCount { display: inline-block; margin-inline-start: .25em; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .monthPicker option { color: #1c1713; background: #faf0d9; }
@@ -434,16 +441,10 @@
 .scroll[data-cover-pull] :is(.copy h2, .coverStamp) { transform: translateX(var(--drag-x, 0px)); }
 .story[data-settling] .scroll[data-cover-pull] :is(.copy h2, .coverStamp) { transition: transform 300ms var(--ease-out); }
 
-.soundtrack {
-  display: flex; align-items: center; gap: .15rem; min-width: 0;
-  border: 1px solid var(--rule); border-radius: 2rem;
-}
-.soundtrack:has(.soundtrackName) .soundtrackName { padding-inline: .55rem .1rem; }
+.soundtrack { display: flex; align-items: center; min-width: 0; }
 .soundtrack[data-playing="false"] .soundtrackName { color: var(--muted); }
-.soundtrack[data-failed="true"] { border-style: dashed; border-color: var(--ink); }
-.header > div:last-child > button { border: 1px solid transparent; border-radius: 50%; }
-.header > div:last-child > button:hover { border-color: var(--rule); }
-.soundtrackName { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .65rem; font-weight: 600; opacity: .8; }
+.soundtrack[data-failed="true"] .soundtrackName { color: var(--ink); font-weight: 800; }
+.soundtrackName { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .65rem; font-weight: 600; }
 @media (max-width: 385px) {
   .soundtrackName { display: none; }
   .brand { font-size: .86rem; }

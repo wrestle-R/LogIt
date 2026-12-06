@@ -604,9 +604,9 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
             <span>LogIt Wrapped{demo ? " · Demo" : ""}</span>
             {slides.length > 1 && <> <span className={styles.stepCount} aria-hidden>{index + 1}/{slides.length}</span></>}
           </div>
-          <div>
+          <div className={styles.headerActions}>
             <WrappedSoundtrack />
-            <Dialog.Close aria-label="Close Wrapped"><X size={20} aria-hidden /></Dialog.Close>
+            <Dialog.Close className={styles.close} aria-label="Close Wrapped" title="Close Wrapped"><X size={20} aria-hidden /></Dialog.Close>
           </div>
         </header>
         <div className={styles.stage}>
