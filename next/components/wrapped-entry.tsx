@@ -72,8 +72,12 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
   if (!available) return variant === "settings" ? <p className="dev-muted">{today.slice(5) < "12-25" ? `Your ${today.slice(0, 4)} Wrapped opens December 25.` : "Log activities to build your Wrapped."}</p> : null;
   if (variant === "card" && !open && (seen?.key !== key || seen.value)) return null;
   return <Dialog.Root open={open} onOpenChange={next => {
-    if (next) { setOpenedYear(year); setOpen(true); } else close();
-    if (next) onLaunch?.();
+    if (next) {
+      setAttempt(value => value + 1);
+      setOpenedYear(year);
+      setOpen(true);
+      onLaunch?.();
+    } else close();
   }}>
     <Dialog.Trigger className={variant === "card" ? styles.launch : styles.settingsReplay}>
       {variant === "card" && <span className={styles.launchMark} aria-hidden>{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</span>}
