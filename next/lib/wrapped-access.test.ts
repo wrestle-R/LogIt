@@ -29,3 +29,10 @@ test("Settings can replay an older recorded year without unlocking this year's r
  assert.equal(wrappedReplayYear(activities,"2026-12-25"),2026);
  assert.equal(wrappedReplayYear([],"2026-12-25"),null);
 });
+
+test("a duplicate sleep interval cannot unlock two years", () => {
+  const night = { bedtime: Date.parse("2025-12-31T22:00Z"), wakeTime: Date.parse("2026-01-01T06:00Z") };
+  const activities = [{ sleepSummaries: { "2025-12-31": { ...night, edited: true }, "2026-01-01": night } }];
+  assert.equal(hasWrappedData(activities, 2026, "2026-12-26"), false);
+  assert.equal(wrappedReplayYear(activities, "2026-12-26"), 2025);
+});
