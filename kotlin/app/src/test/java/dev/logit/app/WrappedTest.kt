@@ -7,6 +7,15 @@ import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
+    @Test fun weekdayChaptersUseOnlyCompletedDateSamples() {
+        val today = LocalDate.parse("2026-12-26")
+        fun recap(vararg dates: String) = Wrapped(listOf(Habit("read", "Read", dates.toList())), today).recap(2026)
+        assertEquals(false, recap("2026-01-01", "2026-12-26").hasWeekdays)
+        assertEquals(false, recap("2026-12-22", "2026-12-23").hasWeekdays)
+        assertEquals(true, recap("2026-01-01", "2026-01-02").hasWeekdays)
+        assertNull(recap("2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-12-26").highlights.rhythm)
+    }
+
     @Test fun aDuplicateSleepIntervalCannotUnlockTwoYears() {
         val wake = Instant.parse("2026-01-01T06:00:00Z").toEpochMilli()
         val night = SleepSummary(wake - 28_800_000, wake)

@@ -70,7 +70,7 @@ test("unlocks chapters independently for mixed histories", () => {
     { activities: [read({ [jan31]: 3 }), walk({ [feb1]: 2 })], expected: [true, true, true, true] },
   ];
   for (const { activities, expected: [story, guess, streak, months] } of cases) {
-    assert.deepEqual(prepareWrapped(activities, today).recap(2026).chapters, { story, guess, streak, months });
+    assert.deepEqual(prepareWrapped(activities, today).recap(2026).chapters, { story, guess, streak, months, weekdays: false });
   }
 });
 
@@ -189,4 +189,15 @@ test("does not select an arbitrary partner when second place ties", () => {
     { id: "c", name: "Run", completions: ["2026-02-01", "2026-02-02", "2026-02-03"] },
   ], "2026-12-26").recap(2026);
   assert.equal(recap.highlights.doubleAct, null);
+});
+
+test("weekday comparisons require logged days inside their completed-date window", () => {
+  const today = "2026-12-26";
+  const recap = (completions: string[]) =>
+    prepareWrapped([{ id: "a", name: "A", completions }], today).recap(2026);
+  assert.equal(recap(["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", today]).highlights.rhythm, null);
+  assert.equal(recap(["2026-12-26"]).chapters.weekdays, false);
+  assert.equal(recap(["2026-01-01", "2026-12-26"]).chapters.weekdays, false);
+  assert.equal(recap(["2026-12-22", "2026-12-23"]).chapters.weekdays, false);
+  assert.equal(recap(["2026-01-01", "2026-01-02"]).chapters.weekdays, true);
 });

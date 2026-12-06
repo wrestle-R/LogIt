@@ -416,7 +416,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
       </>,
     });
   }
-  if (recap.weekdays) {
+  if (recap.chapters.weekdays && recap.weekdays) {
     slides.push({
       id: "weekdays", label: "Weekdays", title: "Your quietest weekdays",
       body: <WeekdayPrint report={recap.weekdays} />,

@@ -14,6 +14,7 @@ internal data class WrappedWeekdays(
     val quietest: List<Int>,
 ) {
     val quiet get() = weekdays.sumOf { it.quiet }
+    val logged get() = days - quiet
 }
 internal data class WrappedSleepNight(val day: LocalDate, val minutes: Int, val ties: Int)
 internal data class WrappedSleep(
@@ -51,6 +52,7 @@ internal data class WrappedRecap(
     val hasStory get() = days >= 2
     val hasGuess get() = hasStory && leadersTied == 1 && activities > 1
     val hasStreak get() = (streak?.days ?: 0) > 1
+    val hasWeekdays get() = weekdays != null && weekdays.days >= 14 && weekdays.logged >= 2
     val hasMonths get() = months.count { it > 0 } > 1
 }
 
@@ -136,7 +138,7 @@ internal class Wrapped(
         }
         val weekdays = quietWeekdays(year, totals)
         fun rhythmGroup(rows: List<WrappedWeekday>) = WrappedRhythmGroup(rows.sumOf { it.dates }, rows.sumOf { it.dates - it.quiet })
-        val rhythm = weekdays?.takeIf { it.days >= 28 && totals.size >= 5 }?.let { WrappedRhythm(rhythmGroup(it.weekdays.take(5)), rhythmGroup(it.weekdays.drop(5))) }
+        val rhythm = weekdays?.takeIf { it.days >= 28 && it.logged >= 5 }?.let { WrappedRhythm(rhythmGroup(it.weekdays.take(5)), rhythmGroup(it.weekdays.drop(5))) }
         return WrappedRecap(
             year = year,
             logs = months.sum(),

@@ -138,7 +138,8 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
         else if (comeback && gap === comeback.days) comeback.ties++;
       }
       const weekdays = year <= currentYear ? quietWeekdays(first, year, today, totals) : null;
-      const rhythm = weekdays && weekdays.days >= 28 && totals.size >= 5 ? {
+      const completedLogDays = weekdays ? weekdays.days - weekdays.quiet : 0;
+      const rhythm = weekdays && weekdays.days >= 28 && completedLogDays >= 5 ? {
         weekday: weekdays.weekdays.slice(0, 5).reduce((sum, row) => ({ dates: sum.dates + row.dates, logged: sum.logged + row.dates - row.quiet }), { dates: 0, logged: 0 }),
         weekend: weekdays.weekdays.slice(5).reduce((sum, row) => ({ dates: sum.dates + row.dates, logged: sum.logged + row.dates - row.quiet }), { dates: 0, logged: 0 }),
       } : null;
@@ -160,6 +161,7 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
           story,
           guess: story && leadersTied === 1 && leaders.length > 1,
           streak: (streak?.days ?? 0) > 1,
+          weekdays: !!weekdays && weekdays.days >= 14 && completedLogDays >= 2,
           months: months.filter(logs => logs > 0).length > 1,
         },
         months,

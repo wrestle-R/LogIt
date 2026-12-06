@@ -368,7 +368,7 @@ class WrappedActivity : Activity() {
             if (highlights.peakDay != null) add(Section.PEAK)
             if (recap.hasMonths) add(Section.MONTHS)
             if (highlights.rhythm != null) add(Section.RHYTHM)
-            if (recap.weekdays != null) add(Section.WEEKDAYS)
+            if (recap.hasWeekdays) add(Section.WEEKDAYS)
             if (highlights.comeback != null) add(Section.COMEBACK)
             if (recap.hasStreak) add(Section.STREAK)
             if (recap.sleep != null) add(Section.SLEEP)
