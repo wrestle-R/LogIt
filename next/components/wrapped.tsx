@@ -453,7 +453,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
           {busiestDay && <div>
             <dt>Peak day</dt>
             <dd><strong>{quantity(busiestDay.logs, "log")} on {formatDate(busiestDay.day)}</strong>
-              {busiestDay.ties > 1 && <span>One of {busiestDay.ties} days tied</span>}</dd>
+              {busiestDay.ties > 1 && <span>Earliest of {number.format(busiestDay.ties)} tied dates</span>}</dd>
           </div>}
         </dl>
         <div className={styles.ticketStrip} aria-hidden>
@@ -469,7 +469,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   if (firstMark) slides.push({ id: "first", label: "First log", title: "Your first mark.", body: <div className={styles.chapterTicket}>
     <p className={styles.chapterEyebrow}>Where this year began</p><p className={styles.chapterDate}>{formatDate(firstMark.day)}</p>
     <p className={styles.chapterNames}>{firstMark.names.slice(0, 2).join(" + ")}</p>
-    {firstMark.names.length > 2 && <p>And {firstMark.names.length - 2} more activities.</p>}
+    {firstMark.names.length > 2 && <p>And {quantity(firstMark.names.length - 2, "more activity", "more activities")}.</p>}
   </div> });
   if (doubleAct) slides.push({ id: "duo", label: "Double act", title: "A familiar double act.", body: <div className={styles.duoPrint}>
     <div>{doubleAct.names.map((name, position) => <strong key={position}>{name}</strong>)}</div>
@@ -478,7 +478,8 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   if (peakDay) slides.push({ id: "peak", label: "Biggest day", title: "You showed up big.", body: <div className={styles.chapterTicket}>
     <p className={styles.chapterEyebrow}>Your most-logged date</p><p className={styles.chapterNumber}>{number.format(peakDay.logs)}<small> logs</small></p>
     <p className={styles.chapterDate}>{formatDate(peakDay.day)}</p><p className={styles.chapterNames}>{peakDay.names.slice(0, 2).join(" + ")}</p>
-    {peakDay.ties > 1 && <p className={styles.note}>One of {peakDay.ties} dates tied.</p>}
+    {peakDay.names.length > 2 && <p>And {quantity(peakDay.names.length - 2, "more activity", "more activities")}.</p>}
+    {peakDay.ties > 1 && <p className={styles.note}>Earliest of {number.format(peakDay.ties)} tied dates.</p>}
   </div> });
   if (comeback) slides.push({ id: "comeback", label: "Comeback", title: "And then you came back.", body: <div className={styles.comebackPrint}>
     <p><b>{number.format(comeback.days)}</b> dates without logs</p><span aria-hidden>↗</span>

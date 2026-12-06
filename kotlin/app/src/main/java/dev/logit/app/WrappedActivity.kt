@@ -861,7 +861,7 @@ class WrappedActivity : Activity() {
                 lineText("Where this year began", 15f, muted)
                 hero(date(first.day), 52f)
                 lineText(first.names.take(2).joinToString(" + "), 23f, ink, bold = true)
-                if (first.names.size > 2) lineText("And ${first.names.size - 2} more activities.")
+                if (first.names.size > 2) lineText("And ${quantity(first.names.size - 2, "more activity", "more activities")}.")
             }
             Section.DUO -> {
                 val duo = highlights.doubleAct!!
@@ -887,7 +887,8 @@ class WrappedActivity : Activity() {
                 hero(number.format(peakDay.logs), 78f)
                 lineText("logs on ${date(peakDay.day)}", 22f, ink, bold = true)
                 lineText(peakDay.names.take(2).joinToString(" + "), 18f, ink)
-                if (peakDay.ties > 1) lineText("One of ${peakDay.ties} dates tied.", 13f, muted)
+                if (peakDay.names.size > 2) lineText("And ${quantity(peakDay.names.size - 2, "more activity", "more activities")}.")
+                if (peakDay.ties > 1) lineText("Earliest of ${number.format(peakDay.ties)} tied dates.", 13f, muted)
             }
             Section.COMEBACK -> {
                 val comeback = highlights.comeback!!
@@ -998,7 +999,7 @@ class WrappedActivity : Activity() {
                 }
                 recap.busiestDay?.let { day ->
                     peak("Peak day", "${quantity(day.logs, "log")} on ${date(day.day)}",
-                        if (day.ties > 1) "One of ${day.ties} days tied" else null)
+                        if (day.ties > 1) "Earliest of ${number.format(day.ties)} tied dates" else null)
                 }
                 if (resources.configuration.fontScale < 1.35f) {
                     poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
