@@ -173,6 +173,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   const keyboardMotion = useRef(false);
   const [swipeFrom, setSwipeFrom] = useState<number>();
   const [previewIndex, setPreviewIndex] = useState<number>();
+  const [scrollable, setScrollable] = useState(false);
   const snapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(snapTimer.current), []);
   const gesture = useRef<{ pointer: number; x: number; y: number; time: number; locked: boolean; travel: number } | null>(null);
@@ -490,8 +491,10 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     if (!scroll) return;
     function update() {
       if (!scroll) return;
+      const hiddenHeight = scroll.scrollHeight - scroll.clientHeight;
       scroll.dataset.scrolled = String(scroll.scrollTop > 3);
-      scroll.dataset.more = String(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop > 3);
+      scroll.dataset.more = String(hiddenHeight - scroll.scrollTop > 3);
+      setScrollable(hiddenHeight > 3);
     }
     const resize = new ResizeObserver(update);
     resize.observe(scroll);
@@ -612,6 +615,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
           >{renderSheet(slides[previewIndex], true)}</div>}
           <div aria-hidden inert ref={outgoing} className={styles.leaving} />
           <div key={`content-${scene}`} ref={incoming} className={styles.scroll} data-section={slide.id}
+            tabIndex={scrollable ? 0 : undefined} role={scrollable ? "region" : undefined} aria-label={scrollable ? "Chapter content" : undefined}
             data-swipe={swipeFrom !== undefined ? "" : undefined}
             style={swipeFrom !== undefined ? { "--swipe-from": `${swipeFrom}px` } as CSSProperties : undefined}
             onPointerDown={event => {
