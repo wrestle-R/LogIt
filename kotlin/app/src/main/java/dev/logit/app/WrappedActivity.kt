@@ -987,20 +987,31 @@ class WrappedActivity : Activity() {
                 }
                 if (resources.configuration.fontScale < 1.35f) {
                     poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
-                    poster.addView(row().apply {
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    poster.addView(stack().apply {
+                        val filledMonths = recap.months.indices.filter { recap.months[it] > 0 }
+                        contentDescription = "Months with logs: ${filledMonths.joinToString { month(it) }}"
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                         setPadding(0, dp(5), 0, 0)
-                        val peak = recap.months.max()
-                        recap.months.forEach { total ->
-                            addView(stack().apply {
-                                repeat(3) { band ->
+                        addView(posterText("Months with logs", 10f, WrappedPrint.ink).apply {
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        })
+                        addView(row().apply {
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                            recap.months.take(if (current) today.monthValue else 12).forEachIndexed { index, total ->
+                                addView(stack().apply {
                                     addView(View(context).apply {
-                                        setBackgroundColor(if (total.toDouble() / peak > band / 3.0)
-                                            WrappedPrint.ink else 0x301c1713)
-                                    }, LinearLayout.LayoutParams(-1, dp(3)).apply { bottomMargin = dp(2) })
-                                }
-                            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(2) })
-                        }
+                                        background = Theme.bordered(
+                                            if (total > 0) WrappedPrint.ink else WrappedPrint.paper,
+                                            WrappedPrint.ink, 0f, dp(1),
+                                        )
+                                    }, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(3) })
+                                    addView(posterText(month(index, TextStyle.NARROW), 9f, WrappedPrint.ink).apply {
+                                        gravity = Gravity.CENTER
+                                        maxLines = 1
+                                    })
+                                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(2) })
+                            }
+                        })
                     })
                 }
                 if (animateContents) {

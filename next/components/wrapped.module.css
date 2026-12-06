@@ -40,10 +40,14 @@
 :is(.story, .scroll, .preview)[data-section="recap"] { --surface: var(--blue); --ink: var(--paper); --accent: var(--paper); }
 .story :is(button, select):focus-visible, .launch:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
-.progress, .ticketStrip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; border-top: 1px dashed var(--ticket-rule); padding-top: .55rem; margin-top: .15rem; }
-.ticketStrip span { display: grid; gap: 2px; }
-.ticketStrip i { height: .21rem; background: #1c171320; }
-.ticketStrip i[data-printed="true"] { background: var(--black); }
+.ticketStrip {
+  border-top: 1px dashed var(--ticket-rule); padding-top: .55rem; margin-top: .15rem;
+  font-size: .67rem; font-weight: 700;
+}
+.ticketStrip > div { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: .32rem; }
+.ticketStrip > div > span { display: grid; gap: .18rem; text-align: center; white-space: nowrap; }
+.ticketStrip i { height: .32rem; border: 1px solid var(--ticket-rule); }
+.ticketStrip i[data-printed="true"] { background: var(--black); border-color: var(--black); }
 .story[data-section="recap"] .primary { color: var(--paper); background: var(--black); }
 @media (min-height: 700px) {
   .slide[data-section="recap"] .copy { padding-top: 1.4rem; }
@@ -55,7 +59,7 @@
   .recap > div { padding-block: .62rem; }
   .recap dd { font-size: clamp(1.4rem, 6.8vw, 2.65rem); }
   .recapPeaks > div { padding-block: .52rem; }
-  .ticketStrip i { height: .29rem; }
+  .ticketStrip i { height: .36rem; }
 }
 .footer { padding-inline: var(--edge); }
 .header { display: flex; align-items: center; justify-content: space-between; gap: .45rem; min-height: 46px; font-size: .91rem; font-weight: 850; letter-spacing: -.022em; }
@@ -65,7 +69,7 @@
 .brand { min-width: 0; line-height: 1.12; text-wrap: pretty; }
 .stepCount { display: inline-block; margin-inline-start: .25em; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .monthPicker option { color: #1c1713; background: #faf0d9; }
-.progress { display: flex; gap: .33rem; margin-bottom: -.55rem; }
+.progress { display: flex; gap: .33rem; padding-top: .55rem; margin-top: .15rem; margin-bottom: -.55rem; }
 .progress button { min-width: 0; min-height: 44px; flex: 1; display: grid; align-items: center; cursor: pointer; }
 .marker { height: 2px; display: block; background: var(--rule); }
 .progress button[data-passed="true"] .marker { background: color-mix(in srgb, var(--ink) 62%, var(--surface)); }
@@ -244,10 +248,10 @@
   .coverLine:nth-child(2) > span { animation-delay: 160ms; }
   .copy .number { animation: number-land 280ms var(--ease-out) both; }
   .rankTrack i { transform-origin: left; animation: rank-in 320ms var(--ease-out) 180ms both; }
-  .ticketStrip span { animation: ink-strike 270ms var(--ease-out) both; }
-  .ticketStrip span:nth-child(3n + 1) { animation-delay: 160ms; }
-  .ticketStrip span:nth-child(3n + 2) { animation-delay: 195ms; }
-  .ticketStrip span:nth-child(3n) { animation-delay: 230ms; }
+  .ticketStrip > div > span { animation: ink-strike 270ms var(--ease-out) both; }
+  .ticketStrip > div > span:nth-child(3n + 1) { animation-delay: 160ms; }
+  .ticketStrip > div > span:nth-child(3n + 2) { animation-delay: 195ms; }
+  .ticketStrip > div > span:nth-child(3n) { animation-delay: 230ms; }
 }
 .footer button, .guess button { transition: scale 140ms var(--ease-out); }
 .footer button:active, .guess button:active { scale: .97; }

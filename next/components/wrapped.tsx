@@ -412,10 +412,15 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
               {busiestDay.ties > 1 && <span>Earliest of {number.format(busiestDay.ties)} tied dates</span>}</dd>
           </div>}
         </dl>
-        <div className={styles.ticketStrip} aria-hidden>
-          {months.map((total, monthIndex) => <span key={monthIndex}>
-            {[0, 1, 2].map(row => <i key={row} data-printed={total > 0 && total / months[peakMonth] > row / 3} />)}
-          </span>)}
+        <div className={styles.ticketStrip} role="img"
+          aria-label={`Months with logs: ${months.flatMap((total, index) => total > 0 ? [month.format(monthDate(index))] : []).join(", ")}`}>
+          <span aria-hidden>Months with logs</span>
+          <div aria-hidden>
+            {months.slice(0, monthCount).map((total, index) => <span key={index} title={monthCaption(index)}>
+              <i data-printed={total > 0} />
+              {narrowMonth.format(monthDate(index))}
+            </span>)}
+          </div>
         </div>
       </div>,
     });
