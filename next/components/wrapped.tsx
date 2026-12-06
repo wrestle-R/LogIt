@@ -624,7 +624,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
         <header className={styles.header}>
           <div className={styles.brand}>
             <span>LogIt Wrapped{demo ? " · Demo" : ""}</span>
-            {slides.length > 1 && <span className={styles.stepCount} aria-hidden>{index + 1}/{slides.length}</span>}
+            {slides.length > 1 && <> <span className={styles.stepCount} aria-hidden>{index + 1}/{slides.length}</span></>}
           </div>
           <div>
             <WrappedSoundtrack />

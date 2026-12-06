@@ -63,8 +63,7 @@
 .header button { min-height: 44px; min-width: 44px; cursor: pointer; color: inherit; }
 .header button { display: grid; place-items: center; }
 .brand { min-width: 0; line-height: 1.12; text-wrap: pretty; }
-.brand > span + span { margin-inline-start: .5em; }
-.stepCount { font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stepCount { display: inline-block; margin-inline-start: .25em; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .monthPicker option { color: #1c1713; background: #faf0d9; }
 .progress { display: flex; gap: .33rem; margin-bottom: -.55rem; }
 .progress button { min-width: 0; min-height: 44px; flex: 1; display: grid; align-items: center; cursor: pointer; }
