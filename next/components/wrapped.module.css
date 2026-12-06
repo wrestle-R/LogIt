@@ -173,6 +173,7 @@
 .copy .detail { padding: .55rem .65rem; font-size: .85rem; color: var(--black); background: var(--paper); }
 .copy .detail p { margin: 0; }
 
+
 .chart { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .2rem; margin: 1.15rem 0 .6rem; padding: 0; list-style: none; }
 .chart li { text-align: center; font-size: .7rem; font-weight: 800; }
 .chart li > :is(button, div) { width: 100%; display: block; }
@@ -655,6 +656,18 @@
   .guess button { min-height: 44px; padding-block: .3rem; }
   .cardFront, .cardBack { min-height: clamp(6.5rem, 36vh, 9rem); padding: .65rem; }
   .cardFaces strong { font-size: clamp(1.6rem, 7vh, 2.75rem); }
+}
+
+@media (max-height: 500px) and (min-width: 600px) {
+  .slide[data-section="streak"] .copy {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--edge);
+    padding-block: .65rem;
+  }
+  .slide[data-section="streak"] .copy > * { grid-column: 1; }
+  .slide[data-section="streak"] .copy h2 { max-width: none; font-size: clamp(1.6rem, 6vh, 2.4rem); }
+  .slide[data-section="streak"] .number { font-size: clamp(3.3rem, 17vh, 5rem); }
+  .slide[data-section="streak"] .copy > .streakDetails { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
+  .streakTrail { margin: 0 0 .65rem; padding-block: .55rem; }
 }
 
 @keyframes paper-reveal {

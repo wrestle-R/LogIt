@@ -315,17 +315,18 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
         <div className={styles.number}><span>{number.format(streak.days)}</span><small>days in a row</small></div>
         <p className={styles.runDates}>{formatRange(streak.start, streak.end)}</p>
         <p>At least one log each day</p>
-        <div className={styles.streakTrail} data-long={streak.days >= 14} aria-hidden>
-          {Array.from({ length: Math.min(streak.days, 28) }, (_, index) =>
-            <span key={index} style={{ "--tile": index } as CSSProperties} />)}
+        <div className={styles.streakDetails}>
+          <div className={styles.streakTrail} data-long={streak.days >= 14} aria-hidden>
+            {Array.from({ length: Math.min(streak.days, 28) }, (_, index) =>
+              <span key={index} style={{ "--tile": index } as CSSProperties} />)}
+          </div>
+          <div className={styles.detail}>{sameRun
+            ? <p><strong>{activityStreak.name}</strong> was logged every day of this streak.</p>
+            : <p><strong>{activityStreak.name}</strong><br />
+                Best streak for one activity · {quantity(activityStreak.days, "day")} · {formatRange(activityStreak.start, activityStreak.end)}
+              </p>}
+          </div>
         </div>
-        <div className={styles.detail}>{sameRun
-          ? <p><strong>{activityStreak.name}</strong> was logged every day of this streak.</p>
-          : <p><strong>{activityStreak.name}</strong><br />
-              Best streak for one activity · {quantity(activityStreak.days, "day")} · {formatRange(activityStreak.start, activityStreak.end)}
-            </p>}
-        </div>
-
       </>,
     });
   }
