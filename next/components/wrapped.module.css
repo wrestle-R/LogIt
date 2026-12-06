@@ -40,7 +40,7 @@
 :is(.story, .scroll, .preview)[data-section="recap"] { --surface: var(--blue); --ink: var(--paper); --accent: var(--paper); }
 .story :is(button, select):focus-visible, .launch:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
-.header, .progress, .ticketStrip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; border-top: 1px dashed var(--ticket-rule); padding-top: .55rem; margin-top: .15rem; }
+.progress, .ticketStrip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; border-top: 1px dashed var(--ticket-rule); padding-top: .55rem; margin-top: .15rem; }
 .ticketStrip span { display: grid; gap: 2px; }
 .ticketStrip i { height: .21rem; background: #1c171320; }
 .ticketStrip i[data-printed="true"] { background: var(--black); }
@@ -58,11 +58,12 @@
   .ticketStrip i { height: .29rem; }
 }
 .footer { padding-inline: var(--edge); }
-.header { display: flex; align-items: center; justify-content: space-between; gap: .45rem; min-height: 44px; font-size: .91rem; font-weight: 850; letter-spacing: -.022em; }
+.header { display: flex; align-items: center; justify-content: space-between; gap: .45rem; min-height: 46px; font-size: .91rem; font-weight: 850; letter-spacing: -.022em; }
 .header > div:last-child { display: flex; align-items: center; gap: .35rem; flex: none; }
 .header button { min-height: 44px; min-width: 44px; cursor: pointer; color: inherit; }
 .header button { display: grid; place-items: center; }
-.brand { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .5rem; }
+.brand { min-width: 0; line-height: 1.12; text-wrap: pretty; }
+.brand > span + span { margin-inline-start: .5em; }
 .stepCount { font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .monthPicker option { color: #1c1713; background: #faf0d9; }
 .progress { display: flex; gap: .33rem; margin-bottom: -.55rem; }
@@ -515,7 +516,10 @@
 .header > div:last-child > button { border: 1px solid transparent; border-radius: 50%; }
 .header > div:last-child > button:hover { border-color: var(--rule); }
 .soundtrackName { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .65rem; font-weight: 600; opacity: .8; }
-@media (max-width: 385px) { .soundtrackName { display: none; } }
+@media (max-width: 385px) {
+  .soundtrackName { display: none; }
+  .brand { font-size: .86rem; }
+}
 
 /* Each chapter has its own printed object and a deliberate reveal. */
 .sleepHighlights { display: grid; gap: .8rem; position: relative; margin: .75rem 4px .65rem 0; }
