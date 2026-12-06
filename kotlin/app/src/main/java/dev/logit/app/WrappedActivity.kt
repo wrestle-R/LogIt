@@ -917,7 +917,8 @@ class WrappedActivity : Activity() {
                         typeface = posterTypeface
                         letterSpacing = -.085f
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(posterText("Your year\nin LogIt", 13f, WrappedPrint.ink, strong = true))
+                    val period = if (current) "Your year so far\nThrough ${date(today)}" else "Your year\nin LogIt"
+                    addView(posterText(period, 13f, WrappedPrint.ink, strong = true))
                 })
                 poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
                 winner?.let { leader ->

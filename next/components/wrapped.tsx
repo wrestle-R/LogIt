@@ -378,7 +378,10 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     const shownTies = Math.min(2, leadersTied);
     slides.push({
       id: "recap", label: "Recap", title: `Your ${year} in LogIt`, body: <div className={styles.recapPoster}>
-        <div className={styles.ticketYear}><strong>{year}</strong><span>Your year<br />in LogIt</span></div>
+        <div className={styles.ticketYear}>
+          <strong>{year}</strong>
+          <span>{yearToDate ? <>Your year so far<br />Through {formatDate(today)}</> : <>Your year<br />in LogIt</>}</span>
+        </div>
         {top && <div className={styles.recapLead}>
           <div>
             <p className={styles.recapEyebrow}>Most logged</p>
