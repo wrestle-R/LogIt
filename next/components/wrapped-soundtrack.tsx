@@ -24,7 +24,10 @@ export function WrappedSoundtrack() {
     const attempt = ++playAttempt.current;
     void player.play().catch(() => {
       // Browsers that require a separate audio gesture retain a usable play control.
-      if (audio.current === player && attempt === playAttempt.current) setPlaying(false);
+      if (audio.current === player && attempt === playAttempt.current) {
+        setPlaying(false);
+        if (player.error) setFailed(true);
+      }
     });
   }
   function next() {
@@ -44,7 +47,9 @@ export function WrappedSoundtrack() {
     player.preload = "metadata";
     const onPlay = () => { setPlaying(true); setFailed(false); };
     const onPause = () => setPlaying(false);
-    const onError = () => { setPlaying(false); setFailed(true); };
+    const onError = () => {
+      if (player.error) { setPlaying(false); setFailed(true); }
+    };
     const onEnded = () => next();
     const onVisibility = () => { if (document.hidden) player.pause(); else play(player); };
     const onPageHide = () => player.pause();
@@ -73,15 +78,21 @@ export function WrappedSoundtrack() {
   const song = songs[selected];
   return <div className={styles.soundtrack} role="group" aria-label="Wrapped soundtrack" data-playing={playing} data-failed={failed}>
     <span className={styles.soundtrackName} title={`${song.title} · ${song.artist}`}>{failed ? "Track unavailable" : song.title}</span>
-    <button type="button" aria-label={playing ? "Mute soundtrack" : "Play soundtrack"}
+    <button type="button" aria-label={playing ? "Mute soundtrack" : failed ? "Retry soundtrack" : "Play soundtrack"}
       title={`${playing ? "Mute" : "Play"} · ${song.title} · ${song.artist}`}
       onClick={() => {
         const player = audio.current;
         if (!player) return;
         wanted.current = !playing;
-        if (playing) player.pause(); else { setFailed(false); play(player); }
+        if (playing) {
+          player.pause();
+        } else {
+          if (player.error) player.load();
+          setFailed(false);
+          play(player);
+        }
       }}>{playing ? <Volume2 size={18} aria-hidden /> : <VolumeX size={18} aria-hidden />}</button>
     <button type="button" aria-label="Next song" title="Next song" onClick={next}><SkipForward size={18} aria-hidden /></button>
-    <span className={styles.sr} role="status">{failed ? "Soundtrack unavailable. Try the next song." : `${playing ? "Playing" : "Paused"}: ${song.title} by ${song.artist}`}</span>
+    <span className={styles.sr} role="status">{failed ? "Soundtrack unavailable. Retry this track or choose the next song." : `${playing ? "Playing" : "Paused"}: ${song.title} by ${song.artist}`}</span>
   </div>;
 }
