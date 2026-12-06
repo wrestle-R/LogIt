@@ -7,8 +7,11 @@ import android.os.Bundle
 
 /** Exercises Android delivery on the isolated .qa package, never the user's installation. */
 class UpdateNotificationDeviceTest : Instrumentation() {
+    private var wrappedFixture: String? = null
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        wrappedFixture = arguments?.getString("wrapped_fixture")
         start()
     }
 
@@ -19,6 +22,12 @@ class UpdateNotificationDeviceTest : Instrumentation() {
             // Wait for Android's main thread to finish initializing the real app.
             waitForIdleSync()
             check(targetContext.packageName.endsWith(".qa")) { "Use the isolated device-test variant" }
+            wrappedFixture?.let { fixture ->
+                val year = WrappedDeviceFixture.seed(targetContext, fixture)
+                result.putString("stream", "Seeded '$fixture' Wrapped demo for $year.\n")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
             val manager = targetContext.getSystemService(NotificationManager::class.java)
             check(manager.areNotificationsEnabled()) { "Grant notification permission before running" }
             val prefs = Store.prefs
