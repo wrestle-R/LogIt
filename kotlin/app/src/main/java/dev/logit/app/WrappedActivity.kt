@@ -90,6 +90,7 @@ class WrappedActivity : Activity() {
     private lateinit var history: Wrapped
     private var sleepEnabled = false
     private var lastHabits: List<Habit>? = null
+    private var opened = false
     private val refresh: () -> Unit = { runOnUiThread { refreshHistory() } }
     private var gesture: Pair<Float, Float>? = null
     private lateinit var stage: FrameLayout
@@ -148,7 +149,6 @@ class WrappedActivity : Activity() {
         val releasedYear = releasedWrappedYear(LocalDate.parse(Dates.today()))
         pickedYear = state?.getInt("year")?.takeIf { it in 1..releasedYear }
             ?: intent.getIntExtra("wrappedYear", releasedYear).takeIf { it in 1..releasedYear } ?: releasedYear
-        getSharedPreferences("wrapped", MODE_PRIVATE).edit().putBoolean("seen:$owner:$pickedYear", true).apply()
         activeSection = Section.entries.firstOrNull { it.name == state?.getString("section") }
         guess = state?.getString("guess")
         pickedMonth = state?.getInt("month", -1)?.takeUnless { it < 0 }
@@ -184,7 +184,17 @@ class WrappedActivity : Activity() {
         today = day
         lastHabits = habits
         history = Wrapped(habits, day, sleepEnabled)
+        val year = pickedYear ?: releasedWrappedYear(day)
+        val recap = history.recap(year)
+        if (!opened && recap.logs == 0L && recap.sleep == null) {
+            finish()
+            return
+        }
         render()
+        if (!opened) {
+            opened = true
+            getSharedPreferences("wrapped", MODE_PRIVATE).edit().putBoolean("seen:$account:$year", true).apply()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
