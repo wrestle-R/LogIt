@@ -529,7 +529,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     if (instantMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const copy = incoming.current?.querySelector<HTMLElement>(`.${styles.copy}`);
     if (!copy) return;
-    const groups = [styles.guess, styles.sleepHighlights, styles.duoPrint, styles.comebackPrint, styles.recapPoster];
+    const groups = [styles.guess, styles.sleepHighlights, styles.duoPrint, styles.comebackPrint, styles.recapPoster, styles.chapterTicket, styles.chart];
     const blocks = [...copy.children].flatMap(element =>
       groups.some(group => element.classList.contains(group)) ? [...element.children] : [element],
     ).filter(element => !element.classList.contains(styles.sr));

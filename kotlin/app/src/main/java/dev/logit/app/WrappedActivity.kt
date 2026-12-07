@@ -785,10 +785,17 @@ class WrappedActivity : Activity() {
                 Section.FIRST -> {
                     val first = highlights.firstMark!!
                     title("Your first mark.")
-                    lineText("Where this year began", 15f, muted)
-                    hero(date(first.day), 52f)
-                    lineText(first.names.take(2).joinToString(" + "), 23f, ink, bold = true)
-                    if (first.names.size > 2) lineText("And ${quantity(first.names.size - 2, "more activity", "more activities")}.")
+                    content.addView(stack().apply {
+                        tag = "sequence"
+                        rotation = -2f
+                        setBackgroundColor(WrappedPrint.paper)
+                        setPadding(dp(16), dp(18), dp(16), dp(18))
+                        addView(View(context).apply { setBackgroundColor(accent) }, LinearLayout.LayoutParams(-1, dp(8)))
+                        addView(label("Where this year began", 14f, ink))
+                        addView(label(date(first.day), 52f, ink).apply { typeface = posterTypeface })
+                        addView(label(first.names.take(2).joinToString(" + "), 23f, ink).apply { typeface = Theme.semibold })
+                        if (first.names.size > 2) addView(label("And ${quantity(first.names.size - 2, "more activity", "more activities")}.", 14f, ink))
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(8) })
                 }
                 Section.DUO -> {
                     val duo = highlights.doubleAct!!
@@ -972,7 +979,7 @@ class WrappedActivity : Activity() {
             }
             if (playMotion && !preview) {
                 val sequence = content.children.flatMap { child ->
-                    if (section == Section.RECAP && child is ViewGroup) child.children.toList()
+                    if ((section == Section.RECAP || child.tag == "sequence") && child is ViewGroup) child.children.toList()
                     else listOf(child)
                 }.toList()
                 sequence.forEachIndexed { index, view ->
