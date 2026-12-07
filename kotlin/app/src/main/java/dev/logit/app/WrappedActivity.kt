@@ -1100,6 +1100,7 @@ class WrappedActivity : Activity() {
         }
         stage.removeAllViews()
         stage.addView(sceneFrame, FrameLayout.LayoutParams(-1, -1))
+        ViewCompat.requestApplyInsets(stage)
         val turnDuration = if (swipe) 360L else 440L
         val swipeOffset = if (swipe && departing != null && outgoingBounds != null) {
             direction * outgoingBounds.width() + departing.translationX
