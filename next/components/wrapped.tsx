@@ -1,10 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { ArrowLeft, ArrowRight, Repeat2, X } from "lucide-react";
 import { shiftDay } from "@/lib/model.mjs";
 import { prepareWrapped, type WrappedRecap } from "@/lib/wrapped";
 import styles from "./wrapped.module.css";
-import { WrappedSoundtrack } from "./wrapped-soundtrack";
 
 type Activities = Parameters<typeof prepareWrapped>[0];
 type Slide = { id: string; label: string; title: string; body: ReactNode };
@@ -180,8 +179,10 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   const result = useRef<HTMLHeadingElement>(null);
   const incoming = useRef<HTMLDivElement>(null);
   const outgoing = useRef<HTMLDivElement>(null);
+  const pageRoot = useRef<HTMLDivElement>(null);
+  const pageAnimation = useRef<Animation | null>(null);
   function leaveScene(previousDirection: "back" | "forward", swipe = false) {
-    const source = incoming.current;
+    const source = pageRoot.current;
     const destination = outgoing.current;
     if (!source || !destination) return;
     destination.replaceChildren();
@@ -197,14 +198,16 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     }
     destination.dataset.direction = previousDirection;
     destination.append(ghost);
-    ghost.scrollTop = source.scrollTop;
+    const originalScroll = source.querySelector<HTMLElement>(`.${styles.scroll}`);
+    const clonedScroll = ghost.querySelector<HTMLElement>(`.${styles.scroll}`);
+    if (originalScroll && clonedScroll) clonedScroll.scrollTop = originalScroll.scrollTop;
     const distance = previousDirection === "forward" ? -1 : 1;
-    const start = { transform: source.style.transform || "none", opacity: 1 };
+    const start = { transform: palette.transform, opacity: 1 };
     const end = {
       transform: `translateX(${distance * 100}%)`,
       opacity: 1,
     };
-    const timing = { duration: swipe ? 280 : 320, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" as const };
+    const timing = { duration: swipe ? 360 : 440, easing: "cubic-bezier(.23,1,.32,1)", fill: "forwards" as const };
     const exit = ghost.animate([start, end], timing);
     const removeSheet = () => ghost.remove();
     exit.onfinish = removeSheet;
@@ -508,6 +511,44 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
       scroll.removeEventListener("scroll", update);
     };
   }, [scene]);
+  useLayoutEffect(() => {
+    const page = pageRoot.current;
+    if (!page || instantMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const from = swipeFrom ?? (direction === "forward" ? page.clientWidth : -page.clientWidth);
+    const animation = page.animate(
+      [{ transform: `translateX(${from}px)` }, { transform: "translateX(0)" }],
+      { duration: swipeFrom !== undefined ? 360 : 440, easing: "cubic-bezier(.23,1,.32,1)" },
+    );
+    pageAnimation.current = animation;
+    return () => {
+      animation.cancel();
+      page.style.removeProperty("transform");
+    };
+  }, [scene, direction, instantMotion, swipeFrom]);
+  useLayoutEffect(() => {
+    if (instantMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const copy = incoming.current?.querySelector<HTMLElement>(`.${styles.copy}`);
+    if (!copy) return;
+    const groups = [styles.guess, styles.sleepHighlights, styles.duoPrint, styles.comebackPrint, styles.recapPoster];
+    const blocks = [...copy.children].flatMap(element =>
+      groups.some(group => element.classList.contains(group)) ? [...element.children] : [element],
+    ).filter(element => !element.classList.contains(styles.sr));
+    const animations = blocks.map((block, position) => block.animate([
+      { opacity: 0, transform: `translateY(${slide.id === "streak" ? 26 : 18}px) scale(.98)` },
+      { opacity: 1, transform: "translateY(0) scale(1)" },
+    ], {
+      delay: 100 + Math.min(position, 9) * 85,
+      duration: 440,
+      easing: "cubic-bezier(.23,1,.32,1)",
+      fill: "backwards",
+    }));
+    return () => animations.forEach(animation => animation.cancel());
+  }, [scene, instantMotion]);
+  function finishEntrance() {
+    for (const animation of pageRoot.current?.getAnimations({ subtree: true }) ?? []) {
+      if (animation !== pageAnimation.current && animation.effect?.getTiming().iterations !== Infinity) animation.finish();
+    }
+  }
   const nextLabels: Record<string, string> = {
     opening: "Start recap", top: canGuess ? "Take a guess" : "See top activities", streak: "See your streak",
     first: "Where it began", duo: "Meet your double act", peak: "See your biggest day", rhythm: "Find your rhythm", comeback: "Your comeback", months: "See your months", weekdays: "See your weekdays", sleep: "See your sleep", recap: "See your recap",
@@ -521,7 +562,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     if (target < 0 || target > slides.length - 1 || target === index) return;
     if (showingGuess && target > slides.findIndex(section => section.id === "top")) setGuess("");
     const swipeSheet = drag !== undefined && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setSwipeFrom(swipeSheet ? (incoming.current?.clientWidth ?? 0) * Math.sign(target - index) + (drag ?? 0) : undefined);
+    setSwipeFrom(swipeSheet ? (pageRoot.current?.clientWidth ?? 0) * Math.sign(target - index) + (drag ?? 0) : undefined);
     setInstantMotion(keyboardMotion.current);
     const nextDirection = target > index ? "forward" : "back";
     leaveScene(nextDirection, swipeSheet);
@@ -545,7 +586,43 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
       </article>
     </>;
   }
-  function snapBack(sheet: HTMLDivElement) {
+  function renderChrome(pageIndex: number, preview = false) {
+    return <header className={styles.header}>
+      <nav className={styles.progress} aria-label="Recap sections">
+        {slides.map(({ id, label }, position) => <button
+          key={id} type="button" aria-current={position === pageIndex ? "step" : undefined}
+          aria-label={`Step ${position + 1}: ${label}`} title={label}
+          data-passed={position <= pageIndex} onClick={() => navigate(position)}
+        ><span className={styles.marker} aria-hidden /></button>)}
+      </nav>
+      {preview
+        ? <button type="button" className={styles.close} aria-label="Close Wrapped"><X size={20} aria-hidden /></button>
+        : <Dialog.Close className={styles.close} aria-label="Close Wrapped" title="Close Wrapped"><X size={20} aria-hidden /></Dialog.Close>}
+    </header>;
+  }
+  function renderFooter(pageIndex: number) {
+    const item = slides[pageIndex];
+    const prompt = item.id === "top" && canGuess && guess === null;
+    const isLast = pageIndex === slides.length - 1;
+    return (
+        <footer className={styles.footer}>
+          {pageIndex > 0 && <button className={styles.back} aria-label="Previous chapter" onClick={() => navigate(pageIndex - 1)}>
+            <ArrowLeft size={22} aria-hidden />
+          </button>}
+          {item.id === "recap" && <button className={styles.replay} onClick={() => {
+            reset(year);
+            requestAnimationFrame(() => result.current?.focus());
+          }}>Replay</button>}
+          <button className={prompt ? styles.replay : styles.primary} onClick={pageIndex === index ? advance : undefined}>
+            {prompt ? "Skip guess" : isLast ? "Done" : nextLabels[slides[pageIndex + 1].id]}
+            {!isLast && !prompt && <ArrowRight size={20} aria-hidden />}
+          </button>
+        </footer>
+    );
+  }
+  function snapBack(content: HTMLDivElement) {
+    const sheet = pageRoot.current;
+    if (!sheet) return;
     sheet.style.transition = "transform 300ms var(--ease-out)";
     sheet.style.transform = "none";
     const story = sheet.closest<HTMLElement>(`.${styles.story}`);
@@ -555,7 +632,9 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
     snapTimer.current = setTimeout(() => {
       setPreviewIndex(undefined);
       story?.removeAttribute("data-settling");
-      sheet.removeAttribute("data-cover-pull");
+      content.removeAttribute("data-cover-pull");
+      sheet.removeAttribute("data-dragging");
+      sheet.style.removeProperty("transform");
       sheet.style.removeProperty("transition");
     }, 300);
   }
@@ -592,36 +671,31 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
       >
         <Dialog.Title asChild><span className={styles.sr}>LogIt Wrapped</span></Dialog.Title>
         <Dialog.Description className={styles.sr}>Your annual recap. Swipe left or right, use Previous and Next, or the arrow keys. Chapters never advance automatically.</Dialog.Description>
-        {slides.length > 1 && <nav className={styles.progress} aria-label="Recap sections">
-          {slides.map(({ id, label }, position) => <button
-            key={id} type="button" aria-current={position === index ? "step" : undefined}
-            aria-label={`Step ${position + 1}: ${label}`} title={label}
-            data-passed={position <= index} onClick={() => navigate(position)}
-          ><span className={styles.marker} aria-hidden /></button>)}
-        </nav>}
-        <header className={styles.header}>
-          <div className={styles.brand}>
-            <span>LogIt Wrapped{demo ? " · Demo" : ""}</span>
-            {slides.length > 1 && <> <span className={styles.stepCount} aria-hidden>{index + 1}/{slides.length}</span></>}
-          </div>
-          <div className={styles.headerActions}>
-            <WrappedSoundtrack />
-            <Dialog.Close className={styles.close} aria-label="Close Wrapped" title="Close Wrapped"><X size={20} aria-hidden /></Dialog.Close>
-          </div>
-        </header>
+        <div aria-hidden inert ref={outgoing} className={styles.leaving} />
+        {previewIndex !== undefined && slides[previewIndex] && <div className={`${styles.page} ${styles.preview}`}
+          data-section={slides[previewIndex].id} data-direction={previewIndex > index ? "forward" : "back"} aria-hidden inert
+          style={{ "--preview-side": Math.sign(previewIndex - index) } as CSSProperties}
+        >
+          {renderChrome(previewIndex, true)}
+          <div className={styles.stage}><div className={styles.scroll} data-section={slides[previewIndex].id}>
+            {renderSheet(slides[previewIndex], true)}
+          </div></div>
+          {renderFooter(previewIndex)}
+        </div>}
+        <div className={styles.page} ref={pageRoot} data-section={slide.id}>
+          {renderChrome(index)}
         <div className={styles.stage}>
-          {previewIndex !== undefined && slides[previewIndex] && <div className={styles.preview}
-            data-section={slides[previewIndex].id} data-direction={previewIndex > index ? "forward" : "back"} aria-hidden inert
-            style={{ "--preview-side": Math.sign(previewIndex - index) } as CSSProperties}
-          >{renderSheet(slides[previewIndex], true)}</div>}
-          <div aria-hidden inert ref={outgoing} className={styles.leaving} />
           <div key={`content-${scene}`} ref={incoming} className={styles.scroll} data-section={slide.id}
             tabIndex={scrollable ? 0 : undefined} role={scrollable ? "region" : undefined} aria-label={scrollable ? "Chapter content" : undefined}
             data-swipe={swipeFrom !== undefined ? "" : undefined}
-            style={swipeFrom !== undefined ? { "--swipe-from": `${swipeFrom}px` } as CSSProperties : undefined}
+            onPointerDownCapture={finishEntrance}
             onPointerDown={event => {
               if (event.button !== 0 || !event.isPrimary) return;
               clearTimeout(snapTimer.current);
+              pageAnimation.current?.finish();
+              pageRoot.current?.style.removeProperty("transition");
+              pageRoot.current?.style.removeProperty("transform");
+              pageRoot.current?.removeAttribute("data-dragging");
               event.currentTarget.removeAttribute("data-cover-pull");
               setPreviewIndex(undefined);
               event.currentTarget.closest(`.${styles.story}`)?.removeAttribute("data-settling");
@@ -642,7 +716,8 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
                 event.currentTarget.setPointerCapture(event.pointerId);
               }
               if (!start.locked || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-              const sheet = event.currentTarget;
+              const sheet = pageRoot.current;
+              if (!sheet) return;
               const target = index + (dx < 0 ? 1 : -1);
               const canPreview = target >= 0 && target < slides.length && !(dx < 0 && guessPrompt);
               const distance = canPreview ? Math.min(Math.abs(dx), sheet.clientWidth) : Math.min(Math.abs(dx) * .2, 14);
@@ -652,9 +727,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
               setPreviewIndex(canPreview ? target : undefined);
               sheet.closest<HTMLElement>(`.${styles.story}`)?.style.setProperty("--drag-x", `${travel}px`);
               sheet.style.transition = "none";
-              const coverPull = !canPreview && slide.id === "cover";
-              sheet.toggleAttribute("data-cover-pull", coverPull);
-              sheet.style.transform = coverPull ? "none" : `translateX(${travel}px)`;
+              sheet.style.transform = `translateX(${travel}px)`;
             }}
             onPointerCancel={event => cancelDrag(event.currentTarget, event.pointerId)}
             onLostPointerCapture={event => {
@@ -682,19 +755,8 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
             {renderSheet(slide)}
           </div>
         </div>
-        <footer className={styles.footer}>
-          {index > 0 && <button className={styles.back} aria-label="Previous chapter" onClick={() => navigate(index - 1)}>
-            <ArrowLeft size={22} aria-hidden />
-          </button>}
-          {slide.id === "recap" && <button className={styles.replay} onClick={() => {
-            reset(year);
-            requestAnimationFrame(() => result.current?.focus());
-          }}>Replay</button>}
-          <button className={guessPrompt ? styles.replay : styles.primary} onClick={advance}>
-            {guessPrompt ? "Skip guess" : last ? "Done" : nextLabels[slides[index + 1].id]}
-            {!last && !guessPrompt && <ArrowRight size={20} aria-hidden />}
-          </button>
-        </footer>
+          {renderFooter(index)}
+        </div>
         <p className={styles.sr} role="status">
           Step {index + 1} of {slides.length}. {slide.title}.
           {slide.id === "top" && !showingGuess && top && leadersTied === 1
