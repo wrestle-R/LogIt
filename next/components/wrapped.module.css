@@ -707,3 +707,5 @@
 @media (prefers-reduced-motion: reduce) {
   .slide[data-section="first"] .chapterTicket, .slide[data-section="duo"] .duoPrint strong { transform: none; }
 }
+/* One entrance sequence owns each content block, avoiding competing transforms. */
+.page:not([data-section="cover"]) .copy * { animation: none !important; }

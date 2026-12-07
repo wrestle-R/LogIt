@@ -95,7 +95,6 @@ class WrappedActivity : Activity() {
         val sheet: FrameLayout,
         val scroll: ScrollView,
         val heading: TextView?,
-        val hero: View?,
         val excludedSwipeTargets: List<View>,
     )
     private val chapterAnimators = mutableListOf<Animator>()
@@ -127,8 +126,6 @@ class WrappedActivity : Activity() {
     }
 
     override fun onDestroy() {
-        musicButton = null
-        skipSongButton = null
         chapterAnimators.toList().forEach { it.cancel() }
         chapterAnimators.clear()
         if (::stage.isInitialized) cancelMotion(stage)
@@ -404,7 +401,6 @@ class WrappedActivity : Activity() {
             val wash = ColorUtils.blendARGB(surface, ink, .09f)
             val excludedSwipeTargets = mutableListOf<View>()
             var slideHeading: TextView? = null
-            var heroStat: View? = null
             fun control(text: String, filled: Boolean = false, choice: Boolean = false, action: () -> Unit) =
                 this@WrappedActivity.control(text, filled, choice, section, action)
 
@@ -459,7 +455,6 @@ class WrappedActivity : Activity() {
                     typeface = posterTypeface
                     letterSpacing = -.065f
                     includeFontPadding = false
-                    heroStat = this
                 })
             }
             fun leaderboard(leaders: List<WrappedLeader>, topLogs: Long? = null) {
@@ -808,6 +803,7 @@ class WrappedActivity : Activity() {
                             contentDescription = name
                             setPadding(dp(14), dp(10), dp(14), dp(10))
                             setBackgroundColor(if (index == 0) WrappedPrint.paper else accent)
+                            rotation = if (index == 0) -2f else 2f
 
                         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); if (index > 0) marginStart = dp(20) })
                     }
@@ -975,7 +971,10 @@ class WrappedActivity : Activity() {
                 }
             }
             if (playMotion && !preview) {
-                val sequence = content.children.toList()
+                val sequence = content.children.flatMap { child ->
+                    if (section == Section.RECAP && child is ViewGroup) child.children.toList()
+                    else listOf(child)
+                }.toList()
                 sequence.forEachIndexed { index, view ->
                     val delay = 100L + index.coerceAtMost(9) * 85L
                     val tilt = when (section) {
@@ -986,7 +985,7 @@ class WrappedActivity : Activity() {
                     arrive(view, delay, 440L, rise = if (section == Section.STREAK) 24 else 18, tilt = tilt, scale = .98f)
                 }
             }
-            return ChapterPage(sheet, scroll, slideHeading, heroStat, excludedSwipeTargets)
+            return ChapterPage(sheet, scroll, slideHeading, excludedSwipeTargets)
         }
 
         fun buildScene(section: Section, pagePosition: Int, page: ChapterPage, preview: Boolean): FrameLayout {
