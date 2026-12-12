@@ -234,7 +234,7 @@ export function GalleryPanel({ overview, demo, save }: { overview: Overview; dem
           {showLinks === item.id && (demo ? <p className="dev-muted">The demo saves the configuration locally. Sign in to publish links.</p>
             : <div className="dev-links">
               <p className="dev-muted"><Radio size={14} /> Anyone with a link can read the selected public data.</p>
-              <CopyValue label="Iframe markup" value={`<iframe src="${base}/iframe" title="LogIt chart" width="400" height="240" loading="lazy"></iframe>`} />
+              <CopyValue label="Iframe markup" value={`<iframe src="${base}/iframe" title="LogIt chart" width="400" height="240" style="max-width:100%;box-sizing:border-box;border:0" loading="lazy"></iframe>`} />
               <CopyValue label="SVG" value={base + "/svg"} /><CopyValue label="JSON" value={base + "/json"} />
               <CopyValue label="Live event stream" value={base + "/live"} />
             </div>)}

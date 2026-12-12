@@ -40,6 +40,12 @@ export async function fetchProjection(db: Firestore, id: string, format: string)
   return projection;
 }
 
+const streamHeaders = {
+  "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store, no-transform",
+  "X-Accel-Buffering": "no", "Access-Control-Allow-Origin": "*",
+};
+const revokedEvent = "event: revoked\ndata: {}\n\n";
+
 export async function liveProjection(db: Firestore, id: string, request: Request, svg: boolean) {
   const ref = embeds(db).doc(id);
   const lease = { id: randomId(), expiresAt: Date.now() + streamDuration };
@@ -57,7 +63,9 @@ export async function liveProjection(db: Firestore, id: string, request: Request
     transaction.update(ref, { leases: [...leases, lease], "usage.streams": FieldValue.increment(1), lastUse: Date.now() });
     return config;
   });
-  if (initial === null) return new Response(null, { status: 204 });
+  if (initial === null) return svg
+    ? new Response(revokedEvent, { headers: streamHeaders })
+    : new Response(null, { status: 204 });
   if (initial === false) fail(429, "Live connection limit reached");
 
   const encoder = new TextEncoder();
@@ -97,7 +105,7 @@ export async function liveProjection(db: Firestore, id: string, request: Request
         }).catch(() => { /* Expired leases are ignored on the next read. */ });
       }
       function revoked() {
-        if (!stopped) send("event: revoked\ndata: {}\n\n");
+        if (!stopped) send(revokedEvent);
         close();
       }
       function emit() {
@@ -161,10 +169,7 @@ export async function liveProjection(db: Firestore, id: string, request: Request
     },
     cancel() { cleanup(); },
   }, { highWaterMark: 4 });
-  return new Response(stream, { headers: {
-    "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store, no-transform",
-    "X-Accel-Buffering": "no", "Access-Control-Allow-Origin": "*",
-  } });
+  return new Response(stream, { headers: streamHeaders });
 }
 
 export function iframe(projection: Projection, id: string) {
@@ -175,19 +180,35 @@ export function iframe(projection: Projection, id: string) {
     <style nonce="${nonce}">html,body{margin:0;background:transparent;color-scheme:light dark}img{display:block;width:100%;height:auto}img[hidden]{display:none}p{margin:0;padding:12px;background:Canvas;color:CanvasText;font:14px system-ui,sans-serif}</style>
     <img alt="LogIt activity chart" src="${uri}"><p hidden>Embed is unavailable.</p>
     <script nonce="${nonce}">
-    const stream = new EventSource("/embed/${id}/live?format=svg&since=${fingerprint}");
-    stream.addEventListener("change", event => {
-      document.querySelector("img").src = "data:image/svg+xml," + encodeURIComponent(JSON.parse(event.data));
-    });
-    function unavailable() {
-      stream.close();
-      document.querySelector("img").hidden = true;
-      document.querySelector("p").hidden = false;
+    const chart = document.querySelector("img");
+    const status = document.querySelector("p");
+    let last = "${fingerprint}";
+    let delay = 3000;
+    function connect() {
+      const stream = new EventSource("/embed/${id}/live?format=svg&since=" + encodeURIComponent(last));
+      stream.addEventListener("open", () => {
+        delay = 3000;
+        status.hidden = true;
+      });
+      stream.addEventListener("change", event => {
+        last = event.lastEventId;
+        chart.src = "data:image/svg+xml," + encodeURIComponent(JSON.parse(event.data));
+      });
+      stream.addEventListener("revoked", () => {
+        stream.close();
+        chart.hidden = true;
+        status.textContent = "Embed is unavailable.";
+        status.hidden = false;
+      });
+      stream.addEventListener("error", () => {
+        status.textContent = "Reconnecting live updates…";
+        status.hidden = false;
+        if (stream.readyState !== EventSource.CLOSED) return;
+        setTimeout(connect, delay);
+        delay = Math.min(delay * 2, 60000);
+      });
     }
-    stream.addEventListener("revoked", unavailable);
-    stream.addEventListener("error", () => {
-      if (stream.readyState === EventSource.CLOSED) unavailable();
-    });
+    connect();
     </script></html>`, { headers: {
     "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
     "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; connect-src 'self'; frame-ancestors *; base-uri 'none'`,

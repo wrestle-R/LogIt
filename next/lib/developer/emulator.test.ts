@@ -210,6 +210,10 @@ test("embeds publish allowlisted views and live sends only changed projections",
     assert.match(decode(await within(reader.read())), /event: revoked/);
     assert.ok((await within(reader.read())).done);
     assert.equal((await read("json")).status, 404);
+    const reconnect = await publicEmbed(new Request(`${base}/embed/${id}/live?format=svg`), {
+      params: Promise.resolve({ id, format: "live" }),
+    });
+    assert.match(await reconnect.text(), /event: revoked/);
     const metrics = (await overview(db, uid)).embeds[0];
     assert.equal(metrics.usage?.streams, 1);
     assert.equal(metrics.usage?.json, 1);
