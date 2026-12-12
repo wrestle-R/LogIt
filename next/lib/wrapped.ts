@@ -114,15 +114,19 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
       const streak = longestStreak(totals.keys());
       const leadersTied = leaders.filter(leader => leader.logs === leaders[0]?.logs).length;
       const inYear = nights.filter(({ day }) => Number(day.slice(0, 4)) === year);
-      const extremeNight = (longest: boolean) => {
-        const sorted = [...inYear].sort((a, b) => (longest ? b.duration - a.duration : a.duration - b.duration) || compareText(a.day, b.day));
+      const extremeNight = (longest: boolean, key: "duration" | "uninterrupted" = "duration") => {
+        const sorted = [...inYear].sort((a, b) => (longest ? b[key] - a[key] : a[key] - b[key]) || compareText(a.day, b.day));
         const night = sorted[0];
-        return { day: night.day, minutes: Math.round(night.duration / 60_000), ties: inYear.filter(item => item.duration === night.duration).length };
+        return { day: night.day, minutes: Math.round(night[key] / 60_000), ties: inYear.filter(item => item[key] === night[key]).length };
       };
       const sleep = inYear.length ? {
         nights: inYear.length,
         shortest: extremeNight(false),
         longest: extremeNight(true),
+        uninterrupted: extremeNight(true, "uninterrupted"),
+        splitNights: inYear.filter(night => night.duration > night.uninterrupted).length,
+        chart: [...inYear].sort((a, b) => compareText(a.day, b.day)).slice(-30)
+          .map(({ day, duration, uninterrupted }) => ({ day, duration, uninterrupted })),
         averageMinutes: Math.round(inYear.reduce((sum, night) => sum + night.duration, 0) / inYear.length / 60_000),
         estimated: inYear.filter(night => night.source === 0).length,
         imported: inYear.filter(night => night.source === 1).length,

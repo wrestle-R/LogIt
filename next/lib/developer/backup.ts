@@ -6,6 +6,14 @@ import { activeDates, achievementSchema, date, id } from "./schema";
 const safeNumber = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const savedActivity = z.object({
   name: z.string().trim().min(1).max(200),
+  sleepSummaries: z.record(date, z.object({
+    bedtime: z.number().int(), wakeTime: z.number().int(),
+    breaks: z.array(z.number().int()).optional(),
+    edited: z.boolean().optional(), healthConnect: z.boolean().optional(),
+  }).refine(({ bedtime, wakeTime, breaks = [] }) => {
+    const times = [bedtime, ...breaks, wakeTime];
+    return breaks.length % 2 === 0 && times.every((time, i) => i === 0 || time > times[i - 1]);
+  }, "Sleep and wake times must be in order")).optional(),
   completions: z.array(date).max(50_000).optional(),
   dailyCounts: z.record(date, safeNumber).optional(),
   logOps: z.record(id, z.boolean()).optional(),

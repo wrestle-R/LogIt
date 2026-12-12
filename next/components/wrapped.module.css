@@ -709,3 +709,7 @@
 }
 /* One entrance sequence owns each content block, avoiding competing transforms. */
 .page:not([data-section="cover"]) .copy * { animation: none !important; }
+
+.nightBars { display: flex; align-items: end; height: 3.6rem; gap: 1%; margin: .65rem 0 .3rem; }
+.nightBars i { flex: 1; display: flex; align-items: end; background: #baa6ec; border-radius: .28rem; }
+.nightBars b { width: 100%; border-radius: inherit; background: #4a3577; }

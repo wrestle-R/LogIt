@@ -55,23 +55,36 @@ function WeekdayPrint({ report }: { report: NonNullable<WrappedRecap["weekdays"]
 
 function SleepPrint({ sleep }: { sleep: NonNullable<WrappedRecap["sleep"]> }) {
   const duration = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  const peak = Math.max(...sleep.chart.map(night => night.duration));
   const same = sleep.shortest.minutes === sleep.longest.minutes;
   const spoken = (minutes: number) => `${quantity(Math.floor(minutes / 60), "hour")} ${quantity(minutes % 60, "minute")}`;
   return <>
     <div className={styles.sleepOrbit} aria-hidden><span>z</span><span>z</span><span>Z</span></div>
     <div className={styles.sleepHighlights}>
       <div className={styles.sleepLongest}>
-        <p>{sleep.nights === 1 ? "Your one recorded night" : "Longest recorded sleep"}</p>
+        <p>{sleep.nights === 1 ? "Total time asleep" : "Longest night"}</p>
         <strong aria-label={spoken(sleep.longest.minutes)}>{duration(sleep.longest.minutes)}</strong>
         <p>{formatDate(sleep.longest.day)}{sleep.longest.ties > 1 ? ` · Earliest of ${quantity(sleep.longest.ties, "tied night")}` : ""}</p>
+        {sleep.chart.length > 1 && <>
+          <div className={styles.nightBars} role="img" aria-label={sleep.chart.map(night =>
+            `${formatDate(night.day)}, ${spoken(Math.round(night.duration / 60000))} total, ${spoken(Math.round(night.uninterrupted / 60000))} uninterrupted`).join(". ")}>
+            {sleep.chart.map(night => <i key={night.day} style={{ height: `${100 * night.duration / peak}%` }}>
+              <b style={{ height: `${100 * night.uninterrupted / night.duration}%` }} />
+            </i>)}
+          </div>
+          <span>Last {sleep.chart.length} saved nights · Dark bars show the longest stretch</span>
+        </>}
         {sleep.nights > 1 && same && <span>All saved nights round to this duration.</span>}
       </div>
       {sleep.nights > 1 && !same && <div className={styles.sleepShortest}>
         <div><p>Shortest recorded sleep</p><strong aria-label={spoken(sleep.shortest.minutes)}>{duration(sleep.shortest.minutes)}</strong></div>
         <div><p>{formatDate(sleep.shortest.day)}</p>{sleep.shortest.ties > 1 && <span>Earliest of {quantity(sleep.shortest.ties, "tied night")}</span>}</div>
       </div>}
-      {sleep.nights > 1 && <p className={styles.sleepAverage}>Average saved duration <strong aria-label={spoken(sleep.averageMinutes)}>{duration(sleep.averageMinutes)}</strong></p>}
+      {sleep.nights > 1 && <p className={styles.sleepAverage}>Average night <strong aria-label={spoken(sleep.averageMinutes)}>{duration(sleep.averageMinutes)}</strong></p>}
     </div>
+    <p>Longest stretch <strong>{duration(sleep.uninterrupted.minutes)}</strong> · {formatDate(sleep.uninterrupted.day)}
+      {sleep.uninterrupted.ties > 1 && ` · Earliest of ${sleep.uninterrupted.ties} ties`}</p>
+    {sleep.splitNights > 0 && <p className={styles.note}>Awake time excluded on {quantity(sleep.splitNights, "night")}</p>}
     <p className={styles.note}>{quantity(sleep.nights, "saved night")}{sleep.estimated > 0 ? " · Includes estimates" : ""}</p>
   </>;
 }
@@ -377,7 +390,7 @@ export function WrappedStory({ activities, today, demo, onDone, recapYear, onRea
   }
   if (recap.sleep) {
     slides.push({
-      id: "sleep", label: "Sleep", title: recap.sleep.nights === 1 ? "A night for the record" : "The long and short of sleep",
+      id: "sleep", label: "Sleep", title: recap.sleep.nights === 1 ? "A night for the record" : "Your nights in numbers",
       body: <SleepPrint sleep={recap.sleep} />,
     });
   }

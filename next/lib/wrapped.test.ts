@@ -136,7 +136,10 @@ test("uses saved nights, prioritizes edits, and excludes invalid, future and dup
     } },
   ], "2024-01-06", first + 5 * day);
   assert.deepEqual(history.years, [2024, 2023]);
-  assert.deepEqual(history.recap(2024).sleep, { nights: 3, averageMinutes: 420, shortest: { day: "2024-01-02", minutes: 360, ties: 1 }, longest: { day: "2024-01-01", minutes: 480, ties: 1 }, estimated: 1, imported: 1, edited: 1 });
+  assert.deepEqual(history.recap(2024).sleep, { nights: 3, averageMinutes: 420,
+    splitNights: 0, uninterrupted: { day: "2024-01-01", minutes: 480, ties: 1 },
+    chart: [8, 6, 7].map((h, i) => ({ day: `2024-01-0${i + 1}`, duration: h * 3600000, uninterrupted: h * 3600000 })),
+    shortest: { day: "2024-01-02", minutes: 360, ties: 1 }, longest: { day: "2024-01-01", minutes: 480, ties: 1 }, estimated: 1, imported: 1, edited: 1 });
   assert.equal(history.recap(2023).sleep?.nights, 1);
   assert.equal(prepareWrapped([{ id: "label-only", name: "Sleep" }], "2024-01-06").recap(2024).sleep, null);
 });
@@ -200,4 +203,17 @@ test("weekday comparisons require logged days inside their completed-date window
   assert.equal(recap(["2026-01-01", "2026-12-26"]).chapters.weekdays, false);
   assert.equal(recap(["2026-12-22", "2026-12-23"]).chapters.weekdays, false);
   assert.equal(recap(["2026-01-01", "2026-01-02"]).chapters.weekdays, true);
+});
+
+test("split sleep excludes breaks, rejects invalid nights and retains the longest stretch", () => {
+  const at = (hour: number, minute = 0) => Date.UTC(2024, 0, 1, hour, minute);
+  const sleep = prepareWrapped([{ id: "s", name: "Sleep", sleepSummaries: {
+    "2024-01-01": { bedtime: at(2), wakeTime: at(9), breaks: [at(5), at(5, 15)] },
+    "2024-01-02": { bedtime: at(1), wakeTime: at(7), breaks: [at(6), at(5)] },
+    "2024-01-03": { bedtime: at(0), wakeTime: at(6), breaks: [at(3)] },
+  } }], "2024-01-05").recap(2024).sleep!;
+  assert.equal(sleep.nights, 1);
+  assert.equal(sleep.splitNights, 1);
+  assert.equal(sleep.averageMinutes, 405);
+  assert.equal(sleep.uninterrupted.minutes, 225);
 });

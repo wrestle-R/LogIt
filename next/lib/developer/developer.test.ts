@@ -91,3 +91,14 @@ test("public embed appearance can be dark, light or transparent", () => {
   assert.doesNotMatch(transparent, /#1a1f1c|#f7faf8/);
   assert.match(transparent, /prefers-color-scheme/);
 });
+
+test("backup preserves split sleep and rejects incomplete breaks", () => {
+  const backup = (breaks: number[]) => ({ format: "logit.backup.v1", history: [
+    { id: "sleep", activity: { name: "Rest", sleepSummaries: {
+      "2026-12-01": { bedtime: 1000, wakeTime: 5000, breaks },
+    } } },
+  ] });
+  assert.deepEqual(backupSchema.parse(backup([2000, 3000])).history[0].activity.sleepSummaries?.["2026-12-01"].breaks, [2000, 3000]);
+  assert.equal(backupSchema.safeParse(backup([2000])).success, false);
+  assert.equal(backupSchema.safeParse(backup([3000, 2000])).success, false);
+});
