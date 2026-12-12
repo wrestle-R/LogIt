@@ -158,6 +158,10 @@ export function ConnectionsPanel({ overview, change, reload, demo }: {
           <p>{item.activities.map(id => overview.activities.find(activity => activity.id === id)?.name ?? "Deleted activity").join(", ")}</p>
           {item.kind === "api" && !item.revokedAt && <details className="dev-id-list">
             <summary>Activity IDs</summary>
+            {!demo && item.activities.length > 0 && <>
+              <p>Set LOGIT_API_KEY to your key and LOGIT_EVENT_ID to a unique ID of 8–128 letters, digits, dots, underscores, colons or hyphens. Reuse the ID when retrying the same event.</p>
+              <CopyValue label="Example curl request" value={`curl -X POST '${location.origin}/api/v1/counts' -H "Authorization: Bearer $LOGIT_API_KEY" -H "Idempotency-Key: $LOGIT_EVENT_ID" -H 'Content-Type: application/json' -d '${JSON.stringify({ entries: [{ activityId: item.activities[0], count: 1 }] })}'`} />
+            </>}
             {item.activities.map(id => <CopyValue key={id} label={overview.activities.find(activity => activity.id === id)?.name ?? "Deleted activity"} value={id} />)}
           </details>}
           <div className="dev-usage"><span>{item.requests} requests</span><span>{item.errors} errors</span>
