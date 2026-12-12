@@ -29,8 +29,8 @@ internal class WrappedActivityCard(
         ellipsize = TextUtils.TruncateAt.END
     }
     private val flipChip = text(12f, strong = true)
-    private val heading = text(38f, strong = true).apply { letterSpacing = -.05f }
-    private val detail = text(14f)
+    private val heading = text(46f, strong = true).apply { wrappedDisplay() }
+    private val detail = text(16f)
     private val stamps = LinearLayout(context).apply {
         repeat(streakDays.coerceAtMost(10)) {
             addView(View(context).apply {
@@ -42,7 +42,7 @@ internal class WrappedActivityCard(
 
     init {
         orientation = VERTICAL
-        minimumHeight = wrappedDp(166)
+        minimumHeight = wrappedDp(192)
         isFocusable = true
         cameraDistance = wrappedDp(1400).toFloat()
         setPadding(wrappedDp(18), wrappedDp(15), wrappedDp(18), wrappedDp(15))
@@ -64,7 +64,8 @@ internal class WrappedActivityCard(
 
     private fun text(size: Float, strong: Boolean = false) = TextView(context).apply {
         textSize = size
-        typeface = if (strong) Theme.semibold else Theme.medium
+        typeface = Theme.regular
+        fontVariationSettings = if (strong) "'wght' 750" else "'wght' 520"
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         includeFontPadding = false
     }

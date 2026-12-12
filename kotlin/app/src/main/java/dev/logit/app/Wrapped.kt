@@ -17,6 +17,7 @@ internal data class WrappedWeekdays(
     val logged get() = days - quiet
 }
 internal data class WrappedSleepNight(val day: LocalDate, val minutes: Int, val ties: Int)
+internal data class WrappedChartNight(val day: LocalDate, val total: Long, val uninterrupted: Long)
 internal data class WrappedSleep(
     val nights: Int,
     val averageMinutes: Int,
@@ -27,7 +28,7 @@ internal data class WrappedSleep(
     val longest: WrappedSleepNight,
     val uninterrupted: WrappedSleepNight,
     val splitNights: Int,
-    val chart: List<Pair<Long, Long>>,
+    val chart: List<WrappedChartNight>,
 )
 internal data class WrappedDayHighlight(val day: LocalDate, val logs: Long, val names: List<String>, val ties: Int = 1)
 internal data class WrappedDoubleAct(val names: List<String>, val days: Int)
@@ -131,7 +132,7 @@ internal class Wrapped(
                 longest = extremeNight(true),
                 uninterrupted = extremeNight(true, stretch = true),
                 splitNights = it.count { night -> night.summary.breaks.isNotEmpty() },
-                chart = it.sortedBy(WrappedNight::day).takeLast(30).map { night -> night.duration to night.summary.longest },
+                chart = it.sortedBy(WrappedNight::day).takeLast(30).map { night -> WrappedChartNight(night.day, night.duration, night.summary.longest) },
             )
         }
         val orderedDays = totals.keys.sorted()

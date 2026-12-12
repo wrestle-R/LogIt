@@ -1,6 +1,7 @@
 package dev.logit.app
 
 import android.view.View
+import android.widget.TextView
 
 internal object WrappedPrint {
     val ink = 0xff1c1713.toInt()
@@ -12,3 +13,11 @@ internal object WrappedPrint {
 }
 
 internal fun View.wrappedDp(size: Int): Int = (size * resources.displayMetrics.density).toInt()
+
+// Setting the variable font's axis explicitly also selects the heavy cut on Android 8.
+internal fun TextView.wrappedDisplay() {
+    typeface = Theme.regular
+    fontVariationSettings = "'wght' 940"
+    includeFontPadding = false
+    letterSpacing = -.045f
+}
