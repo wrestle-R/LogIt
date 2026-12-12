@@ -13,6 +13,7 @@ import { POST as postOAuth } from "../../app/api/oauth/[action]/route";
 import { POST as postMcp } from "../../app/api/mcp/route";
 import { GET as protectedMetadata } from "../../app/.well-known/oauth-protected-resource/route";
 import { GET as issuerMetadata } from "../../app/.well-known/oauth-authorization-server/route";
+import { backupSchema } from "./backup";
 import { exportAccount, importAccount } from "./backup-server";
 import { liveProjection } from "./embed-server";
 import { changeAchievement, changeConnection, changeEmbed, changeSettings, overview } from "./manage";
@@ -265,17 +266,25 @@ test("full account export includes archived records and safe reminder fields; im
   });
   const initial = await exportAccount(db, uid);
   const deletedId = unique();
-  const backup = { ...initial, history: [...initial.history,
-    { id: deletedId, deletedAt: "2026-11-30T00:00:00.000Z", activity: { name: "Old walk" } },
+  const sleepSummaries = { "2026-11-29": { bedtime: 18000000, wakeTime: 40000000, edited: true, healthConnect: false } };
+  const backup = backupSchema.parse({ ...initial, history: [...initial.history,
+    { id: deletedId, deletedAt: "2026-11-30T00:00:00.000Z", activity: { name: "W".repeat(201), description: "Legacy description", sleepSummaries } },
     { id: other, activity: { name: "Conflict" } },
-  ] };
+  ], achievements: [
+    ...initial.achievements, { id: unique(), name: "Archived milestone", activityId: deletedId, metric: "counts", threshold: 10 },
+  ] });
   const preview = await importAccount(db, uid, backup, "archive", false);
   assert.deepEqual(preview.history.map(item => item.status), ["already present", "will import to archive", "conflict"]);
   await assert.rejects(importAccount(db, uid, backup, "active", true, preview.revision), /Preview it again/);
   await importAccount(db, uid, backup, "archive", true, preview.revision);
   const output = await exportAccount(db, uid);
   assert.equal(output.history.find(item => item.id === deletedId)?.deletedAt, "2026-11-30T00:00:00.000Z");
-  assert.equal(output.achievements[0].name, "Ten logs");
+  assert.ok(output.achievements.some(item => item.name === "Ten logs"));
+  assert.ok(output.achievements.some(item => item.name === "Archived milestone" && item.activityId === deletedId));
+  const archived = output.history.find(item => item.id === deletedId)!.activity;
+  assert.equal(archived.name.length, 201);
+  assert.equal(archived.description, "Legacy description");
+  assert.deepEqual(archived.sleepSummaries, sleepSummaries);
   assert.deepEqual(output.reminders, [{ timeZone: "UTC", lastEvening: "2026-12-01", lastMissed: null }]);
   for (const secretValue of ["private-endpoint", "private-auth", "secretHash", secret]) assert.ok(!JSON.stringify(output).includes(secretValue));
   assert.equal((output.connections as { id: string }[])[0].id, id);

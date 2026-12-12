@@ -56,17 +56,17 @@ export async function importAccount(db: Firestore, uid: string, backup: Backup, 
       occupied.set(doc.id, { deleted, row: row?.success ? row.data : undefined });
     }
     const history = planHistory(backup, occupied, mode);
-    const activeInImport = new Set(history.filter(item => item.status === "will import as active").map(item => item.id));
+    const activitiesInImport = new Set(history.filter(item => item.status.startsWith("will import")).map(item => item.id));
     const achievementActivityIds = [...new Set(backup.achievements.map(item => item.activityId))];
     const activityDocs = achievementActivityIds.length
-      ? await transaction.getAll(...achievementActivityIds.map(id => live.doc(id))) : [];
-    const liveOwned = new Set(activityDocs.filter(doc => doc.get("userId") === uid).map(doc => doc.id));
+      ? await transaction.getAll(...achievementActivityIds.flatMap(id => [live.doc(id), archive.doc(id)])) : [];
+    const ownedActivities = new Set(activityDocs.filter(doc => doc.get("userId") === uid).map(doc => doc.id));
     const existingAchievements = new Set(snapshots.slice(historyIds.length * 2).filter(doc => doc.exists).map(doc => doc.id));
     const seen = new Set<string>();
     const achievements = backup.achievements.map(item => {
       const status = seen.has(item.id) ? "duplicate in file"
         : existingAchievements.has(item.id) ? "already present or conflict"
-          : !liveOwned.has(item.activityId) && !activeInImport.has(item.activityId) ? "activity unavailable"
+          : !ownedActivities.has(item.activityId) && !activitiesInImport.has(item.activityId) ? "activity unavailable"
             : "will import";
       seen.add(item.id);
       return { id: item.id, name: item.name, status };

@@ -5,7 +5,8 @@ import { activeDates, achievementSchema, date, id } from "./schema";
 
 const safeNumber = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const savedActivity = z.object({
-  name: z.string().trim().min(1).max(200),
+  name: z.string().min(1),
+  description: z.string().optional(),
   sleepSummaries: z.record(date, z.object({
     bedtime: z.number().int(), wakeTime: z.number().int(),
     breaks: z.array(z.number().int()).optional(),

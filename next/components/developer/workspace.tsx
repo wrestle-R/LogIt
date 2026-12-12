@@ -161,11 +161,12 @@ function WorkspaceBody({ user, demo, identityError }: { user?: User | null; demo
     });
     const seen = new Set<string>();
     const imported: Overview["achievements"] = [];
+    const archivedIds = new Set(nextArchive.map(row => row.id));
     const achievements = input.backup.achievements.map(item => {
       const activity = next.get(item.activityId);
       const status = seen.has(item.id) ? "duplicate in file" : current?.achievements.some(existing => existing.id === item.id)
-        ? "already present or conflict" : activity ? "will import" : "activity unavailable";
-      if (status === "will import") imported.push({ ...item, status: achievementProgress(activity!, item) });
+        ? "already present or conflict" : activity || archivedIds.has(item.activityId) ? "will import" : "activity unavailable";
+      if (status === "will import") imported.push({ ...item, status: activity ? achievementProgress(activity, item) : null });
       seen.add(item.id);
       return { id: item.id, name: item.name, status };
     });
