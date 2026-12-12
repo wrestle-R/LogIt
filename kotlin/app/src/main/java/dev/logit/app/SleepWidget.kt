@@ -75,7 +75,7 @@ class SleepWidget : BaseWidget() {
                     .putExtra("trackingScreen", "sleep")
                     .putExtra("sleepDay", dates.getOrNull(latest)?.toString())
                     .putExtra("widgetOwner", owner)
-            val open = PendingIntent.getActivity(context, id,
+            val open = if (id == AppWidgetManager.INVALID_APPWIDGET_ID) null else PendingIntent.getActivity(context, id,
                 openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val metrics = context.resources.displayMetrics
@@ -111,9 +111,9 @@ class SleepWidget : BaseWidget() {
             val chart = !config.optBoolean("simple") && recordedMinutes != null && width >= 128 &&
                 height >= maxOf(detailHeight, 77 * fontScale + 39) &&
                 (width >= 208 || height >= 2.05 * width)
-            val wide = !chart && width >= 226 * fontScale && height >= 44 * fontScale
-            val showInterval = wide || height >= detailHeight
-            val tight = !wide && height < 48 * fontScale
+            val wide = !chart && width >= 240 * fontScale && height >= 62 * fontScale
+            val showInterval = wide || height >= maxOf(98 * fontScale, 100f)
+            val tight = !wide && height < 56 * fontScale
             val valueSize = when {
                 tight || recordedMinutes == null -> 15f
                 wide || height >= 76 * fontScale -> 27f
@@ -121,8 +121,9 @@ class SleepWidget : BaseWidget() {
             }
             return RemoteViews(context.packageName, if (wide) R.layout.widget_sleep_wide else R.layout.widget_sleep).apply {
                 setInt(R.id.sleep_widget_root, "setBackgroundResource",
-                    if (light) R.drawable.widget_bg_light else R.drawable.widget_bg)
+                    if (light) R.drawable.sleep_bg_light else R.drawable.sleep_bg)
                 setTextViewText(R.id.sleep_widget_title, title)
+                setContentDescription(R.id.sleep_widget_title, title)
                 setTextColor(R.id.sleep_widget_title, accent)
                 setViewVisibility(R.id.sleep_widget_title, if (tight) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.sleep_widget_duration, if (tight && recordedMinutes != null) if (longest) "Best $value" else "Sleep $value" else value)
@@ -130,7 +131,8 @@ class SleepWidget : BaseWidget() {
                     if (recordedMinutes != null) "$title, $value, $goalStatus" else "$title, $value")
                 setTextColor(R.id.sleep_widget_duration, foreground)
                 setTextViewTextSize(R.id.sleep_widget_duration, TypedValue.COMPLEX_UNIT_SP, valueSize)
-                setTextViewText(R.id.sleep_widget_status, interval)
+                setTextViewText(R.id.sleep_widget_status,
+                    if (chart && goal != null && width > 245 * fontScale) "$interval · ${formatUsageMinutes(goal)} goal" else interval)
                 setTextColor(R.id.sleep_widget_status, muted)
                 setViewVisibility(R.id.sleep_widget_status, if (showInterval) View.VISIBLE else View.GONE)
                 val showProgress = recordedMinutes != null && goal != null && showInterval
@@ -152,7 +154,7 @@ class SleepWidget : BaseWidget() {
                         })
                     }
                 }
-                if (id != AppWidgetManager.INVALID_APPWIDGET_ID) setOnClickPendingIntent(R.id.sleep_widget_root, open)
+                if (open != null) setOnClickPendingIntent(R.id.sleep_widget_root, open)
             }
         }
     }

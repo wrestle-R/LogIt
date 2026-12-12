@@ -25,6 +25,7 @@ object WidgetLogging {
             Widgets.refresh(context)
             return
         }
+        if (config.optBoolean("openOnly")) return
         val selected = Widgets.selectedIds(config)
         if (habitId !in selected) return
         val habit = Store.habitsFor(owner).find { it.id == habitId } ?: run {

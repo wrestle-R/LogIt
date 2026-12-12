@@ -322,9 +322,8 @@ internal object PhoneTracking {
                 val summary = timeline.sleep(day, sleep.schedule, zone, maxOf(sleep.since, automaticSince))
                 if (summary != null) {
                     main.post {
-                        if (Dates.zone == zone && Store.trackingOwner() == owner && automaticEnabled(owner) && sleep(owner) == sleep &&
-                            Store.habits.find { it.id == sleep.activityId }?.sleepSummaries?.get(dayKey) != summary
-                        ) saveSummary(owner, sleep.activityId, dayKey, summary)
+                        if (Dates.zone == zone && Store.trackingOwner() == owner && automaticEnabled(owner) && sleep(owner) == sleep)
+                            saveSummary(owner, sleep.activityId, dayKey, summary)
                     }
                 }
             }

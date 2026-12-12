@@ -85,7 +85,7 @@ class PhoneTrackingActivity : ComponentActivity() {
             val owner = Store.trackingOwner()
             if (owner != null) PhoneTracking.sleep(owner)?.let { sleepSetup(owner, it) }
         }
-        if (screen == "sleep" && intent.hasExtra("activityName")) {
+        if (screen == "sleep" && intent.getStringExtra("activityName") != null) {
             val owner = Store.trackingOwner()
             if (owner != null && PhoneTracking.sleep(owner) == null) sleepSetup(owner, null)
             intent.removeExtra("activityName")
@@ -598,7 +598,12 @@ class PhoneTrackingActivity : ComponentActivity() {
                     record.healthConnect -> "Health Connect"
                     else -> "Phone estimate"
                 }
-                addView(label(source + if (settings.met(record)) " · Goal met" else "", 13f, Theme.muted))
+                val status = when {
+                    settings.met(record) -> if (settings.uninterruptedGoal != null) "Both goals met" else "Goal met"
+                    settings.uninterruptedGoal != null && record.minutes >= settings.goalMinutes -> "Total goal met"
+                    else -> "Saved to history"
+                }
+                addView(label("$source · $status", 13f, Theme.muted))
             } else {
                 addView(label("No sleep recorded", 22f).apply { typeface = Theme.semibold })
                 addView(label(settings.goalLabel, 13f, Theme.muted))
@@ -756,7 +761,7 @@ class PhoneTrackingActivity : ComponentActivity() {
             }
             val h = input("Hours", initial / 60)
             val m = input("Minutes", initial % 60)
-            form.addView(group)
+            form.addView(group, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             return group to {
                 val hours = h.text.toString().toIntOrNull()
                 val minutes = m.text.toString().toIntOrNull()
@@ -765,7 +770,7 @@ class PhoneTrackingActivity : ComponentActivity() {
             }
         }
         val (_, readTotal) = goalFields("Total sleep", initialGoal)
-        val toggle = quietAction("") {}
+        val toggle = quietAction("") {}.apply { setTextColor(Theme.text) }
         form.addView(toggle, LinearLayout.LayoutParams(-1, dp(48)))
         val (second, readSecond) = goalFields("Longest uninterrupted stretch", settings?.uninterruptedGoal ?: initialGoal)
         val hint = label("", 13f, Theme.muted)
@@ -827,10 +832,11 @@ class PhoneTrackingActivity : ComponentActivity() {
 
     private fun editNight(owner: String, habit: Habit, day: LocalDate, current: SleepSummary?, schedule: SleepSchedule) {
         val form = form()
-        form.addView(label("Enter times in order. Use the date you woke up.", 13f, Theme.muted))
+        form.addView(label("Use 24-hour time, like 05:15. Add a row for each stretch, starting with the first.", 13f, Theme.muted))
         val rows = form()
         form.addView(rows)
         val entries = mutableListOf<Pair<EditText, EditText>>()
+        val removeButtons = mutableListOf<View>()
         val preview = label("", 14f, sleepGoalColor()).apply { typeface = Theme.semibold }
         fun night(): SleepSummary? {
             return manualNight(day, entries.map { (bed, wake) ->
@@ -840,6 +846,11 @@ class PhoneTrackingActivity : ComponentActivity() {
             }, Dates.zone)
         }
         fun update() {
+            entries.forEachIndexed { i, (bed, wake) ->
+                bed.contentDescription = "Stretch ${i + 1}, asleep"
+                wake.contentDescription = "Stretch ${i + 1}, awake"
+                removeButtons[i].contentDescription = "Remove stretch ${i + 1}"
+            }
             preview.text = night()?.let {
                 "${formatUsageMinutes(it.minutes)} total · ${formatUsageMinutes(it.uninterruptedMinutes)} uninterrupted"
             }.orEmpty()
@@ -856,17 +867,20 @@ class PhoneTrackingActivity : ComponentActivity() {
                     hint = "HH:mm"
                     setHintTextColor(Theme.muted)
                     setSelectAllOnFocus(true)
+                    setOnFocusChangeListener { _, focused ->
+                        if (!focused) readTime(this)?.let { setText(it.format(inputTime)) }
+                    }
                     doAfterTextChanged { update() }
                 }
             }
             val entry = time("Asleep", start) to time("Awake", end)
             entries.add(entry)
-            row.addView(quietAction("×") {
+            val remove = quietAction("×") {
                 if (entries.size > 1) {
-                    rows.removeView(row)
+                    removeButtons.removeAt(rows.indexOfChild(row))
                     entries.remove(entry)
-                    rows.getChildAt(0).let { (it as LinearLayout).getChildAt(2).visibility =
-                        if (entries.size == 1) View.GONE else View.VISIBLE }
+                    rows.removeView(row)
+                    if (entries.size == 1) removeButtons.first().visibility = View.GONE
                     update()
                 }
             }.apply {
@@ -874,9 +888,11 @@ class PhoneTrackingActivity : ComponentActivity() {
                 contentDescription = "Remove sleep stretch"
                 setPadding(0, 0, 0, 0)
                 visibility = if (entries.size == 1) View.GONE else View.VISIBLE
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }
+            removeButtons.add(remove)
+            row.addView(remove, LinearLayout.LayoutParams(dp(48), dp(48)))
             rows.addView(row)
-            if (entries.size > 1) (rows.getChildAt(0) as LinearLayout).getChildAt(2).visibility = View.VISIBLE
+            if (entries.size > 1) removeButtons.first().visibility = View.VISIBLE
             update()
         }
         if (current == null) addRow(schedule.bedtime.format(inputTime), schedule.wakeTime.format(inputTime))

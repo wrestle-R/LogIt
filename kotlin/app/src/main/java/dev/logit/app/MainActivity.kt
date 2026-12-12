@@ -56,7 +56,7 @@ class MainActivity : Activity() {
         PhoneTracking.syncSleep()
         AppUpdates.refresh(this) { render() }
         reviewUpdateIntent()
-        UpdateNotifications.offer(this)
+        if (Store.ready && Store.habits.isNotEmpty()) UpdateNotifications.offer(this)
         checkHealth(force = true)
         healthScope.launch {
             while (isActive) {
@@ -199,7 +199,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(dp(80), dp(44)),
         )
         if (Store.ready) {
-            val more = icon("⋯", "Settings", bordered = true) { settings() }
+            val more = iconAction(R.drawable.ic_settings, "Settings", bordered = true) { settings() }
             header.addView(more, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
         }
         root.addView(header)
@@ -225,25 +225,30 @@ class MainActivity : Activity() {
                 )
             }
         section.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        val addButton = button("+ Add activity") { add() }
+        val addButton = button(if (resources.configuration.fontScale > 1.3f) "+ Add" else "+ Add activity") { add() }
                 .apply {
                     textSize = 14f
                     setPadding(dp(14), 0, dp(14), 0)
                     stateListAnimator = null
                 }
-        section.addView(addButton, LinearLayout.LayoutParams(-2, dp(44)))
+        addButton.contentDescription = "Add activity"
+        section.addView(addButton, LinearLayout.LayoutParams(-2, -2))
         root.addView(section)
         val wrappedYear = releasedWrappedYear(java.time.LocalDate.parse(Dates.today()))
         val wrappedOwner = Store.trackingOwner() ?: "demo"
         val wrappedSeen = getSharedPreferences("wrapped", MODE_PRIVATE).getBoolean("seen:$wrappedOwner:$wrappedYear", false)
-        if (!wrappedSeen && hasWrappedData(Store.habits, wrappedYear)) root.addView(quietAction("Your $wrappedYear Wrapped\nYour year. One story.") {
-            startActivity(Intent(this, WrappedActivity::class.java))
-        }.apply {
-            setPadding(dp(14), dp(9), dp(14), dp(9))
-            minimumHeight = dp(56)
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setTextColor(WrappedPrint.ink)
-            background = Theme.shape(WrappedPrint.orange, dp(4).toFloat())
+        if (!wrappedSeen && hasWrappedData(Store.habits, wrappedYear)) root.addView(row().apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = Theme.shape(WrappedPrint.orange, dp(12).toFloat())
+            isFocusable = true
+            contentDescription = "Open your $wrappedYear Wrapped"
+            setOnClickListener { startActivity(Intent(this@MainActivity, WrappedActivity::class.java)) }
+            addView(label("Your $wrappedYear Wrapped", 17f, WrappedPrint.ink).apply {
+                typeface = Theme.semibold
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("↗", 20f, WrappedPrint.ink).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            })
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         if (Store.hasPendingDeletes()) root.addView(label("Deleting activity…", 14f, Theme.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -396,6 +401,10 @@ class MainActivity : Activity() {
                     tag = h.id
                 }
             val top = row()
+            top.addView(View(this).apply {
+                background = Theme.shape(Theme.colors[h.color.coerceIn(Theme.colors.indices)], dp(3).toFloat())
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(11), dp(11)).apply { marginEnd = dp(8) })
             top.addView(
                 LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -704,7 +713,10 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun add() = editActivity()
+    private fun add() = editActivity(reveal = { id ->
+        focus = id
+        render()
+    })
 
     private fun reviewUpdateIntent() {
         if (!intent.getBooleanExtra("reviewUpdate", false)) return
@@ -758,6 +770,10 @@ class MainActivity : Activity() {
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 setTextColor(Theme.text)
                 textSize = 15f
+                if (title == "Sign out") {
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_sign_out, 0)
+                    compoundDrawableTintList = android.content.res.ColorStateList.valueOf(Theme.muted)
+                }
             }, LinearLayout.LayoutParams(-1, -2))
         }
         dialog.show()

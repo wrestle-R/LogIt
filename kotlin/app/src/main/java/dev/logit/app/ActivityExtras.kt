@@ -41,6 +41,7 @@ private fun Activity.inlineErrorLabel() = label("", 12f, Theme.destructive).appl
 fun Activity.editActivity(
     habit: Habit? = null,
     initialName: String = "",
+    reveal: ((String) -> Unit)? = null,
     onCreated: ((String) -> Unit)? = null,
 ) {
     fun input(hintText: String, initial: String, type: Int) = EditText(this).apply {
@@ -145,8 +146,8 @@ fun Activity.editActivity(
 
     val automated = habit != null && owner != null && habit.id in PhoneTracking.automatedActivities(owner)
     if (!automated && onCreated == null) {
-        val routes = listOf("sleep", "health", "apps", "limits")
-        val routeNames = arrayOf("Sleep", "Health Connect", "App use", "Screen time")
+        val routes = listOf("health", "apps", "limits")
+        val routeNames = arrayOf("Health Connect", "App use", "Screen time")
         fun launch(route: String) {
             dialog.dismiss()
             openTracking(route, habit?.id, name.text.toString().trim())
@@ -209,7 +210,10 @@ fun Activity.editActivity(
         val done: (String?, String?) -> Unit = { id, problem ->
             if (problem == null) {
                 dialog.dismiss()
-                if (id != null) onCreated?.invoke(id)
+                if (id != null) {
+                    onCreated?.invoke(id)
+                    reveal?.invoke(id)
+                }
                 if (goal != null && onCreated == null && healthGoals.isEmpty()) GoalReminders.offer(this)
             } else {
                 saving = false
@@ -326,7 +330,7 @@ fun Activity.backdate(habit: Habit, includeToday: Boolean = false) {
         .setView(fields)
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Add log") { _, _ ->
-            if (includeToday && Store.habits.any { it.id == habit.id && it.count(day.toString()) > 0 }) {
+            if (includeToday && Store.trackingOwner()?.let { habit.id in PhoneTracking.automatedActivities(it) } == true && Store.habits.any { it.id == habit.id && it.count(day.toString()) > 0 }) {
                 Toast.makeText(this, "${habit.name} already logged for ${dateValue.text}", Toast.LENGTH_SHORT).show()
                 return@setPositiveButton
             }

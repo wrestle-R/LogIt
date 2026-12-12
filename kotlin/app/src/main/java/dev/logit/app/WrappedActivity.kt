@@ -751,7 +751,7 @@ class WrappedActivity : Activity() {
                 Section.SLEEP -> {
                     val sleep = checkNotNull(recap.sleep)
                     title(if (sleep.nights == 1) "A night for the record" else "Your nights in numbers")
-                    fun duration(minutes: Int) = "${minutes / 60}h ${minutes % 60}m"
+                    fun duration(minutes: Int) = formatUsageMinutes(minutes)
                     fun spoken(minutes: Int) = "${quantity(minutes / 60, "hour")} ${quantity(minutes % 60, "minute")}"
                     val same = sleep.shortest.minutes == sleep.longest.minutes
                     content.addView(stack().apply {
@@ -786,7 +786,7 @@ class WrappedActivity : Activity() {
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                     val best = sleep.uninterrupted
                     lineText("Longest stretch · ${duration(best.minutes)}", 19f, ink, bold = true)
-                    lineText(date(best.day) + if (best.ties > 1) " · Earliest of ${best.ties} ties" else "", 14f, muted)
+                    if (best != sleep.longest) lineText(date(best.day) + if (best.ties > 1) " · Earliest of ${best.ties} ties" else "", 14f, muted)
                     if (sleep.nights > 1) lineText("Average night · ${duration(sleep.averageMinutes)}", 16f, ink, bold = true)
                     if (sleep.splitNights > 0) lineText("Awake time excluded on ${quantity(sleep.splitNights, "night")}", 13f, muted)
                     val estimateNote = if (sleep.estimated > 0) " · Includes estimates" else ""

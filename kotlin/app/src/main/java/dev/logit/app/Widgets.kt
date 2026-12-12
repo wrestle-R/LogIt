@@ -124,12 +124,13 @@ object Widgets {
                 return
             }
         }
-        val views = create(
-            c, info, id,
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300),
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180),
-            owner,
-        )
+        val sleep = info.provider.className == SleepWidget::class.java.name
+        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, if (sleep) 144 else 300)
+        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, if (sleep) 72 else 180)
+        val portrait = create(c, info, id, width,
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height), owner)
+        val views = if (!sleep) portrait else RemoteViews(create(c, info, id,
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width), height, owner), portrait)
         if (Store.trackingOwner() == owner) m.updateAppWidget(id, views)
     }
 
@@ -233,7 +234,7 @@ object Widgets {
                 val row =
                     RemoteViews(
                         c.packageName,
-                        if (quick && cellHeight >= 112)
+                        if (quick && cellHeight >= 112 && !config.optBoolean("hideCounts"))
                             R.layout.widget_quick_tall
                         else if (quick) R.layout.widget_quick_compact
                         else if (hs.size > 1) R.layout.widget_list_row
@@ -258,7 +259,7 @@ object Widgets {
                     })
                     row.setViewVisibility(
                         R.id.quick_hint,
-                        if (height < 100) View.GONE else View.VISIBLE,
+                        if (cellHeight < 70 * fontScale) View.GONE else View.VISIBLE,
                     )
                     row.setInt(R.id.quick_log, "setColorFilter", if (light) fg else Theme.colors[h.color.coerceIn(Theme.colors.indices)])
                     row.setTextColor(R.id.quick_hint, muted)

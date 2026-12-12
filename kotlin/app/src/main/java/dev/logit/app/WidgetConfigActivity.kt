@@ -232,15 +232,18 @@ class WidgetConfigActivity : Activity() {
         val manager = AppWidgetManager.getInstance(this)
         val widgetOptions = if (creating) Bundle() else manager.getAppWidgetOptions(id)
         val previewHeight = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-            .takeIf { it > 0 }?.coerceIn(60, 240) ?: if (kind == "quick") 160 else 180
-        val preview = FrameLayout(this)
-        root.addView(preview, previewIndex, LinearLayout.LayoutParams(-1, dp(previewHeight)).apply { topMargin = dp(12); bottomMargin = dp(12) })
+            .takeIf { it > 0 }?.coerceIn(60, 240) ?: if (kind == "quick") 112 else 180
+        val preview = FrameLayout(this).apply {
+            background = Theme.shape(Theme.controlBorder, dp(26).toFloat())
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        root.addView(preview, previewIndex, LinearLayout.LayoutParams(-1, dp(previewHeight + 16)).apply { topMargin = dp(12); bottomMargin = dp(12) })
         root.addView(label("Resize on your home screen to show more. You can change these settings anytime.", 13f, Theme.muted))
         val refreshPreview = {
             preview.removeAllViews()
             preview.post {
                 if (preview.width > 0) {
-                    val width = (preview.width / resources.displayMetrics.density).toInt()
+                    val width = ((preview.width - preview.paddingLeft - preview.paddingRight) / resources.displayMetrics.density).toInt()
                     val widgetWidth = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
                         .takeIf { it > 0 }?.coerceAtMost(width) ?: width
                     val view = Widgets.preview(
@@ -406,6 +409,7 @@ class ChoiceView(
 
     fun setDisplayedLabel(text: String) {
         if (labelView.text.toString() != text) labelView.text = text
+        contentDescription = "$pickerTitle, $text"
     }
 
     private fun openDropdown() {
