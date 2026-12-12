@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import type { User } from "firebase/auth";
-import { useCallback, useEffect, useState } from "react";
+import { Activity as PanelActivity, useCallback, useEffect, useState } from "react";
 import { Archive, ArrowLeft, FlaskConical, LayoutGrid, Moon, Plug, Sun, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { backupZip, planHistory, type Backup, type DeletedMode } from "@/lib/developer/backup";
@@ -207,14 +207,14 @@ function WorkspaceBody({ user, demo, identityError }: { user?: User | null; demo
         <Button size="sm" variant="outline" onClick={() => setDismissed(true)}>Keep {data.timeZone}</Button></div>
       </div>}
       <nav aria-label="Developer tools sections" className="dev-nav">
-        {tabs.map(([id, label, Icon]) => <a key={id} href={"#" + id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}><Icon size={17} />{label}</a>)}
+        {tabs.map(([id, label, Icon]) => <a key={id} href={"#" + id} aria-current={tab === id ? "page" : undefined}><Icon size={17} />{label}</a>)}
       </nav>
       <div className="dev-content">
-        {tab === "embeds" && <GalleryPanel overview={data} demo={demo} save={demo ? saveDemoEmbed : input => save("embeds", input)} />}
-        {tab === "achievements" && <AchievementsPanel overview={data} change={demo ? changeDemoAchievement : input => save("achievements", input)} />}
-        {tab === "sandbox" && <SandboxPanel timeZone={data.timeZone} />}
-        {tab === "connections" && <ConnectionsPanel overview={data} demo={demo} change={demo ? changeDemoConnection : input => save("connections", input)} reload={reload} />}
-        {tab === "data" && <DataPanel demo={demo} download={download} upload={upload} />}
+        <PanelActivity mode={tab === "embeds" ? "visible" : "hidden"}><GalleryPanel overview={data} demo={demo} save={demo ? saveDemoEmbed : input => save("embeds", input)} /></PanelActivity>
+        <PanelActivity mode={tab === "achievements" ? "visible" : "hidden"}><AchievementsPanel overview={data} change={demo ? changeDemoAchievement : input => save("achievements", input)} /></PanelActivity>
+        <PanelActivity mode={tab === "sandbox" ? "visible" : "hidden"}><SandboxPanel timeZone={data.timeZone} /></PanelActivity>
+        <PanelActivity mode={tab === "connections" ? "visible" : "hidden"}><ConnectionsPanel overview={data} demo={demo} change={demo ? changeDemoConnection : input => save("connections", input)} reload={reload} /></PanelActivity>
+        <PanelActivity mode={tab === "data" ? "visible" : "hidden"}><DataPanel demo={demo} download={download} upload={upload} /></PanelActivity>
       </div>
     </>}
   </main>;
