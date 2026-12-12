@@ -214,7 +214,6 @@ fun Activity.editActivity(
                     onCreated?.invoke(id)
                     reveal?.invoke(id)
                 }
-                if (goal != null && onCreated == null && healthGoals.isEmpty()) GoalReminders.offer(this)
             } else {
                 saving = false
                 save.isEnabled = habit != null || name.text.isNotBlank()

@@ -30,15 +30,6 @@ object GoalReminders {
         )
     }
 
-    fun offer(activity: Activity) {
-        if (!enabled() && !Store.prefs.getBoolean(key() + ":asked", false)) settings(activity)
-    }
-
-    fun settings(activity: Activity) {
-        Store.prefs.edit().putBoolean(key() + ":asked", true).apply()
-        activity.startActivity(Intent(activity, DetailsActivity::class.java).putExtra("screen", "reminders"))
-    }
-
     fun time(missed: Boolean): Int = Store.prefs.getInt(key() + ":time:" + missed, if (missed) 540 else 1200)
     fun setTime(missed: Boolean, minutes: Int) {
         Store.prefs.edit().putInt(key() + ":time:" + missed, minutes).apply()
@@ -54,7 +45,7 @@ object GoalReminders {
 
     fun setEnabled(context: Context, value: Boolean) {
         if (owner() == null) return
-        Store.prefs.edit().putBoolean(key(), value).putBoolean(key() + ":asked", true).apply()
+        Store.prefs.edit().putBoolean(key(), value).apply()
         schedule(context)
     }
 
