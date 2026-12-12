@@ -1,4 +1,6 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="dev.logit.app.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:initialLayout="@layout/widget_sleep"
     android:minWidth="144dp"
     android:minHeight="48dp"

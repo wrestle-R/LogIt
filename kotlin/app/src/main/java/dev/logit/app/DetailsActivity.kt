@@ -107,12 +107,12 @@ class DetailsActivity : Activity() {
 
     private fun widgetTypes(root: LinearLayout): View {
         root.addView(label("Pick a layout to configure and add to your home screen.", 14f, Theme.muted))
-        val sleepAvailable = Store.trackingOwner()?.let(PhoneTracking::sleep) != null
         val items = listOf(
             Triple("Quick log", "Compact activity tiles for instant one-tap daily logging.", "quick"),
             Triple("Heatmap", "Recent weeks completion grid at a glance.", "graph"),
             Triple("Heatmap + log", "Completion grid with an overlaid + Log button.", "log"),
-        ) + if (sleepAvailable) listOf(Triple("Sleep", "Your latest sleep and progress toward your goal.", "sleep")) else emptyList()
+            Triple("Sleep", "Total sleep or your longest stretch, with a weekly chart.", "sleep"),
+        )
         val layouts = column().apply { background = null }
         root.addView(layouts)
         items.forEach { (name, subtitle, kind) ->
@@ -135,14 +135,7 @@ class DetailsActivity : Activity() {
                 addView(textCol, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(label("›", 20f, Theme.muted).apply { setPadding(dp(12), 0, 0, 0) })
                 setOnClickListener {
-                    if (kind == "sleep") {
-                        if (!SleepWidget.pin(this@DetailsActivity)) {
-                            Toast.makeText(this@DetailsActivity, "This launcher couldn't add the Sleep widget.", Toast.LENGTH_LONG).show()
-                        }
-                    } else {
-                        startActivity(Intent(this@DetailsActivity, WidgetConfigActivity::class.java).putExtra("pinKind", kind))
-                        finish()
-                    }
+                    startActivity(Intent(this@DetailsActivity, WidgetConfigActivity::class.java).putExtra("pinKind", kind))
                 }
             }
             layouts.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
@@ -157,8 +150,13 @@ class DetailsActivity : Activity() {
             installed.forEach { (id, name) ->
                 val config = Widgets.configFor(id, Store.trackingOwner())
                 val activities = Widgets.selectedIds(config).mapNotNull { habits[it]?.name }
-                val surface = if (config.optString("theme") == "light") "Light" else "Dark"
+                val surface = when (config.optString("theme")) {
+                    "light" -> "Light"
+                    "dark" -> "Dark"
+                    else -> "App theme"
+                }
                 val summary = when {
+                    name == "Sleep" -> "$surface · " + if (config.optBoolean("longest")) "Longest stretch" else "Total sleep"
                     config.length() == 0 -> "Setup needed"
                     activities.isEmpty() -> "Choose activities again"
                     else -> "$surface · ${activities.joinToString(", ")}"
@@ -171,7 +169,7 @@ class DetailsActivity : Activity() {
                         addView(label(name, 15f).apply { typeface = Theme.semibold })
                         addView(label(summary, 13f, Theme.muted))
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(quietAction(if (activities.isEmpty()) "Set up" else "Edit") {
+                    addView(quietAction(if (name != "Sleep" && activities.isEmpty()) "Set up" else "Settings") {
                         startActivity(Intent(this@DetailsActivity, WidgetConfigActivity::class.java)
                             .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id))
                     }.apply {

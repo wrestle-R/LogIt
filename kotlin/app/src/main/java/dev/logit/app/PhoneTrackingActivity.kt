@@ -45,7 +45,6 @@ import kotlinx.coroutines.withContext
 class PhoneTrackingActivity : ComponentActivity() {
     private val screen get() = intent.getStringExtra("trackingScreen") ?: "apps"
     private var selectedDay: LocalDate? = null
-    private var offerWidget = false
     private var scroll: ScrollView? = null
     private val timeLabel = DateTimeFormatter.ofPattern("h:mm a")
     private val inputTime = DateTimeFormatter.ofPattern("HH:mm")
@@ -66,12 +65,10 @@ class PhoneTrackingActivity : ComponentActivity() {
         if (widgetOwner == null || Store.trackingOwner() == widgetOwner) {
             selectedDay = (state?.getString("day") ?: intent.getStringExtra("sleepDay"))?.let(LocalDate::parse)
         }
-        offerWidget = state?.getBoolean("offerWidget") == true
     }
 
     override fun onSaveInstanceState(state: Bundle) {
         state.putString("day", selectedDay?.toString())
-        state.putBoolean("offerWidget", offerWidget)
         super.onSaveInstanceState(state)
     }
 
@@ -83,11 +80,15 @@ class PhoneTrackingActivity : ComponentActivity() {
         healthScope.launch(Dispatchers.IO) { PhoneTracking.run(applicationContext, onReturn = true) }
         PhoneTracking.syncSleep()
         render()
-        maybeOfferWidget()
         intent.getBooleanExtra("editSleepGoal", false).takeIf { it }?.let {
             intent.removeExtra("editSleepGoal")
             val owner = Store.trackingOwner()
             if (owner != null) PhoneTracking.sleep(owner)?.let { sleepSetup(owner, it) }
+        }
+        if (screen == "sleep" && intent.hasExtra("activityName")) {
+            val owner = Store.trackingOwner()
+            if (owner != null && PhoneTracking.sleep(owner) == null) sleepSetup(owner, null)
+            intent.removeExtra("activityName")
         }
         if (screen == "health" || screen == "sleep") {
             if (checksHealth()) refreshHealth(force = true, announce = false)
@@ -280,7 +281,7 @@ class PhoneTrackingActivity : ComponentActivity() {
                 }
                 val target = when {
                     rule == null -> null
-                    metric == HealthMetric.Sleep -> sleep?.let { HealthGoal(metric, it.goalMinutes, null).targetLabel }
+                    metric == HealthMetric.Sleep -> sleep?.goalLabel
                     else -> HealthGoal(metric, rule.target, null).targetLabel
                 }
                 val amount = HealthTracking.todayValue(owner, metric).takeIf { allowed }
@@ -508,7 +509,7 @@ class PhoneTrackingActivity : ComponentActivity() {
     private fun showTracking(root: LinearLayout, owner: String) {
         val sleep = PhoneTracking.sleep(owner)
         root.addCard(card().apply {
-            addView(trackingRow("Sleep", sleep?.let { "${formatUsageMinutes(it.goalMinutes)} minimum" }
+            addView(trackingRow("Sleep", sleep?.goalLabel
                 ?: "Set a sleep goal and view your nights") { openTracking("sleep") })
             addView(trackingRow("Health Connect", "Import steps, workouts, and sleep") { openTracking("health") })
             addView(trackingRow("App time rules", "Log an activity after using an app") { openTracking("apps") })
@@ -565,7 +566,6 @@ class PhoneTrackingActivity : ComponentActivity() {
         }
         val day = selectedDay ?: today
         val record = PhoneTracking.summary(owner, habit, day.toString())
-        val goal = formatUsageMinutes(settings.goalMinutes)
         val dateLabel = DateTimeFormatter.ofPattern("EEE, d MMM")
         val accent = sleepGoalColor()
         val missingSleepAccess = healthAccess?.let { HealthMetric.Sleep.permission !in it } == true
@@ -573,26 +573,35 @@ class PhoneTrackingActivity : ComponentActivity() {
             addView(label(if (day == today) "Last night" else day.format(dateLabel), 14f, Theme.muted))
             if (record != null) {
                 addView(label(formatUsageMinutes(record.minutes), 34f).apply { typeface = Theme.semibold })
-                val reached = record.minutes >= settings.goalMinutes
-                addView(label(if (reached) "Goal met · $goal minimum" else "$goal minimum · ${formatUsageMinutes(settings.goalMinutes - record.minutes)} short",
-                    13f, if (reached) accent else Theme.muted))
-                addView(android.widget.ProgressBar(this@PhoneTrackingActivity, null,
-                    android.R.attr.progressBarStyleHorizontal).apply {
-                    max = settings.goalMinutes
-                    progress = record.minutes.coerceIn(0, max)
-                    progressTintList = android.content.res.ColorStateList.valueOf(accent)
-                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Theme.controlBorder)
-                    contentDescription = "${formatUsageMinutes(record.minutes)} of $goal"
-                }, LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(9); bottomMargin = dp(6) })
+                addView(SleepTimeline(context, record, accent), LinearLayout.LayoutParams(-1, dp(14)).apply {
+                    topMargin = dp(6)
+                    bottomMargin = dp(6)
+                })
+                val awake = ((record.wakeTime - record.bedtime - record.duration) / 60_000L).toInt()
+                val range = "${formatTime(record.bedtime)} – ${formatTime(record.wakeTime)}"
+                addView(label(range + if (awake > 0) " · ${formatUsageMinutes(awake)} awake" else "", 13f, Theme.muted))
+                fun metric(name: String, minutes: Int, target: Int?) {
+                    val value = formatUsageMinutes(minutes)
+                    val status = if (target == null) value else "$value / ${formatUsageMinutes(target)}" +
+                        if (minutes >= target) "  ✓" else ""
+                    addView(LinearLayout(context).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(label(name, 14f), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(label(status, 14f, if (target != null && minutes >= target) accent else Theme.text)
+                            .apply { typeface = Theme.semibold })
+                    })
+                }
+                metric("Total sleep", record.minutes, settings.goalMinutes)
+                metric("Uninterrupted", record.uninterruptedMinutes, settings.uninterruptedGoal)
                 val source = when {
                     record.edited -> "Manual entry"
                     record.healthConnect -> "Health Connect"
                     else -> "Phone estimate"
                 }
-                addView(label("${formatTime(record.bedtime)} – ${formatTime(record.wakeTime)} · $source", 13f, Theme.muted))
+                addView(label(source + if (settings.met(record)) " · Goal met" else "", 13f, Theme.muted))
             } else {
                 addView(label("No sleep recorded", 22f).apply { typeface = Theme.semibold })
-                addView(label("$goal minimum sleep", 13f, Theme.muted))
+                addView(label(settings.goalLabel, 13f, Theme.muted))
                 val detail = when {
                     importEnabled && checkingHealth -> "Checking Health Connect…"
                     importEnabled && healthResult == HealthCheck.UNAVAILABLE -> "Health Connect is unavailable on this phone."
@@ -603,26 +612,14 @@ class PhoneTrackingActivity : ComponentActivity() {
                         "Phone estimates need Usage Access."
                     settings.estimateFromPhone -> "Phone estimates are paused."
                     importEnabled -> "Waiting for a completed sleep session from a connected app."
-                    else -> "Choose a source to record sleep automatically."
+                    else -> "Enter your times below. You can connect a sleep source in Settings."
                 }
                 addView(label(detail, 13f, Theme.muted))
-                if (!canEstimate && AndroidUsage.screenEventsSupported && !checkingHealth) {
-                    val action = when {
-                        !settings.estimateFromPhone -> "Estimate sleep from phone activity"
-                        !AndroidUsage.allowed(this@PhoneTrackingActivity) -> "Allow Usage Access"
-                        else -> "Resume phone estimates"
-                    }
-                    addAction(action) { setSleepEstimates(owner, settings, true) }
-                }
             }
-            addAction(if (record == null) "Add sleep" else if (day != today && history.first().second == null)
-                "Add last night" else "Edit sleep", true) {
-                val addLatest = record != null && day != today && history.first().second == null
-                editNight(owner, habit, if (addLatest) today else day, if (addLatest) null else record, settings.schedule)
+            addAction(if (record == null) "Add sleep" else "Edit sleep", true) {
+                editNight(owner, habit, day, record, settings.schedule)
             }
-            if (!importEnabled && HealthTracking.status(this@PhoneTrackingActivity) == HealthConnectClient.SDK_AVAILABLE) {
-                addAction("Connect sleep source") { healthSleepEditor(owner, settings, null) }
-            }
+            if (day != today) addAction("Last night") { selectedDay = today; render() }
             if (importEnabled && !checkingHealth && healthResult != HealthCheck.UNAVAILABLE) {
                 when {
                     missingSleepAccess -> addAction("Allow sleep access") { requestHealthAccess(HealthMetric.Sleep) }
@@ -640,35 +637,25 @@ class PhoneTrackingActivity : ComponentActivity() {
             recorded.forEachIndexed { index, (date, night) ->
                 if (index > 0) addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)))
                 addView(trackingRow(date.format(dateLabel),
-                    "${formatTime(night.bedtime)} – ${formatTime(night.wakeTime)}",
+                    if (night.breaks.isEmpty()) "${formatTime(night.bedtime)} – ${formatTime(night.wakeTime)}"
+                    else "${night.spans.size} stretches · ${formatUsageMinutes(night.uninterruptedMinutes)} longest",
                     trailing = formatUsageMinutes(night.minutes),
-                    trailingColor = if (night.minutes >= settings.goalMinutes) accent else Theme.text,
+                    trailingColor = if (settings.met(night)) accent else Theme.text,
                 ) { editNight(owner, habit, date, night, settings.schedule) })
             }
-            addAction("Add or edit another night") { chooseSleepDate(owner, habit, settings, history) }
+            addAction("Choose another date") {
+                showThemedDatePicker(day, today) { date ->
+                    editNight(owner, habit, date, PhoneTracking.summary(owner, habit, date.toString()), settings.schedule)
+                }
+            }
         })
         root.addCard(trackingRow("Add Sleep widget", "See your sleep goal on the home screen") { pinWidget() })
-    }
-
-    private fun chooseSleepDate(owner: String, habit: Habit, settings: SleepTracking,
-        recent: List<Pair<LocalDate, SleepSummary?>>) {
-        val dates = (recent.map { it.first } + habit.sleepSummaries.keys.mapNotNull {
-            runCatching { LocalDate.parse(it) }.getOrNull()
-        }).distinct().sortedDescending()
-        val format = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
-        val nights = dates.map { date -> PhoneTracking.summary(owner, habit, date.toString()) }
-        val labels = dates.zip(nights).map { (date, night) ->
-            "${date.format(format)} · ${night?.let { formatUsageMinutes(it.minutes) } ?: "Add entry"}"
-        }.toTypedArray()
-        PrettyDialog.Builder(this).setTitle("Choose a night").setItems(labels) { _, index ->
-            editNight(owner, habit, dates[index], nights[index], settings.schedule)
-        }.setNegativeButton("Cancel", null).show()
     }
 
     private fun sleepSettings(owner: String, settings: SleepTracking) {
         val form = form()
         lateinit var dialog: PrettyDialog
-        form.addView(trackingRow("Sleep goal", "${formatUsageMinutes(settings.goalMinutes)} minimum") {
+        form.addView(trackingRow("Sleep goals", settings.goalLabel) {
             dialog.dismiss()
             sleepSetup(owner, settings)
         })
@@ -700,7 +687,6 @@ class PhoneTrackingActivity : ComponentActivity() {
                 .setMessage("Your sleep history and activity completions will stay.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Stop tracking") { _, _ ->
                     PhoneTracking.saveSleep(owner, null)
-                    offerWidget = false
                     render()
                 }.show()
         })
@@ -753,41 +739,71 @@ class PhoneTrackingActivity : ComponentActivity() {
         val initialName = linked?.name ?: intent.getStringExtra("activityName").orEmpty().ifBlank { "Sleep" }
         val name = if (settings == null) form.field("Activity name", initialName, capitalize = true) else null
         val initialGoal = settings?.goalMinutes ?: SleepTracking.defaultGoalMinutes
-        val hours = form.field("Minimum hours", (initialGoal / 60).toString(), number = true, maxLength = 2)
-        val minutes = form.field("Additional minutes", (initialGoal % 60).toString(), number = true, maxLength = 2)
-        form.addView(label("Shorter nights appear in your history. Your activity logs once when you meet the minimum.", 13f, Theme.muted))
+        fun goalFields(title: String, initial: Int): Pair<LinearLayout, () -> Int?> {
+            val group = form()
+            group.addView(label(title, 14f).apply { typeface = Theme.semibold })
+            val row = LinearLayout(this)
+            group.addView(row)
+            fun input(unit: String, value: Int): EditText {
+                val column = form()
+                row.addView(column, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    if (row.childCount > 0) marginStart = dp(10)
+                })
+                return column.field(unit, value.toString(), number = true, maxLength = 2).apply {
+                    contentDescription = "$title, $unit"
+                    setSelectAllOnFocus(true)
+                }
+            }
+            val h = input("Hours", initial / 60)
+            val m = input("Minutes", initial % 60)
+            form.addView(group)
+            return group to {
+                val hours = h.text.toString().toIntOrNull()
+                val minutes = m.text.toString().toIntOrNull()
+                if (hours == null || minutes == null || minutes !in 0..59) null
+                else (hours * 60 + minutes).takeIf { it in SleepTracking.goalRange }
+            }
+        }
+        val (_, readTotal) = goalFields("Total sleep", initialGoal)
+        val toggle = quietAction("") {}
+        form.addView(toggle, LinearLayout.LayoutParams(-1, dp(48)))
+        val (second, readSecond) = goalFields("Longest uninterrupted stretch", settings?.uninterruptedGoal ?: initialGoal)
+        val hint = label("", 13f, Theme.muted)
+        form.addView(hint)
+        fun showSecond(enabled: Boolean) {
+            second.visibility = if (enabled) View.VISIBLE else View.GONE
+            toggle.text = if (enabled) "Remove uninterrupted goal" else "+ Add uninterrupted goal"
+            hint.text = if (enabled) "Meet both goals to log the night once. Awake time doesn’t count."
+                else "All stretches count toward your total. Shorter nights stay in history."
+        }
+        showSecond(settings?.uninterruptedGoal != null)
+        toggle.setOnClickListener { showSecond(second.visibility != View.VISIBLE) }
         val source = if (settings == null && HealthTracking.status(this) == HealthConnectClient.SDK_AVAILABLE) {
             form.addView(label("Sleep source", 13f, Theme.muted))
-            ChoiceView(this, arrayOf("Health Connect", "Manual entry"), 0, pickerTitle = "Sleep source").also {
+            ChoiceView(this, arrayOf("Manual entry", "Health Connect"), 0, pickerTitle = "Sleep source").also {
                 form.addView(it, LinearLayout.LayoutParams(-1, dp(48)))
             }
         } else null
         val error = form.error()
-        showForm(if (settings == null) "Set up Sleep" else "Sleep goal", form,
-            if (settings == null) "Enable Sleep" else "Save goal") { dialog ->
+        showForm(if (settings == null) "Set up Sleep" else "Sleep goals", form,
+            if (settings == null) "Set up Sleep" else "Save goals") { dialog ->
             val title = name?.text?.toString()?.trim().orEmpty()
-            val fullHours = hours.text.toString().toIntOrNull()
-            val extraMinutes = minutes.text.toString().toIntOrNull()
-            val goal = (fullHours ?: 0) * 60 + (extraMinutes ?: 0)
+            val goal = readTotal()
+            val uninterrupted = if (second.visibility == View.VISIBLE) readSecond() else null
             if (name != null && title.isBlank()) {
                 error.text = "Enter an activity name."
                 return@showForm
             }
-            if (fullHours == null || extraMinutes == null || extraMinutes !in 0..59 || goal !in SleepTracking.goalRange) {
+            if (goal == null || (second.visibility == View.VISIBLE && uninterrupted == null)) {
                 error.text = "Enter a goal between 1 and 16 hours. Minutes must be between 0 and 59."
                 return@showForm
             }
             val save: (String) -> Unit = { id ->
-                PhoneTracking.saveSleep(owner, settings?.copy(goalMinutes = goal) ?:
-                    SleepTracking(id, SleepSchedule(), System.currentTimeMillis(), goal, estimateFromPhone = false))
-                offerWidget = settings == null
+                PhoneTracking.saveSleep(owner, settings?.copy(goalMinutes = goal, uninterruptedGoal = uninterrupted) ?:
+                    SleepTracking(id, SleepSchedule(), System.currentTimeMillis(), goal, estimateFromPhone = false, uninterruptedGoal = uninterrupted))
                 dialog.dismiss()
                 render()
-                if (source?.selectedItemPosition == 0) {
-                    val hasAccess = HealthMetric.Sleep.permission in healthAccess.orEmpty()
-                    enableSleepImport(owner, id)
-                    if (hasAccess) maybeOfferWidget()
-                } else maybeOfferWidget()
+                if (source?.selectedItemPosition == 1) enableSleepImport(owner, id)
             }
             val current = settings?.activityId ?: Store.habitsFor(owner)
                 .firstOrNull { it.name.equals(title, ignoreCase = true) }?.id
@@ -805,41 +821,84 @@ class PhoneTrackingActivity : ComponentActivity() {
         }
     }
 
-    private fun maybeOfferWidget() {
-        if (!offerWidget) return
-        val owner = Store.trackingOwner() ?: return
-        if (PhoneTracking.sleep(owner) == null) return
-        offerWidget = false
-        PrettyDialog.Builder(this).setTitle("Add the Sleep widget?")
-            .setMessage("See your latest sleep and progress toward your goal.")
-            .setNegativeButton("Later", null).setPositiveButton("Add widget") { _, _ -> pinWidget() }.show()
-    }
-
     private fun pinWidget() {
-        if (!SleepWidget.pin(this)) toast("This launcher couldn't add the Sleep widget.")
+        startActivity(Intent(this, WidgetConfigActivity::class.java).putExtra("pinKind", "sleep"))
     }
 
     private fun editNight(owner: String, habit: Habit, day: LocalDate, current: SleepSummary?, schedule: SleepSchedule) {
         val form = form()
-        val bed = form.field("Bedtime (24-hour)", current?.let { formatInputTime(it.bedtime) } ?: schedule.bedtime.format(inputTime))
-        val wake = form.field("Wake time (24-hour)", current?.let { formatInputTime(it.wakeTime) } ?: schedule.wakeTime.format(inputTime))
+        form.addView(label("Enter times in order. Use the date you woke up.", 13f, Theme.muted))
+        val rows = form()
+        form.addView(rows)
+        val entries = mutableListOf<Pair<EditText, EditText>>()
+        val preview = label("", 14f, sleepGoalColor()).apply { typeface = Theme.semibold }
+        fun night(): SleepSummary? {
+            return manualNight(day, entries.map { (bed, wake) ->
+                val start = readTime(bed) ?: return null
+                val end = readTime(wake) ?: return null
+                start to end
+            }, Dates.zone)
+        }
+        fun update() {
+            preview.text = night()?.let {
+                "${formatUsageMinutes(it.minutes)} total · ${formatUsageMinutes(it.uninterruptedMinutes)} uninterrupted"
+            }.orEmpty()
+        }
+        fun addRow(start: String, end: String) {
+            val row = LinearLayout(this).apply { gravity = Gravity.BOTTOM }
+            fun time(title: String, initial: String): EditText {
+                val column = form()
+                row.addView(column, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    if (row.childCount > 0) marginStart = dp(8)
+                })
+                return column.field(title, initial, maxLength = 5).apply {
+                    inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME
+                    hint = "HH:mm"
+                    setHintTextColor(Theme.muted)
+                    setSelectAllOnFocus(true)
+                    doAfterTextChanged { update() }
+                }
+            }
+            val entry = time("Asleep", start) to time("Awake", end)
+            entries.add(entry)
+            row.addView(quietAction("×") {
+                if (entries.size > 1) {
+                    rows.removeView(row)
+                    entries.remove(entry)
+                    rows.getChildAt(0).let { (it as LinearLayout).getChildAt(2).visibility =
+                        if (entries.size == 1) View.GONE else View.VISIBLE }
+                    update()
+                }
+            }.apply {
+                textSize = 21f
+                contentDescription = "Remove sleep stretch"
+                setPadding(0, 0, 0, 0)
+                visibility = if (entries.size == 1) View.GONE else View.VISIBLE
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            rows.addView(row)
+            if (entries.size > 1) (rows.getChildAt(0) as LinearLayout).getChildAt(2).visibility = View.VISIBLE
+            update()
+        }
+        if (current == null) addRow(schedule.bedtime.format(inputTime), schedule.wakeTime.format(inputTime))
+        else current.spans.forEach { addRow(formatInputTime(it.start), formatInputTime(it.end)) }
+        form.addView(quietAction("+ Add another stretch") {
+            addRow("", "")
+            entries.last().first.requestFocus()
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        form.addView(preview)
         val error = form.error()
         showForm("Sleep for ${day.format(DateTimeFormatter.ofPattern("d MMM"))}", form, "Save sleep") { dialog ->
-            val start = readTime(bed)
-            val end = readTime(wake)
-            if (start == null || end == null || overnightMinutes(start, end) !in 1..960) {
-                error.text = "Enter valid sleep hours in HH:mm."
+            val value = night()
+            if (value == null) {
+                error.text = "Use 24-hour times like 05:15. Check for overlaps or a night longer than 16 hours."
                 return@showForm
             }
-            val bedDate = if (start >= end) day.minusDays(1) else day
-            val from = bedDate.atTime(start).atZone(Dates.zone).toInstant().toEpochMilli()
-            val to = day.atTime(end).atZone(Dates.zone).toInstant().toEpochMilli()
-            if (to > System.currentTimeMillis()) {
+            if (value.wakeTime > System.currentTimeMillis()) {
                 error.text = "Wake time must have already passed."
                 return@showForm
             }
             selectedDay = day
-            PhoneTracking.saveSummary(owner, habit.id, day.toString(), SleepSummary(from, to, edited = true))
+            PhoneTracking.saveSummary(owner, habit.id, day.toString(), value)
             dialog.dismiss()
             render()
         }
@@ -1265,7 +1324,9 @@ class PhoneTrackingActivity : ComponentActivity() {
     }
 
     private fun readTime(field: EditText): LocalTime? = runCatching {
-        LocalTime.parse(field.text.toString().trim(), DateTimeFormatter.ofPattern("H:mm")
+        val raw = field.text.toString().trim()
+        val text = if (raw.length in 3..4 && raw.all(Char::isDigit)) raw.dropLast(2) + ":" + raw.takeLast(2) else raw
+        LocalTime.parse(text, DateTimeFormatter.ofPattern("H:mm")
             .withResolverStyle(java.time.format.ResolverStyle.STRICT))
     }.getOrNull()
 

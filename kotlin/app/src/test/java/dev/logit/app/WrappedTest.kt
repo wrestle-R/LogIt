@@ -155,7 +155,9 @@ class WrappedTest {
             )),
         ), LocalDate.parse("2024-01-06"), nowMillis = first + 5 * day)
         assertEquals(listOf(2024, 2023), history.years)
-        assertEquals(WrappedSleep(3, 420, 1, 1, 1, WrappedSleepNight(LocalDate.parse("2024-01-02"), 360, 1), WrappedSleepNight(LocalDate.parse("2024-01-01"), 480, 1)), history.recap(2024).sleep)
+        assertEquals(WrappedSleep(3, 420, 1, 1, 1, WrappedSleepNight(LocalDate.parse("2024-01-02"), 360, 1), WrappedSleepNight(LocalDate.parse("2024-01-01"), 480, 1),
+            WrappedSleepNight(LocalDate.parse("2024-01-01"), 480, 1), 0,
+            listOf(8L, 6L, 7L).map { it * 3_600_000L to it * 3_600_000L }), history.recap(2024).sleep)
         assertEquals(1, history.recap(2023).sleep?.nights)
     }
 

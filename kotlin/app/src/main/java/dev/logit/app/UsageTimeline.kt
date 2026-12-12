@@ -23,7 +23,7 @@ internal data class SleepSchedule(
     val wakeTime: LocalTime = LocalTime.of(7, 0),
 )
 
-internal data class SleepEstimate(val bedtime: Long, val wakeTime: Long)
+internal typealias SleepEstimate = SleepSummary
 
 /** Reduces Android events to time on screen, without double-counting simultaneous apps. */
 internal class UsageTimeline(samples: List<UsageSample>, private val until: Long) {
@@ -120,13 +120,24 @@ internal class UsageTimeline(samples: List<UsageSample>, private val until: Long
         val earliestWake = wake.minusHours(4).toInstant().toEpochMilli()
         val latestWake = wake.plusHours(5).toInstant().toEpochMilli()
         val midpoint = (bed.toInstant().toEpochMilli() + wake.toInstant().toEpochMilli()) / 2
-        return interactions.asSequence().filter { it in earliestWake..latestWake }.mapNotNull { end ->
+        val parts = interactions.mapNotNull { end ->
             val start = restStarts[end] ?: return@mapNotNull null
-            if (start !in earliestBed..latestBed || midpoint !in start..end ||
-                interruptions.any { it in start..end } ||
-                end - start !in minimumRest..maximumRest || until - end < Duration.ofMinutes(5).toMillis()
-            ) null else SleepEstimate(start, end)
-        }.maxByOrNull { it.wakeTime - it.bedtime }
+            if (start < earliestBed || end > latestWake || until - end < 5 * 60_000L ||
+                end - start !in 30 * 60_000L..maximumRest) null else SleepSpan(start, end)
+        }
+        var best: SleepSummary? = null
+        for ((index, first) in parts.withIndex()) {
+            if (first.start > latestBed || first.start > midpoint) break
+            for (last in index..parts.lastIndex) {
+                val end = parts[last].end
+                if (last > index && parts[last].start - parts[last - 1].end > sleepBreakLimit) break
+                if (end - first.start > maximumRest || interruptions.any { it in first.start..end }) break
+                if (end < maxOf(midpoint, earliestWake)) continue
+                val night = SleepSummary.combine(parts.subList(index, last + 1))
+                if (night.duration >= minimumRest && night.duration > (best?.duration ?: 0L)) best = night
+            }
+        }
+        return best
     }
 
     private companion object {

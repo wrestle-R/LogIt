@@ -750,7 +750,7 @@ class WrappedActivity : Activity() {
                 }
                 Section.SLEEP -> {
                     val sleep = checkNotNull(recap.sleep)
-                    title(if (sleep.nights == 1) "A night for the record" else "The long and short of sleep")
+                    title(if (sleep.nights == 1) "A night for the record" else "Your nights in numbers")
                     fun duration(minutes: Int) = "${minutes / 60}h ${minutes % 60}m"
                     fun spoken(minutes: Int) = "${quantity(minutes / 60, "hour")} ${quantity(minutes % 60, "minute")}"
                     val same = sleep.shortest.minutes == sleep.longest.minutes
@@ -758,12 +758,18 @@ class WrappedActivity : Activity() {
                         tag = "story-art"
                         setPadding(dp(16), dp(16), dp(16), dp(16))
                         setBackgroundColor(WrappedPrint.paper)
-                        addView(label(if (sleep.nights == 1) "Your one recorded night" else "Longest recorded sleep", 14f, WrappedPrint.ink))
+                        addView(label(if (sleep.nights == 1) "Total time asleep" else "Longest night", 14f, WrappedPrint.ink))
                         addView(label(duration(sleep.longest.minutes), 52f, 0xff4a3577.toInt()).apply {
                             typeface = posterTypeface
                             contentDescription = spoken(sleep.longest.minutes)
                         })
                         addView(label("${date(sleep.longest.day)}${if (sleep.longest.ties > 1) " · Earliest of ${quantity(sleep.longest.ties, "tied night")}" else ""}", 14f, WrappedPrint.ink))
+                        if (sleep.chart.size > 1) {
+                            addView(NightChart(context, sleep.chart), LinearLayout.LayoutParams(-1, dp(58)).apply {
+                                topMargin = dp(10)
+                            })
+                            addView(label("Last ${sleep.chart.size} saved nights · Dark bars show the longest stretch", 12f, WrappedPrint.ink))
+                        }
                         if (sleep.nights > 1 && same) addView(label("All saved nights round to this duration.", 14f, WrappedPrint.ink))
 
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -778,7 +784,11 @@ class WrappedActivity : Activity() {
                         addView(label("${date(sleep.shortest.day)}${if (sleep.shortest.ties > 1) " · Earliest of ${quantity(sleep.shortest.ties, "tied night")}" else ""}", 13f, WrappedPrint.ink))
 
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-                    if (sleep.nights > 1) lineText("Average saved duration · ${duration(sleep.averageMinutes)}", 17f, ink, bold = true)
+                    val best = sleep.uninterrupted
+                    lineText("Longest stretch · ${duration(best.minutes)}", 19f, ink, bold = true)
+                    lineText(date(best.day) + if (best.ties > 1) " · Earliest of ${best.ties} ties" else "", 14f, muted)
+                    if (sleep.nights > 1) lineText("Average night · ${duration(sleep.averageMinutes)}", 16f, ink, bold = true)
+                    if (sleep.splitNights > 0) lineText("Awake time excluded on ${quantity(sleep.splitNights, "night")}", 13f, muted)
                     val estimateNote = if (sleep.estimated > 0) " · Includes estimates" else ""
                     lineText(quantity(sleep.nights, "saved night") + estimateNote, 13f, muted)
                 }

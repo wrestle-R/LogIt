@@ -69,14 +69,34 @@ internal fun selectHealthSleep(
     val bedtimeDay = if (schedule.bedtime >= schedule.wakeTime) day.minusDays(1) else day
     val usualBedtime = bedtimeDay.atTime(schedule.bedtime).atZone(zone).toInstant().toEpochMilli()
     val usualWake = day.atTime(schedule.wakeTime).atZone(zone).toInstant().toEpochMilli()
-    return sessions.asSequence().filter { summary ->
-        summary.bedtime < summary.wakeTime && summary.wakeTime <= now.toEpochMilli() &&
+    val groups = mutableListOf<SleepSummary>()
+    for (session in sessions.sortedBy { it.bedtime }) {
+        if (session.wakeTime > now.toEpochMilli() || session.bedtime >= session.wakeTime) continue
+        val last = groups.lastOrNull()
+        if (last != null && session.bedtime - last.wakeTime <= sleepBreakLimit &&
+            session.wakeTime - last.bedtime <= 24 * 3_600_000L) {
+            groups[groups.lastIndex] = SleepSummary.combine(last.spans + session.spans, healthConnect = true)
+        } else groups.add(session)
+    }
+    return groups.filter { summary ->
             Instant.ofEpochMilli(summary.wakeTime).atZone(zone).toLocalDate() == day
     }.maxWithOrNull(compareBy(
-        { (minOf(it.wakeTime, usualWake) - maxOf(it.bedtime, usualBedtime)).coerceAtLeast(0) },
-        { it.wakeTime - it.bedtime },
+        { night -> night.spans.sumOf { (minOf(it.end, usualWake) - maxOf(it.start, usualBedtime)).coerceAtLeast(0) } },
+        { it.duration },
         { it.wakeTime },
     ))
+}
+
+internal fun healthNight(start: Long, end: Long, awake: List<SleepSpan>): SleepSummary? {
+    var cursor = start
+    val parts = mutableListOf<SleepSpan>()
+    for (gap in awake.sortedBy { it.start }) {
+        if (gap.start >= end) break
+        if (gap.start > cursor) parts.add(SleepSpan(cursor, gap.start))
+        cursor = maxOf(cursor, gap.end)
+    }
+    if (cursor < end) parts.add(SleepSpan(cursor, end))
+    return if (parts.isEmpty()) null else SleepSummary.combine(parts, healthConnect = true)
 }
 
 internal object HealthTracking {
@@ -260,8 +280,11 @@ internal object HealthTracking {
             val records = readOrNull { readAll<SleepSessionRecord>(client, TimeRangeFilter.between(sleepStart, now)) }
             if (records == null) failed = true
             else {
-                val sessions = records.filter { it.startTime >= since }.map {
-                    SleepSummary(it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), healthConnect = true)
+                val awake = setOf(SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED,
+                    SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED)
+                val sessions = records.filter { it.startTime >= since && it.endTime <= now }.mapNotNull { record ->
+                    healthNight(record.startTime.toEpochMilli(), record.endTime.toEpochMilli(),
+                        record.stages.filter { it.stage in awake }.map { SleepSpan(it.startTime.toEpochMilli(), it.endTime.toEpochMilli()) })
                 }
                 for (offset in 6L downTo 0L) {
                     if (Dates.zone != zone || PhoneTracking.sleep(owner) != sleep ||

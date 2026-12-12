@@ -38,7 +38,7 @@ internal fun wrappedRecordDay(key: String, today: LocalDate): LocalDate? =
     }
 
 internal data class WrappedNight(val day: LocalDate, val summary: SleepSummary) {
-    val duration get() = summary.wakeTime - summary.bedtime
+    val duration get() = summary.duration
 }
 
 internal fun wrappedSleepNights(activities: List<Habit>, today: LocalDate, nowMillis: Long) =
@@ -46,7 +46,7 @@ internal fun wrappedSleepNights(activities: List<Habit>, today: LocalDate, nowMi
         activity.sleepSummaries.mapNotNull { (key, summary) ->
             val day = wrappedRecordDay(key, today) ?: return@mapNotNull null
             if (summary.bedtime <= 0 || summary.wakeTime <= summary.bedtime || summary.wakeTime > nowMillis ||
-                summary.wakeTime - summary.bedtime !in 60_000L..86_400_000L
+                summary.wakeTime - summary.bedtime !in 60_000L..86_400_000L || summary.duration < 60_000L
             ) return@mapNotNull null
             WrappedNight(day, summary)
         }

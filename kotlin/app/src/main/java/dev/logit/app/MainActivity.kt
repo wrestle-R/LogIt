@@ -201,8 +201,6 @@ class MainActivity : Activity() {
         if (Store.ready) {
             val more = icon("⋯", "Settings", bordered = true) { settings() }
             header.addView(more, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
-            val signOut = iconAction(R.drawable.ic_sign_out, "Sign out", bordered = true) { confirmSignOut() }
-            header.addView(signOut, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
         }
         root.addView(header)
         AppUpdates.availableVersion(this)?.let { version -> addUpdateBanner(root, version) }
@@ -215,7 +213,7 @@ class MainActivity : Activity() {
         val heading =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(label("Your activities", 22f).apply { typeface = Theme.semibold })
+                addView(label("Today", 22f).apply { typeface = Theme.semibold })
                 addView(
                     label(
                         java.time.LocalDate.parse(Dates.today())
@@ -227,7 +225,7 @@ class MainActivity : Activity() {
                 )
             }
         section.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        val addButton = button("+ Add") { add() }
+        val addButton = button("+ Add activity") { add() }
                 .apply {
                     textSize = 14f
                     setPadding(dp(14), 0, dp(14), 0)
@@ -300,7 +298,7 @@ class MainActivity : Activity() {
             marginEnd = dp(8)
         })
         tools.addView(historyAction("Redo", redo, Store::redoLast), LinearLayout.LayoutParams(dp(64), dp(44)))
-        root.addView(tools)
+        if (Store.habits.isNotEmpty()) root.addView(tools)
         if (OfflineLogQueue.pendingCount() > 0)
             root.addView(
                 label(
@@ -310,12 +308,13 @@ class MainActivity : Activity() {
                 )
             )
         if (Store.habits.isEmpty()) {
+            addButton.visibility = View.GONE
             val emptyCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = Theme.bordered(Theme.card, Theme.cardBorder, dp(12).toFloat(), dp(1))
                 setPadding(dp(16), dp(18), dp(16), dp(18))
                 addView(label("No activities yet", 17f).apply { typeface = Theme.semibold })
-                addView(label("Add an activity to start tracking daily completions.", 13f, Theme.muted))
+                addView(label("Try reading, a walk, or a glass of water. You can add a goal later.", 13f, Theme.muted))
                 addView(button("+ Add activity") { add() }.apply {
                     textSize = 13f
                     stateListAnimator = null
@@ -385,7 +384,7 @@ class MainActivity : Activity() {
                 else -> null
             }
             val subtitle = when {
-                !automated -> "${h.count(today.toString())} today"
+                !automated -> h.goalLabel(today) ?: "${h.count(today.toString())} today"
                 openedOnly && completedToday -> "Opened today"
                 else -> null
             }
@@ -451,20 +450,6 @@ class MainActivity : Activity() {
                     }
                     if (openedOnly) return@apply
                     setOnClickListener { backdate(h, includeToday = true) }
-                    val graph = this
-                    val gesture = GestureDetector(this@MainActivity, object : GestureDetector.SimpleOnGestureListener() {
-                        override fun onDown(event: MotionEvent) = true
-
-                        override fun onDoubleTap(event: MotionEvent): Boolean = graph.performClick()
-
-                        override fun onLongPress(event: MotionEvent) {
-                            graph.performClick()
-                        }
-                    })
-                    setOnTouchListener { _, event ->
-                        gesture.onTouchEvent(event)
-                        true
-                    }
                 },
                 LinearLayout.LayoutParams(-1, dp(116)).apply {
                     topMargin = dp(5)
@@ -474,7 +459,7 @@ class MainActivity : Activity() {
             if (!automated) {
                 val actions = row()
                 actions.addView(
-                    quietAction("Add for yesterday") { backdate(h) }.apply {
+                    quietAction("Log another day") { backdate(h) }.apply {
                         gravity = Gravity.CENTER
                         minHeight = dp(44)
                         minimumHeight = dp(44)
@@ -483,7 +468,7 @@ class MainActivity : Activity() {
                         background = android.graphics.drawable.InsetDrawable(surface, 0, dp(4), 0, dp(4))
                         setTextColor(Theme.text)
                         textSize = 12f
-                        contentDescription = "Add ${h.name} for yesterday"
+                        contentDescription = "Log ${h.name} for another day"
                     },
                     LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(8) },
                 )
@@ -507,18 +492,20 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(0, -1, 1f),
                 )
                 card.addView(actions)
+            } else if (h.id == sleepId) {
+                card.addView(quietAction("View or add sleep") { openTracking("sleep", h.id) }.apply {
+                    setTextColor(Theme.text)
+                    background = Theme.bordered(Theme.track, Theme.controlBorder, dp(9).toFloat(), dp(1))
+                }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
             }
             root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
-        val fromWidget = focus != null || intent.getBooleanExtra("log", false) ||
-            intent.action?.startsWith("widget-open:") == true
         focus?.let { id ->
             root.findViewWithTag<View>(id)?.let { card ->
                 scroll.post { scroll.scrollTo(0, card.top) }
                 focus = null
             }
         }
-        if (!fromWidget) Introduction.maybeStart()
         Introduction.show(this, "home", addButton, firstActivityOptions, firstGraph ?: tools)
     }
 
@@ -750,9 +737,12 @@ class MainActivity : Activity() {
             },
             "Update notifications" to { UpdateNotifications.settings(this) },
             "Statistics" to { openDetails("statistics") },
+            "Sleep" to { openTracking("sleep") },
             "Tracking" to { openTracking("tracking") },
             "Goal reminders" to { openDetails("reminders") },
             "Widgets" to { openDetails("widgets") },
+            "Take a tour" to { Introduction.start(); render() },
+            "Sign out" to { confirmSignOut() },
         )
         options.forEachIndexed { index, (title, action) ->
             if (index > 0) menu.addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)).apply {

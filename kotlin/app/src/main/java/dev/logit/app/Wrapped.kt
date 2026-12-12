@@ -25,6 +25,9 @@ internal data class WrappedSleep(
     val edited: Int,
     val shortest: WrappedSleepNight,
     val longest: WrappedSleepNight,
+    val uninterrupted: WrappedSleepNight,
+    val splitNights: Int,
+    val chart: List<Pair<Long, Long>>,
 )
 internal data class WrappedDayHighlight(val day: LocalDate, val logs: Long, val names: List<String>, val ties: Int = 1)
 internal data class WrappedDoubleAct(val names: List<String>, val days: Int)
@@ -110,11 +113,12 @@ internal class Wrapped(
         )
         val peak = months.max()
         val inYear = nights.filter { it.day.year == year }
-        fun extremeNight(longest: Boolean): WrappedSleepNight {
-            val sorted = inYear.sortedWith(if (longest) compareByDescending<WrappedNight> { it.duration }.thenBy { it.day }
-                else compareBy<WrappedNight> { it.duration }.thenBy { it.day })
+        fun extremeNight(longest: Boolean, stretch: Boolean = false): WrappedSleepNight {
+            fun length(night: WrappedNight) = if (stretch) night.summary.longest else night.duration
+            val sorted = inYear.sortedWith(if (longest) compareByDescending<WrappedNight> { length(it) }.thenBy { it.day }
+                else compareBy<WrappedNight> { length(it) }.thenBy { it.day })
             val night = sorted.first()
-            return WrappedSleepNight(night.day, ((night.duration + 30_000L) / 60_000L).toInt(), inYear.count { it.duration == night.duration })
+            return WrappedSleepNight(night.day, ((length(night) + 30_000L) / 60_000L).toInt(), inYear.count { length(it) == length(night) })
         }
         val sleep = inYear.takeIf { it.isNotEmpty() }?.let {
             WrappedSleep(
@@ -125,6 +129,9 @@ internal class Wrapped(
                 edited = it.count { night -> night.summary.sourcePriority == 2 },
                 shortest = extremeNight(false),
                 longest = extremeNight(true),
+                uninterrupted = extremeNight(true, stretch = true),
+                splitNights = it.count { night -> night.summary.breaks.isNotEmpty() },
+                chart = it.sortedBy(WrappedNight::day).takeLast(30).map { night -> night.duration to night.summary.longest },
             )
         }
         val orderedDays = totals.keys.sorted()

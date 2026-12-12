@@ -17,17 +17,17 @@ class WidgetConfigActivity : Activity() {
     private var kind = "log"
     private var creating = false
     private var savedSelection: (() -> List<String>)? = null
-    private var savedTheme: (() -> Int)? = null
+    private val choices = mutableListOf<ChoiceView>()
     private var pinRequested = false
     private var draftIds: List<String>? = null
-    private var draftTheme: Int? = null
+    private var draftChoices: IntArray? = null
     private var editingOwner: String? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         if (state?.getString("owner") == Store.trackingOwner()) {
             draftIds = state?.getStringArrayList("selection")
-            draftTheme = state?.getInt("theme")
+            draftChoices = state?.getIntArray("choices")
         }
         setResult(RESULT_CANCELED)
         id =
@@ -37,9 +37,10 @@ class WidgetConfigActivity : Activity() {
             )
         val manager = AppWidgetManager.getInstance(this)
         val provider = manager.getAppWidgetInfo(id)?.provider
-        val pinKind = intent.getStringExtra("pinKind")?.takeIf { it in listOf("quick", "graph", "log") }
+        val pinKind = intent.getStringExtra("pinKind")?.takeIf { it in listOf("quick", "graph", "log", "sleep") }
         if (id != AppWidgetManager.INVALID_APPWIDGET_ID && provider?.packageName == packageName) {
             kind = when (provider.shortClassName.substringAfterLast(".")) {
+                "SleepWidget" -> "sleep"
                 "QuickWidget" -> "quick"
                 "GraphWidget" -> "graph"
                 "LogGraphWidget" -> "log"
@@ -58,7 +59,7 @@ class WidgetConfigActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("owner", editingOwner)
         savedSelection?.invoke()?.let { outState.putStringArrayList("selection", ArrayList(it)) }
-        savedTheme?.invoke()?.let { outState.putInt("theme", it) }
+        outState.putIntArray("choices", choices.map { it.selectedItemPosition }.toIntArray())
         super.onSaveInstanceState(outState)
     }
 
@@ -66,7 +67,7 @@ class WidgetConfigActivity : Activity() {
         super.onResume()
         if (editingOwner == Store.trackingOwner()) return
         draftIds = null
-        draftTheme = null
+        draftChoices = null
         render()
     }
 
@@ -75,8 +76,8 @@ class WidgetConfigActivity : Activity() {
         editingOwner = owner
         val old = Widgets.configFor(id, owner)
         savedSelection = null
-        savedTheme = null
-        val page = column().apply { setBackgroundColor(Theme.bg) }
+        choices.clear()
+        val page = column().apply { setPadding(0, 0, 0, 0) }
         val root = column()
         root.setPadding(dp(18), dp(18), dp(18), dp(18))
         window.statusBarColor = Theme.bg
@@ -116,13 +117,20 @@ class WidgetConfigActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, 0)
             }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
-            addView(label(if (creating || old.length() == 0) "Set up widget" else "Edit widget", 22f).apply {
+            val name = when (kind) {
+                "sleep" -> "Sleep"
+                "quick" -> "Quick log"
+                "graph" -> "Heatmap"
+                else -> "Heatmap + log"
+            }
+            addView(label("$name widget", 21f).apply {
                 typeface = Theme.semibold
                 setPadding(0, 0, 0, 0)
             }, LinearLayout.LayoutParams(0, -2, 1f))
         })
         val habits = owner?.let(Store::habitsFor).orEmpty()
-        if (owner == null || habits.isEmpty()) {
+        val sleep = kind == "sleep"
+        if (owner == null || (!sleep && habits.isEmpty())) {
             root.addView(label(if (owner == null) "Sign in to set up this widget."
                 else "Add an activity in LogIt, then return here to choose it.", 15f, Theme.muted))
             root.addView(
@@ -133,7 +141,8 @@ class WidgetConfigActivity : Activity() {
             )
             return
         }
-        root.addView(label("Choose the activities to show on your home screen.", 14f, Theme.muted))
+        val previewIndex = root.childCount
+        if (!sleep) root.addView(label("Activities to show", 14f, Theme.muted))
         val existing = old.optJSONArray("ids")
         val selected = (draftIds ?: Widgets.selectedIds(old)).toSet()
         val boxes = mutableListOf<CheckBox>()
@@ -142,11 +151,11 @@ class WidgetConfigActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = Theme.bordered(Theme.card, Theme.cardBorder, dp(12).toFloat(), dp(1))
         }
-        root.addView(activityList, LinearLayout.LayoutParams(-1, -2).apply {
+        if (!sleep) root.addView(activityList, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(8)
             bottomMargin = dp(8)
         })
-        habits.forEachIndexed { index, h ->
+        if (!sleep) habits.forEachIndexed { index, h ->
             if (index > 0) activityList.addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)).apply {
                 marginStart = dp(14)
                 marginEnd = dp(14)
@@ -180,32 +189,53 @@ class WidgetConfigActivity : Activity() {
                 typeface = Theme.semibold
                 setPadding(0, dp(6), 0, dp(4))
             })
-            val choice = ChoiceView(this, options, initial, swatches, title)
+            val choice = ChoiceView(this, options, draftChoices?.getOrNull(choices.size) ?: initial, swatches, title)
+            choices.add(choice)
             root.addView(
                 choice,
                 LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(6) },
             )
             return choice
         }
-        val theme =
-            select(
-                "Appearance",
-                arrayOf("Dark", "Light"),
-                draftTheme ?: if (old.optString("theme") == "light") 1 else 0,
-            )
-        savedSelection = { habits.mapIndexedNotNull { index, habit -> habit.id.takeIf { boxes[index].isChecked } } }
-        savedTheme = { theme.selectedItemPosition }
-        root.addView(label("Preview", 12f, Theme.muted).apply {
-            typeface = Theme.semibold
-            setPadding(0, dp(4), 0, dp(4))
-        })
+        val themes = listOf("app", "light", "dark")
+        val theme = select("Appearance", arrayOf("Match LogIt", "Light", "Dark"),
+            themes.indexOf(old.optString("theme", if (sleep || creating) "app" else "dark")))
+        val weeks = listOf(52, 4, 8, 12)
+        val detail = when (kind) {
+            "sleep" -> select("Main number", arrayOf("Total sleep", "Longest uninterrupted stretch"),
+                if (old.optBoolean("longest")) 1 else 0)
+            "quick" -> select("Tap a manual activity", arrayOf("Log immediately", "Open in LogIt"),
+                if (old.optBoolean("openOnly")) 1 else 0)
+            else -> select("History", arrayOf("Fit to width", "Up to 4 weeks", "Up to 8 weeks", "Up to 12 weeks"),
+                weeks.indexOf(old.optInt("weeks", 52)))
+        }
+        val extra = if (sleep) select("When there’s room", arrayOf("Show weekly chart", "Summary only"),
+            if (old.optBoolean("simple")) 1 else 0)
+        else select("Activity details", arrayOf("Show today’s progress", "Hide today’s progress"),
+            if (old.optBoolean("hideCounts")) 1 else 0)
+        savedSelection = { if (sleep) emptyList() else habits.mapIndexedNotNull { index, habit ->
+            habit.id.takeIf { boxes[index].isChecked }
+        } }
+        fun configuration() = JSONObject().apply {
+            put("owner", owner)
+            put("theme", themes[theme.selectedItemPosition])
+            if (sleep) {
+                put("longest", detail.selectedItemPosition == 1)
+                put("simple", extra.selectedItemPosition == 1)
+            } else {
+                put("ids", JSONArray(savedSelection?.invoke().orEmpty()))
+                put("hideCounts", extra.selectedItemPosition == 1)
+                if (kind == "quick") put("openOnly", detail.selectedItemPosition == 1)
+                else put("weeks", weeks[detail.selectedItemPosition])
+            }
+        }
         val manager = AppWidgetManager.getInstance(this)
         val widgetOptions = if (creating) Bundle() else manager.getAppWidgetOptions(id)
         val previewHeight = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
             .takeIf { it > 0 }?.coerceIn(60, 240) ?: if (kind == "quick") 160 else 180
         val preview = FrameLayout(this)
-        root.addView(preview, LinearLayout.LayoutParams(-1, dp(previewHeight)).apply { bottomMargin = dp(6) })
-        root.addView(label("Resize the widget on your home screen to show more activities.", 13f, Theme.muted))
+        root.addView(preview, previewIndex, LinearLayout.LayoutParams(-1, dp(previewHeight)).apply { topMargin = dp(12); bottomMargin = dp(12) })
+        root.addView(label("Resize on your home screen to show more. You can change these settings anytime.", 13f, Theme.muted))
         val refreshPreview = {
             preview.removeAllViews()
             preview.post {
@@ -213,10 +243,8 @@ class WidgetConfigActivity : Activity() {
                     val width = (preview.width / resources.displayMetrics.density).toInt()
                     val widgetWidth = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
                         .takeIf { it > 0 }?.coerceAtMost(width) ?: width
-                    val selectedIds = savedSelection?.invoke().orEmpty()
                     val view = Widgets.preview(
-                        this, kind, widgetWidth, previewHeight, owner, selectedIds,
-                        theme.selectedItemPosition == 1,
+                        this, kind, widgetWidth, previewHeight, owner, configuration(),
                     ).apply(this, preview)
                     preview.removeAllViews()
                     preview.addView(view, FrameLayout.LayoutParams(dp(widgetWidth), -1, Gravity.CENTER))
@@ -225,7 +253,7 @@ class WidgetConfigActivity : Activity() {
             Unit
         }
         updatePreview = refreshPreview
-        theme.onChange = refreshPreview
+        choices.forEach { it.onChange = refreshPreview }
         refreshPreview()
         val footer = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -252,7 +280,7 @@ class WidgetConfigActivity : Activity() {
                     return@button
                 }
                 val chosen = savedSelection?.invoke().orEmpty()
-                if (chosen.isEmpty()) {
+                if (!sleep && chosen.isEmpty()) {
                     Toast.makeText(this, "Choose at least one activity", Toast.LENGTH_SHORT).show()
                     return@button
                 }
@@ -260,15 +288,11 @@ class WidgetConfigActivity : Activity() {
                 if (chosen.any { it !in available }) {
                     Toast.makeText(this, "An activity was removed. Choose activities again.", Toast.LENGTH_LONG).show()
                     draftIds = chosen.filter { it in available }
-                    draftTheme = theme.selectedItemPosition
+                    draftChoices = choices.map { it.selectedItemPosition }.toIntArray()
                     render()
                     return@button
                 }
-                val config =
-                    JSONObject()
-                        .put("ids", JSONArray(chosen))
-                        .put("owner", owner)
-                        .put("theme", if (theme.selectedItemPosition == 0) "dark" else "light")
+                val config = configuration()
                 if (creating) {
                     if (pinRequested) return@button
                     val manager = AppWidgetManager.getInstance(this)
@@ -283,6 +307,7 @@ class WidgetConfigActivity : Activity() {
                     }
                     val cls =
                         when (kind) {
+                            "sleep" -> SleepWidget::class.java
                             "quick" -> QuickWidget::class.java
                             "graph" -> GraphWidget::class.java
                             else -> LogGraphWidget::class.java

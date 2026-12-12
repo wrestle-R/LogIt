@@ -24,33 +24,6 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class SleepSummary(
-    val bedtime: Long,
-    val wakeTime: Long,
-    val edited: Boolean = false,
-    val healthConnect: Boolean = false,
-) {
-    internal val minutes: Int get() = ((wakeTime - bedtime) / 60_000L).toInt()
-
-    internal fun fields() = mapOf(
-        "bedtime" to bedtime, "wakeTime" to wakeTime, "edited" to edited, "healthConnect" to healthConnect,
-    )
-
-    internal val sourcePriority get() = when {
-        edited -> 2
-        healthConnect -> 1
-        else -> 0
-    }
-
-    companion object {
-        internal fun parse(bedtime: Any?, wakeTime: Any?, edited: Any?, healthConnect: Any? = null): SleepSummary? {
-            val start = (bedtime as? Number)?.toLong() ?: return null
-            val end = (wakeTime as? Number)?.toLong() ?: return null
-            return if (end > start) SleepSummary(start, end, edited == true, healthConnect == true) else null
-        }
-    }
-}
-
 internal fun SleepSummary?.canBeReplacedBy(summary: SleepSummary): Boolean =
     this == null || (this != summary && summary.sourcePriority >= sourcePriority)
 
@@ -263,7 +236,7 @@ object Store {
                         sleepSummaries = summaries.keys().asSequence().mapNotNull { day ->
                             val fields = summaries.optJSONObject(day) ?: return@mapNotNull null
                             SleepSummary.parse(
-                                fields.opt("bedtime"), fields.opt("wakeTime"), fields.opt("edited"), fields.opt("healthConnect"),
+                                fields.opt("bedtime"), fields.opt("wakeTime"), fields.opt("edited"), fields.opt("healthConnect"), fields.opt("breaks"),
                             )?.let { day to it }
                         }.toMap(),
                         skippedAutomaticOps = stringSet(o.optJSONArray("skippedAutomaticOps")),
@@ -346,7 +319,7 @@ object Store {
 
     private fun decodeSummary(value: Any?): SleepSummary? {
         val fields = value as? Map<*, *> ?: return null
-        return SleepSummary.parse(fields["bedtime"], fields["wakeTime"], fields["edited"], fields["healthConnect"])
+        return SleepSummary.parse(fields["bedtime"], fields["wakeTime"], fields["edited"], fields["healthConnect"], fields["breaks"])
     }
 
     fun decodeDocument(document: DocumentSnapshot): Habit {

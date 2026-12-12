@@ -30,7 +30,7 @@ class GraphWidget : BaseWidget()
 class LogGraphWidget : BaseWidget()
 
 object Widgets {
-    private val providers = listOf(QuickWidget::class.java, GraphWidget::class.java, LogGraphWidget::class.java)
+    private val providers = listOf(QuickWidget::class.java, GraphWidget::class.java, LogGraphWidget::class.java, SleepWidget::class.java)
     private val rendering = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val refreshQueued = java.util.concurrent.atomic.AtomicBoolean()
 
@@ -48,7 +48,7 @@ object Widgets {
     fun installed(c: Context): List<Pair<Int, String>> {
         val manager = AppWidgetManager.getInstance(c)
         if (!Store.ready) return emptyList()
-        return providers.zip(listOf("Quick log", "Heatmap", "Heatmap + log")).flatMap { (provider, label) ->
+        return providers.zip(listOf("Quick log", "Heatmap", "Heatmap + log", "Sleep")).flatMap { (provider, label) ->
             manager.getAppWidgetIds(ComponentName(c, provider)).map { id -> id to label }
         }
     }
@@ -61,7 +61,6 @@ object Widgets {
         val context = c.applicationContext
         rendering.execute {
             refreshQueued.set(false)
-            SleepWidget.refresh(context)
             val manager = AppWidgetManager.getInstance(context)
             providers.forEach { provider ->
                 manager.getAppWidgetIds(ComponentName(context, provider)).forEach { update(context, manager, it) }
@@ -144,6 +143,7 @@ object Widgets {
     ): RemoteViews {
         val provider = info.provider.shortClassName
         val kind = when {
+            provider.endsWith("SleepWidget") -> "sleep"
             provider.endsWith("QuickWidget") -> "quick"
             provider.endsWith("LogGraphWidget") -> "log"
             else -> "graph"
@@ -153,11 +153,8 @@ object Widgets {
 
     fun preview(
         context: Context, kind: String, width: Int, height: Int,
-        owner: String, ids: List<String>, light: Boolean,
+        owner: String, config: org.json.JSONObject,
     ): RemoteViews {
-        val config = org.json.JSONObject()
-            .put("ids", org.json.JSONArray(ids))
-            .put("theme", if (light) "light" else "dark")
         return render(context, kind, AppWidgetManager.INVALID_APPWIDGET_ID, width, height, owner, config)
     }
 
@@ -165,6 +162,7 @@ object Widgets {
         c: Context, kind: String, id: Int, requestedWidth: Int, requestedHeight: Int,
         owner: String?, config: org.json.JSONObject,
     ): RemoteViews {
+        if (kind == "sleep") return SleepWidget.render(c, id, requestedWidth, requestedHeight, owner, config)
         val quick = kind == "quick"
         val log = kind == "log"
         val interactive = id != AppWidgetManager.INVALID_APPWIDGET_ID
@@ -173,7 +171,7 @@ object Widgets {
         val openOnly = owner?.let(PhoneTracking::openOnlyActivities).orEmpty()
         val healthAccessNeeded = owner?.let(HealthTracking::activitiesNeedingAccess).orEmpty()
         val hs = selectedIds(config).distinct().mapNotNull(activities::get)
-        val light = config.optString("theme", "dark") == "light"
+        val light = if (config.optString("theme") == "app") Theme.light() else config.optString("theme") == "light"
         val fg = if (light) 0xff18181b.toInt() else 0xfffafafa.toInt()
         val muted = if (light) 0xff52525b.toInt() else 0xffa1a1aa.toInt()
         val background = if (light) R.drawable.widget_bg_light else R.drawable.widget_bg
@@ -208,7 +206,7 @@ object Widgets {
         run {
             val width = requestedWidth.coerceAtLeast(100)
             val height = requestedHeight.coerceAtLeast(60)
-            val weeks = 52
+            val weeks = config.optInt("weeks", 52).takeIf { it in setOf(4, 8, 12) } ?: 52
             val fontScale = c.resources.configuration.fontScale
             val layout = WidgetLayout.fit(width, height, hs.size, quick, fontScale)
             val multiGrid = layout.columns == 2
@@ -251,7 +249,7 @@ object Widgets {
                     )
                 val automatic = h.id in automated
                 val needsHealthAccess = h.id in healthAccessNeeded
-                val quickLog = quick && !automatic
+                val quickLog = quick && !automatic && !config.optBoolean("openOnly")
                 if (quick) {
                     row.setTextViewText(R.id.quick_hint, when {
                         quickLog -> "Tap to log"
@@ -262,7 +260,7 @@ object Widgets {
                         R.id.quick_hint,
                         if (height < 100) View.GONE else View.VISIBLE,
                     )
-                    row.setInt(R.id.quick_log, "setColorFilter", fg)
+                    row.setInt(R.id.quick_log, "setColorFilter", if (light) fg else Theme.colors[h.color.coerceIn(Theme.colors.indices)])
                     row.setTextColor(R.id.quick_hint, muted)
                     row.setInt(
                         R.id.row,
@@ -284,6 +282,7 @@ object Widgets {
                 })
                 row.setTextColor(R.id.title, fg)
                 row.setTextColor(R.id.count, muted)
+                row.setViewVisibility(R.id.count, if (config.optBoolean("hideCounts")) View.GONE else View.VISIBLE)
                 if (interactive) row.setOnClickPendingIntent(R.id.row, click(c, id, h.id, quickLog, needsHealthAccess))
                 row.setViewVisibility(R.id.quick_log, if (quick) View.VISIBLE else View.GONE)
                 row.setViewVisibility(R.id.plot, if (layout.showGraph) View.VISIBLE else View.GONE)

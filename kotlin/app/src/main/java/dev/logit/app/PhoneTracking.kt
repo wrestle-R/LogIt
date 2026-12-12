@@ -48,7 +48,14 @@ internal data class SleepTracking(
     val since: Long,
     val goalMinutes: Int = defaultGoalMinutes,
     val estimateFromPhone: Boolean = true,
+    val uninterruptedGoal: Int? = null,
 ) {
+    fun met(night: SleepSummary) = night.minutes >= goalMinutes &&
+        (uninterruptedGoal == null || night.uninterruptedMinutes >= uninterruptedGoal)
+
+    val goalLabel get() = formatUsageMinutes(goalMinutes) + " total" +
+        (uninterruptedGoal?.let { " · ${formatUsageMinutes(it)} uninterrupted" } ?: "")
+
     companion object {
         const val defaultGoalMinutes = 360
         val goalRange = 60..960
@@ -87,6 +94,7 @@ internal object PhoneTracking {
                 value.optInt("goalMinutes", SleepTracking.defaultGoalMinutes)
                     .takeIf { minutes -> minutes in SleepTracking.goalRange } ?: SleepTracking.defaultGoalMinutes,
                 value.optBoolean("estimateFromPhone", true),
+                value.optInt("uninterruptedGoal").takeIf { minutes -> minutes in SleepTracking.goalRange },
             )
         }
     }
@@ -101,12 +109,13 @@ internal object PhoneTracking {
         } else {
             editor.putString(key(owner, "sleep"), JSONObject()
                 .put("activity", settings.activityId).put("since", settings.since)
+                .put("uninterruptedGoal", settings.uninterruptedGoal)
                 .put("goalMinutes", settings.goalMinutes).put("estimateFromPhone", settings.estimateFromPhone)
                 .put("bedtime", settings.schedule.bedtime.toString()).put("wake", settings.schedule.wakeTime.toString())
                 .toString())
         }
         editor.remove(key(owner, "last-check")).apply()
-        if (settings != null && previous?.activityId == settings.activityId && previous.goalMinutes != settings.goalMinutes) {
+        if (settings != null && previous?.activityId == settings.activityId && (previous.goalMinutes != settings.goalMinutes || previous.uninterruptedGoal != settings.uninterruptedGoal)) {
             val today = Dates.today()
             val habit = Store.habitsFor(owner).find { it.id == settings.activityId }
             summary(owner, habit, today)?.let { enqueueSleepGoal(owner, settings.activityId, today, it) }
@@ -310,12 +319,10 @@ internal object PhoneTracking {
             if (sleep != null && AndroidUsage.screenEventsSupported) {
                 // Sleep has its own opt-in window. The screen-time permission baseline
                 // can start at this check even when Android has last night's events.
-                val estimate = timeline.sleep(day, sleep.schedule, zone, maxOf(sleep.since, automaticSince))
-                if (estimate != null) {
-                    val summary = SleepSummary(estimate.bedtime, estimate.wakeTime)
+                val summary = timeline.sleep(day, sleep.schedule, zone, maxOf(sleep.since, automaticSince))
+                if (summary != null) {
                     main.post {
                         if (Dates.zone == zone && Store.trackingOwner() == owner && automaticEnabled(owner) && sleep(owner) == sleep &&
-                            pendingSummary(owner, sleep.activityId, dayKey) == null &&
                             Store.habits.find { it.id == sleep.activityId }?.sleepSummaries?.get(dayKey) != summary
                         ) saveSummary(owner, sleep.activityId, dayKey, summary)
                     }
@@ -342,7 +349,7 @@ internal object PhoneTracking {
     private fun pending(owner: String, id: String) = json(owner, "pending-sleep:$id")
     private fun pendingSummary(owner: String, id: String, day: String): SleepSummary? =
         pending(owner, id).optJSONObject(day)?.let {
-            SleepSummary.parse(it.opt("bed"), it.opt("wake"), it.opt("edited"), it.opt("healthConnect"))
+            SleepSummary.parse(it.opt("bed"), it.opt("wake"), it.opt("edited"), it.opt("healthConnect"), it.opt("breaks"))
         }
 
     fun summary(owner: String, habit: Habit?, day: String): SleepSummary? {
@@ -359,7 +366,7 @@ internal object PhoneTracking {
         if (!previous.canBeReplacedBy(value)) return
         val saved = pending(owner, id).put(day, JSONObject()
             .put("bed", value.bedtime).put("wake", value.wakeTime).put("edited", value.edited)
-            .put("healthConnect", value.healthConnect))
+            .put("healthConnect", value.healthConnect).put("breaks", JSONArray(value.breaks)))
         if (!Store.prefs.edit().putString(key(owner, "pending-sleep:$id"), saved.toString()).commit()) return
         syncSummaries(owner, id)
         Store.notifyChanged()
@@ -367,7 +374,7 @@ internal object PhoneTracking {
 
     private fun enqueueSleepGoal(owner: String, id: String, day: String, summary: SleepSummary): Boolean {
         val settings = sleep(owner)?.takeIf { it.activityId == id } ?: return true
-        if (summary.minutes < settings.goalMinutes) return true
+        if (!settings.met(summary)) return true
         if (summary.healthConnect) {
             val rule = HealthTracking.rule(owner, HealthMetric.Sleep)?.takeIf { it.activityId == id } ?: return true
             if (day < rule.since.toString()) return true
@@ -391,7 +398,10 @@ internal object PhoneTracking {
             }
             Store.saveSleepSummary(id, day, value, owner) { problem ->
                 inFlightSleep.remove(operation)
-                if (problem == null && pendingSummary(owner, id, day) == value) {
+                if (problem == null && pendingSummary(owner, id, day) != value) {
+                    // An edit or the second half of a night arrived while the first write was running.
+                    syncSummaries(owner, id)
+                } else if (problem == null) {
                     val saved = pending(owner, id).apply { remove(day) }
                     Store.prefs.edit().putString(key(owner, "pending-sleep:$id"), saved.toString()).commit()
                     SleepWidget.refresh(Store.context)

@@ -72,19 +72,7 @@ fun Activity.editActivity(
     val healthGoals = if (habit != null && owner != null) habit.healthGoals(owner) else emptyList()
     val values = listOf("none", "daily", "weekly")
     var selectedGoal = values.indexOf(habit?.goal?.period).coerceAtLeast(0)
-    val goalOptions = listOf("None", "Daily", "Weekly").map { caption ->
-        quietAction(caption) {}.apply {
-            minHeight = dp(48)
-            minimumHeight = dp(48)
-            setPadding(dp(4), dp(6), dp(4), dp(6))
-        }
-    }
-    val goalPicker = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        background = Theme.bordered(Theme.bg, Theme.controlBorder, dp(10).toFloat(), dp(1))
-        setPadding(dp(3), dp(3), dp(3), dp(3))
-        goalOptions.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
-    }
+    val goalPicker = ChoiceView(this, arrayOf("No goal", "Daily", "Weekly"), selectedGoal, pickerTitle = "Goal")
     val amountLabel = fieldLabel("", topDp = 12)
     val amountError = inlineErrorLabel()
     val amount = input("1", habit?.goal?.target?.toString() ?: "1", InputType.TYPE_CLASS_NUMBER).apply {
@@ -93,15 +81,6 @@ fun Activity.editActivity(
     }
 
     fun refreshGoal() {
-        goalOptions.forEachIndexed { index, option ->
-            val active = index == selectedGoal
-            option.isSelected = active
-            option.typeface = if (active) Theme.semibold else Theme.regular
-            option.setTextColor(if (active) Theme.bg else Theme.muted)
-            val surface = if (active) Theme.shape(Theme.text, dp(7).toFloat()) else null
-            option.background = RippleDrawable(ColorStateList.valueOf(Theme.muted and 0x00ffffff or 0x22000000),
-                surface, Theme.shape(android.graphics.Color.WHITE, dp(7).toFloat()))
-        }
         val label = if (selectedGoal == 1) "Logs per day" else "Logs per week"
         amountLabel.text = label
         amount.contentDescription = label
@@ -111,11 +90,9 @@ fun Activity.editActivity(
         if (selectedGoal == 0) amountError.visibility = View.GONE
         name.imeOptions = if (selectedGoal == 0) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
     }
-    goalOptions.forEachIndexed { index, option ->
-        option.setOnClickListener {
-            selectedGoal = index
-            refreshGoal()
-        }
+    goalPicker.onChange = {
+        selectedGoal = goalPicker.selectedItemPosition
+        refreshGoal()
     }
 
     name.addTextChangedListener(object : TextWatcher {
@@ -141,7 +118,7 @@ fun Activity.editActivity(
 
     lateinit var dialog: PrettyDialog
     for (goal in healthGoals) {
-        fields.addView(fieldLabel("${goal.metric.title} goal", topDp = 8))
+        fields.addView(fieldLabel(if (goal.uninterrupted) "Uninterrupted goal" else "${goal.metric.title} goal", topDp = 8))
         fields.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(48)
@@ -159,7 +136,7 @@ fun Activity.editActivity(
     }
     if (healthGoals.isEmpty()) {
         fields.addView(fieldLabel("Goal (optional)", topDp = 16))
-        fields.addView(goalPicker, LinearLayout.LayoutParams(-1, -2))
+        fields.addView(goalPicker, LinearLayout.LayoutParams(-1, dp(48)))
         fields.addView(amountLabel)
         fields.addView(amount, LinearLayout.LayoutParams(-1, -2))
         fields.addView(amountError)
@@ -168,69 +145,24 @@ fun Activity.editActivity(
 
     val automated = habit != null && owner != null && habit.id in PhoneTracking.automatedActivities(owner)
     if (!automated && onCreated == null) {
-        val openAutomaticTracking = {
-            val choices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val picker = PrettyDialog.Builder(this)
-                .setTitle("Automatic tracking")
-                .setView(choices)
-                .setNegativeButton("Back", null)
-                .setCompact()
-                .create()
-            val routes = listOf(
-                Triple("App use", "Log when you open an app or use it for a set time.", "apps"),
-                Triple("Screen time", "Log days you stay under a screen time limit.", "limits"),
-                Triple("Sleep", "Log nights that meet your sleep goal.", "sleep"),
-                Triple("Health Connect", "Log steps, workouts, or sleep from health data.", "health"),
-            )
-            routes.forEachIndexed { index, (title, detail, route) ->
-                if (index > 0) choices.addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)))
-                choices.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    minimumHeight = dp(56)
-                    setPadding(dp(4), dp(10), dp(4), dp(10))
-                    isFocusable = true
-                    background = RippleDrawable(
-                        ColorStateList.valueOf(Theme.muted and 0x00ffffff or 0x22000000),
-                        null, Theme.shape(android.graphics.Color.WHITE, dp(8).toFloat()),
-                    )
-                    addView(label(title, 15f).apply {
-                        typeface = Theme.semibold
-                        setPadding(0, 0, 0, 0)
-                    })
-                    addView(label(detail, 13f, Theme.muted).apply { setPadding(0, dp(2), 0, 0) })
-                    setOnClickListener {
-                        picker.dismiss()
-                        dialog.dismiss()
-                        openTracking(route, habit?.id, name.text.toString().trim())
-                    }
-                }, LinearLayout.LayoutParams(-1, -2))
-            }
-            picker.show()
+        val routes = listOf("sleep", "health", "apps", "limits")
+        val routeNames = arrayOf("Sleep", "Health Connect", "App use", "Screen time")
+        fun launch(route: String) {
+            dialog.dismiss()
+            openTracking(route, habit?.id, name.text.toString().trim())
         }
         fields.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = RippleDrawable(ColorStateList.valueOf(Theme.muted and 0x00ffffff or 0x22000000),
-                Theme.bordered(Theme.track, Theme.controlBorder, dp(10).toFloat(), dp(1)), null)
-            addView(LinearLayout(this@editActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(label("Automatic tracking", 14f).apply {
-                    typeface = Theme.semibold
-                    setPadding(0, 0, 0, 0)
-                })
-                addView(label("Sleep, Health Connect, or app use", 12f, Theme.muted).apply {
-                    setPadding(0, dp(3), 0, 0)
-                })
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(label("›", 22f, Theme.muted).apply {
-                setPadding(dp(8), 0, 0, 0)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            })
-            isFocusable = true
-            setOnClickListener { openAutomaticTracking() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            addView(quietAction("Track sleep") { launch("sleep") }.apply {
+                setTextColor(Theme.text)
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+            addView(themedDivider(), LinearLayout.LayoutParams(dp(1), dp(20)))
+            addView(quietAction("Automate…") {
+                PrettyDialog.Builder(this@editActivity).setTitle("Track automatically")
+                    .setItems(routeNames) { _, index -> launch(routes[index]) }
+                    .setNegativeButton("Cancel", null).show()
+            }.apply { setTextColor(Theme.text) }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
     }
     val action = when {
         onCreated != null -> "Create & select"
@@ -238,7 +170,7 @@ fun Activity.editActivity(
         else -> "Save changes"
     }
     dialog = PrettyDialog.Builder(this)
-        .setTitle(if (onCreated != null) "Create activity" else if (habit == null) "New activity" else "Edit activity")
+        .setTitle(if (onCreated != null) "Create activity" else if (habit == null) "Add activity" else "Edit activity")
         .setView(fields)
         .setNegativeButton("Cancel", null)
         .setPositiveButton(action, null)
@@ -404,7 +336,7 @@ fun Activity.backdate(habit: Habit, includeToday: Boolean = false) {
         }.show()
 }
 
-private fun Activity.showThemedDatePicker(initial: LocalDate, maxDate: LocalDate, onPick: (LocalDate) -> Unit) {
+internal fun Activity.showThemedDatePicker(initial: LocalDate, maxDate: LocalDate, onPick: (LocalDate) -> Unit) {
     var cursorMonth = YearMonth.from(initial)
     val maxMonth = YearMonth.from(maxDate)
     var selected = initial
