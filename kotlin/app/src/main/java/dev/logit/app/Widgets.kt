@@ -175,7 +175,6 @@ object Widgets {
         val light = if (config.optString("theme") == "app") Theme.light() else config.optString("theme") == "light"
         val fg = if (light) 0xff18181b.toInt() else 0xfffafafa.toInt()
         val muted = if (light) 0xff52525b.toInt() else 0xffa1a1aa.toInt()
-        val background = if (light) R.drawable.widget_bg_light else R.drawable.widget_bg
         if (hs.isEmpty()) {
             val message = when {
                 !interactive -> "No activities selected"
@@ -185,8 +184,7 @@ object Widgets {
                 else -> "Choose activities again"
             }
             val detail = if (!interactive) "Select an activity to preview" else if (owner == null) "Open LogIt" else "Tap to continue"
-            return RemoteViews(c.packageName, R.layout.widget_setup).apply {
-                setInt(R.id.widget_setup, "setBackgroundResource", background)
+            return RemoteViews(c.packageName, if (light) R.layout.widget_setup_light else R.layout.widget_setup).apply {
                 setTextViewText(R.id.widget_setup_title, message)
                 setTextColor(R.id.widget_setup_title, fg)
                 setTextViewText(R.id.widget_setup_detail, detail)
@@ -195,15 +193,10 @@ object Widgets {
                 if (interactive) setOnClickPendingIntent(R.id.widget_setup, setupClick(c, id, owner != null))
             }
         }
-        val rv = RemoteViews(c.packageName, R.layout.widget)
+        val rv = RemoteViews(c.packageName, if (light) R.layout.widget_light else R.layout.widget)
         rv.removeAllViews(R.id.rows)
         rv.setViewVisibility(R.id.overflow_hint, View.GONE)
         if (interactive) rv.setOnClickPendingIntent(R.id.root, click(c, id, null, false))
-        rv.setInt(
-            R.id.root,
-            "setBackgroundResource",
-            background,
-        )
         run {
             val width = requestedWidth.coerceAtLeast(100)
             val height = requestedHeight.coerceAtLeast(60)

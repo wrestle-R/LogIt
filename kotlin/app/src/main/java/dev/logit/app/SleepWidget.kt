@@ -119,9 +119,14 @@ class SleepWidget : BaseWidget() {
                 wide || height >= 76 * fontScale -> 27f
                 else -> 21f
             }
-            return RemoteViews(context.packageName, if (wide) R.layout.widget_sleep_wide else R.layout.widget_sleep).apply {
-                setInt(R.id.sleep_widget_root, "setBackgroundResource",
-                    if (light) R.drawable.sleep_bg_light else R.drawable.sleep_bg)
+            // A new layout ID forces launchers to reinflate the background when the theme changes.
+            val layout = when {
+                wide && light -> R.layout.widget_sleep_wide_light
+                wide -> R.layout.widget_sleep_wide
+                light -> R.layout.widget_sleep_light
+                else -> R.layout.widget_sleep
+            }
+            return RemoteViews(context.packageName, layout).apply {
                 setTextViewText(R.id.sleep_widget_title, title)
                 setContentDescription(R.id.sleep_widget_title, title)
                 setTextColor(R.id.sleep_widget_title, accent)

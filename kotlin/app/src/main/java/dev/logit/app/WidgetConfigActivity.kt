@@ -231,7 +231,7 @@ class WidgetConfigActivity : Activity() {
         }
         val manager = AppWidgetManager.getInstance(this)
         val widgetOptions = if (creating) Bundle() else manager.getAppWidgetOptions(id)
-        val previewHeight = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+        val previewHeight = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
             .takeIf { it > 0 }?.coerceIn(60, 240) ?: if (kind == "quick") 112 else 180
         val preview = FrameLayout(this).apply {
             background = Theme.shape(Theme.controlBorder, dp(26).toFloat())
