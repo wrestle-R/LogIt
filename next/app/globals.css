@@ -662,6 +662,8 @@ button.theme-toggle { width: 80px; height: 40px; gap: 2px; padding: 3px; border:
   .dev-shell :is([data-slot="button"], .dev-nav a, .dev-id-list summary) { min-height: 40px; }
 }
 @media (max-width: 660px) and (pointer: coarse) {
+  .dev-settings-trigger { min-width: 44px; }
+  .dev-settings-trigger, .dev-settings-dialog button,
   .dev-shell :is([data-slot="button"], .dev-nav a, .dev-id-list summary) { min-height: 44px; }
 }
 .dev-field select { padding-inline-end: 28px; }
