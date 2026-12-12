@@ -112,7 +112,12 @@ export async function changeAchievement(db: Firestore, uid: string, input: unkno
   if (mutation.op === "delete") await ref.delete();
   else {
     await ownActivities(db, uid, [mutation.achievement.activityId]);
-    await ref.set(mutation.achievement);
+    if (mutation.id) {
+      await db.runTransaction(async transaction => {
+        if (!(await transaction.get(ref)).exists) fail(404, "This achievement was deleted. Cancel the edit to start a new one.");
+        transaction.update(ref, mutation.achievement);
+      });
+    } else await ref.create(mutation.achievement);
   }
   return { id: ref.id };
 }

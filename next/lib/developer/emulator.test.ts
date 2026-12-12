@@ -363,3 +363,12 @@ test("owner routes require verified Firebase identity and OAuth consent carries 
   const result = await mcp(access_token, "tools/call", { name: "get_activity_stats", arguments: { activityId } });
   assert.deepEqual(JSON.parse(result.body.result.content[0].text), { today: 0, total: 0, activeDays: 0, streak: 0, longestStreak: 0 });
 });
+
+test("an edit cannot recreate a deleted achievement", async () => {
+  const { db, uid, activityId } = await fixture();
+  const achievement = { name: "Ten logs", activityId, metric: "counts", threshold: 10 };
+  const { id } = await changeAchievement(db, uid, { op: "save", achievement });
+  await changeAchievement(db, uid, { op: "delete", id });
+  await assert.rejects(changeAchievement(db, uid, { op: "save", id, achievement }), /achievement was deleted/);
+  assert.equal((await ownerRef(db, uid).collection("achievements").doc(id).get()).exists, false);
+});
