@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { Code2, Lock, Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dayKey } from "@/lib/model.mjs";
@@ -34,6 +34,12 @@ const SampleChart = memo(function SampleChart({ template, samples, today }: {
   return <Chart config={sampleConfig(template, samples)} activities={samples} achievement={sampleAchievement} today={today} />;
 });
 
+function focusEditor() {
+  const editor = document.getElementById("embed-editor");
+  editor?.scrollIntoView({ block: "start" });
+  editor?.querySelector("input")?.focus({ preventScroll: true });
+}
+
 type Save = (data: { op: "save"; id?: string; config: EmbedConfig } | { op: "revoke"; id: string }
   | { op: "preview"; config: EmbedConfig }) => Promise<{ id?: string; activities?: (Activity & { id: string })[]; achievement?: Achievement }>;
 
@@ -60,13 +66,16 @@ export function GalleryPanel({ overview, demo, save }: { overview: Overview; dem
   const multi = template[2] === "Multi-activity";
   const options = category === "All" ? gallery : gallery.filter(item => item[2] === category);
 
+  const draftVersion = useRef(0);
   function clearPreview() {
+    draftVersion.current++;
     setPreview(undefined);
     setMessage("");
     setError("");
   }
 
   function select(item: Template) {
+    draftVersion.current++;
     setTemplate(item);
     setPublicTitle(item[1]);
     setFieldApproved(false);
@@ -79,6 +88,7 @@ export function GalleryPanel({ overview, demo, save }: { overview: Overview; dem
   }
 
   function edit(embed: Overview["embeds"][number]) {
+    draftVersion.current++;
     setTemplate(gallery.find(item => item[0] === embed.template)!);
     setSelection(embed.activities.map(item => item.id));
     setTitles(Object.fromEntries(embed.activities.map(item => [item.id, item.title])));
@@ -91,10 +101,11 @@ export function GalleryPanel({ overview, demo, save }: { overview: Overview; dem
     setPreview(undefined);
     setMessage("");
     setError("");
-    document.getElementById("embed-editor")?.scrollIntoView({ block: "start" });
+    focusEditor();
   }
 
   async function submit(op: "preview" | "save") {
+    const version = draftVersion.current;
     setBusy(true);
     setError("");
     setMessage("");
@@ -108,13 +119,16 @@ export function GalleryPanel({ overview, demo, save }: { overview: Overview; dem
         activities: selection.map(id => ({ id, title: titles[id] })),
         ...(template[3] === "milestone" ? { achievementId } : {}), footer, theme });
       const result = await save(op === "save" ? { op, id: editing, config } : { op, config });
+      if (version !== draftVersion.current) return;
       if (result.activities) setPreview({ config, activities: new Map(result.activities.map(item => [item.id, item])), achievement: result.achievement });
       if (result.id) {
         setShowLinks(result.id);
         setEditing(result.id);
         setMessage(demo ? "Saved in this demo." : "Embed saved. Links are ready below.");
       }
-    } catch (error) { setError((error as Error).message); }
+    } catch (error) {
+      if (version === draftVersion.current) setError((error as Error).message);
+    }
     finally { setBusy(false); }
   }
 
@@ -150,6 +164,7 @@ export function GalleryPanel({ overview, demo, save }: { overview: Overview; dem
         <label className="dev-field"><span>Embed appearance</span>
           <select aria-label="Embed appearance" value={theme} onChange={event => {
             const theme = event.target.value as NonNullable<EmbedConfig["theme"]>;
+            draftVersion.current++;
             setTheme(theme);
             setMessage("");
             setError("");
@@ -158,8 +173,9 @@ export function GalleryPanel({ overview, demo, save }: { overview: Overview; dem
             <option value="dark">Dark</option><option value="light">Light</option><option value="transparent">Transparent</option>
           </select>
         </label>
-        <CheckOption checked={fieldApproved} onChange={value => { setFieldApproved(value); setError(""); }}>Make {fields[template[3]].toLowerCase()} public</CheckOption>
+        <CheckOption checked={fieldApproved} onChange={value => { setFieldApproved(value); clearPreview(); }}>Make {fields[template[3]].toLowerCase()} public</CheckOption>
         <CheckOption checked={footer} onChange={value => {
+          draftVersion.current++;
           setFooter(value);
           setMessage("");
           setPreview(current => current && ({ ...current, config: { ...current.config, footer: value } }));
@@ -187,7 +203,7 @@ export function GalleryPanel({ overview, demo, save }: { overview: Overview; dem
         {options.map(item => <button type="button" className="dev-template" key={item[0]}
           aria-pressed={item[0] === template[0]} onClick={() => {
             select(item);
-            document.getElementById("embed-editor")?.scrollIntoView({ block: "start" });
+            focusEditor();
           }}>
           <SampleChart template={item} samples={samples} today={today} />
           <span>{item[1]}</span>
@@ -207,10 +223,11 @@ export function GalleryPanel({ overview, demo, save }: { overview: Overview; dem
               <Button size="sm" variant="outline" onClick={() => edit(item)}>Edit</Button>
               <ConfirmAction label="Revoke" title={`Revoke “${item.title}”?`}
                 description="Its existing public links will stop working." disabled={busy} onConfirm={() => {
+                  const version = draftVersion.current;
                   setBusy(true);
                   void save({ op: "revoke", id: item.id })
-                    .then(() => { if (editing === item.id) select(template); })
-                    .catch(error => setError((error as Error).message))
+                    .then(() => { if (version === draftVersion.current && editing === item.id) select(template); })
+                    .catch(error => { if (version === draftVersion.current) setError((error as Error).message); })
                     .finally(() => setBusy(false));
                 }} />
             </div></div>
