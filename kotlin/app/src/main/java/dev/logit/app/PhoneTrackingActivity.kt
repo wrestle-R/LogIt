@@ -665,26 +665,19 @@ class PhoneTrackingActivity : ComponentActivity() {
             sleepSetup(owner, settings)
         })
         val importRule = HealthTracking.rule(owner, HealthMetric.Sleep)?.takeIf { it.activityId == settings.activityId }
-        form.addView(trackingRow("Sleep from Health Connect", "Import from a watch or another sleep app") {
+        val sources = listOfNotNull(
+            "Health Connect".takeIf { importRule != null },
+            "Phone estimates".takeIf { settings.estimateFromPhone },
+        )
+        form.addView(trackingRow("Sleep sources", sources.joinToString(" · ").ifEmpty { "Manual entry" }) {
             dialog.dismiss()
-            if (HealthTracking.status(this) == HealthConnectClient.SDK_AVAILABLE) {
-                healthSleepEditor(owner, settings, importRule)
-            } else openTracking("health")
+            sleepSources(owner, settings, importRule)
         })
         form.addView(trackingRow("Usual bedtime and wake time",
             "${settings.schedule.bedtime.format(timeLabel)} – ${settings.schedule.wakeTime.format(timeLabel)}") {
             dialog.dismiss()
             editSleepSchedule(owner, settings)
         })
-        if (AndroidUsage.screenEventsSupported) {
-            val canEstimate = AndroidUsage.allowed(this) && PhoneTracking.automaticEnabled(owner)
-            val estimating = settings.estimateFromPhone && canEstimate
-            val detail = if (estimating) "On · uses overnight phone inactivity" else "Off · estimates from overnight phone inactivity"
-            form.addView(trackingRow("Phone sleep estimates", detail) {
-                dialog.dismiss()
-                setSleepEstimates(owner, settings, !estimating)
-            })
-        }
         form.addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)))
         form.addView(trackingRow("Stop Sleep tracking", "Turns off estimates and imports. Keeps your history.") {
             dialog.dismiss()
@@ -696,6 +689,30 @@ class PhoneTrackingActivity : ComponentActivity() {
                 }.show()
         })
         dialog = PrettyDialog.Builder(this).setTitle("Sleep settings").setView(form)
+            .setPositiveButton("Done", null).create()
+        dialog.show()
+    }
+
+    private fun sleepSources(owner: String, settings: SleepTracking, importRule: HealthRule?) {
+        val form = form()
+        lateinit var dialog: PrettyDialog
+        form.addView(label("Manual entry is always available.", 13f, Theme.muted))
+        form.addView(trackingRow("Health Connect", if (importRule == null) "Import from a watch or another app" else "Import enabled") {
+            dialog.dismiss()
+            if (HealthTracking.status(this) == HealthConnectClient.SDK_AVAILABLE) {
+                healthSleepEditor(owner, settings, importRule)
+            } else openTracking("health")
+        })
+        if (AndroidUsage.screenEventsSupported) {
+            val canEstimate = AndroidUsage.allowed(this) && PhoneTracking.automaticEnabled(owner)
+            val estimating = settings.estimateFromPhone && canEstimate
+            val detail = if (estimating) "On · uses overnight phone inactivity" else "Off · estimates from overnight phone inactivity"
+            form.addView(trackingRow("Phone sleep estimates", detail) {
+                dialog.dismiss()
+                setSleepEstimates(owner, settings, !estimating)
+            })
+        }
+        dialog = PrettyDialog.Builder(this).setTitle("Sleep sources").setView(form)
             .setPositiveButton("Done", null).create()
         dialog.show()
     }

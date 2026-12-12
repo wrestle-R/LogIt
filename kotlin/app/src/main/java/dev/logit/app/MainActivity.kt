@@ -199,7 +199,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(dp(80), dp(44)),
         )
         if (Store.ready) {
-            val more = iconAction(R.drawable.ic_settings, "Settings", bordered = true) { settings() }
+            val more = icon("⋯", "Settings", bordered = true) { settings() }
             header.addView(more, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
         }
         root.addView(header)
@@ -213,7 +213,7 @@ class MainActivity : Activity() {
         val heading =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(label("Today", 22f).apply { typeface = Theme.semibold })
+                addView(label("Your activities", 21f).apply { typeface = Theme.semibold })
                 addView(
                     label(
                         java.time.LocalDate.parse(Dates.today())
@@ -225,7 +225,7 @@ class MainActivity : Activity() {
                 )
             }
         section.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        val addButton = button(if (resources.configuration.fontScale > 1.3f) "+ Add" else "+ Add activity") { add() }
+        val addButton = button("+ Add") { add() }
                 .apply {
                     textSize = 14f
                     setPadding(dp(14), 0, dp(14), 0)
@@ -401,10 +401,6 @@ class MainActivity : Activity() {
                     tag = h.id
                 }
             val top = row()
-            top.addView(View(this).apply {
-                background = Theme.shape(Theme.colors[h.color.coerceIn(Theme.colors.indices)], dp(3).toFloat())
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(11), dp(11)).apply { marginEnd = dp(8) })
             top.addView(
                 LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -459,6 +455,21 @@ class MainActivity : Activity() {
                     }
                     if (openedOnly) return@apply
                     setOnClickListener { backdate(h, includeToday = true) }
+                    contentDescription = "$contentDescription. Hold or double-tap to choose a date."
+                    val graph = this
+                    val gesture = GestureDetector(this@MainActivity, object : GestureDetector.SimpleOnGestureListener() {
+                        override fun onDown(event: MotionEvent) = true
+
+                        override fun onDoubleTap(event: MotionEvent): Boolean = graph.performClick()
+
+                        override fun onLongPress(event: MotionEvent) {
+                            graph.performClick()
+                        }
+                    })
+                    setOnTouchListener { _, event ->
+                        gesture.onTouchEvent(event)
+                        true
+                    }
                 },
                 LinearLayout.LayoutParams(-1, dp(116)).apply {
                     topMargin = dp(5)
@@ -724,13 +735,22 @@ class MainActivity : Activity() {
         window.decorView.post { if (resumed && !isFinishing) AppUpdates.show(this) }
     }
 
-    private fun settings() {
+    private fun settings(more: Boolean = false) {
         val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val dialog = PrettyDialog.Builder(this).setView(menu).setCompact().create()
         menu.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, 0, 0)
-            addView(label("Settings", 21f).apply {
+            if (more) addView(quietAction("‹") {
+                dialog.dismiss()
+                settings()
+            }.apply {
+                contentDescription = "Back to settings"
+                setPadding(0, 0, 0, 0)
+                textSize = 22f
+                setTextColor(Theme.text)
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            addView(label(if (more) "More options" else "Settings", 21f).apply {
                 typeface = Theme.semibold
                 setPadding(0, 0, 0, 0)
                 if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
@@ -739,23 +759,23 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(dp(44), dp(44)))
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
 
-        val wrappedToday = java.time.LocalDate.parse(Dates.today())
-        val replayYear = wrappedReplayYear(Store.habits, wrappedToday)
-        val wrappedWaiting = wrappedToday < java.time.LocalDate.of(wrappedToday.year, 12, 25)
-        val options = listOf<Pair<String, () -> Unit>>(
-            (if (replayYear != null) "Replay $replayYear Wrapped" else if (wrappedWaiting) "Wrapped · Opens December 25" else "Wrapped · No recap yet") to {
-                if (replayYear != null) startActivity(Intent(this, WrappedActivity::class.java).putExtra("wrappedYear", replayYear))
-                else toast(if (wrappedWaiting) "Your Wrapped opens December 25." else "Log activities to build your Wrapped.")
-            },
-            "Update notifications" to { UpdateNotifications.settings(this) },
-            "Statistics" to { openDetails("statistics") },
-            "Sleep" to { openTracking("sleep") },
-            "Tracking" to { openTracking("tracking") },
-            "Goal reminders" to { openDetails("reminders") },
-            "Widgets" to { openDetails("widgets") },
-            "Take a tour" to { Introduction.start(); render() },
-            "Sign out" to { confirmSignOut() },
-        )
+        val options = buildList<Pair<String, () -> Unit>> {
+            if (more) {
+                add("Goal reminders" to { openDetails("reminders") })
+                add("Update notifications" to { UpdateNotifications.settings(this@MainActivity) })
+                add("Take a tour" to { Introduction.start(); render() })
+                add("Sign out" to { confirmSignOut() })
+            } else {
+                add("Tracking" to { openTracking("tracking") })
+                add("Widgets" to { openDetails("widgets") })
+                add("Statistics" to { openDetails("statistics") })
+                val replayYear = wrappedReplayYear(Store.habits, LocalDate.parse(Dates.today()))
+                if (replayYear != null) add("Replay $replayYear Wrapped" to {
+                    startActivity(Intent(this@MainActivity, WrappedActivity::class.java).putExtra("wrappedYear", replayYear))
+                })
+                add("More options" to { settings(more = true) })
+            }
+        }
         options.forEachIndexed { index, (title, action) ->
             if (index > 0) menu.addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)).apply {
                 marginStart = dp(12)
@@ -776,6 +796,7 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, -2))
         }
+        if (more) dialog.setOnCancelListener { settings() }
         dialog.show()
     }
 

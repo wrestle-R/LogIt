@@ -330,7 +330,7 @@ fun Activity.backdate(habit: Habit, includeToday: Boolean = false) {
         .setView(fields)
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Add log") { _, _ ->
-            if (includeToday && Store.trackingOwner()?.let { habit.id in PhoneTracking.automatedActivities(it) } == true && Store.habits.any { it.id == habit.id && it.count(day.toString()) > 0 }) {
+            if (includeToday && Store.habits.any { it.id == habit.id && it.count(day.toString()) > 0 }) {
                 Toast.makeText(this, "${habit.name} already logged for ${dateValue.text}", Toast.LENGTH_SHORT).show()
                 return@setPositiveButton
             }

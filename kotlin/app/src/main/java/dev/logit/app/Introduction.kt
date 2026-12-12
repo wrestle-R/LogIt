@@ -15,9 +15,9 @@ internal object Introduction {
     private data class Step(val screen: String, val title: String, val description: String)
 
     private val steps = listOf(
-        Step("home", "Make your first activity", "Tap Add activity to name something you want to do regularly. Each activity gets its own colour and history."),
+        Step("home", "Make your first activity", "Tap Add to name something you want to do regularly. Each activity gets its own colour and history."),
         Step("home", "Set a goal", "Use Goal when you add or edit an activity. Pick a daily or weekly target, or leave it open."),
-        Step("home", "Log from a graph", "On a manual activity, tap Log another day to add a log for another date. Undo takes back your latest log. Redo restores it on the original date."),
+        Step("home", "Log from a graph", "On a manual activity, hold or double-tap the graph to choose a date. You can also tap Log another day. Undo takes back your latest log. Redo restores it on the original date."),
         Step("widgets", "Put LogIt on your home screen", "Choose a widget layout, select your activities and add it to your launcher. Resize it to show more history or activities."),
         Step("reminders", "Get goal reminders", "Turn on notifications here to get a nudge before a goal is due, or a follow-up if you miss it."),
         Step("apps", "Automate app use", "Link an app and choose Opened or a time threshold. After you grant usage access, LogIt completes the activity once per day when you meet the rule."),
