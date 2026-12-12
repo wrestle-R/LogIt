@@ -128,10 +128,10 @@ export function ConnectionsPanel({ overview, change, reload, demo }: {
         </fieldset>
         {!selected.length && overview.activities.length > 0 && <p className="dev-muted">Select at least one activity.</p>}
         {error && <p className="dev-error" role="alert">{error}</p>}
-        <Button disabled={busy || !selected.length}>Create key</Button>
+        <Button disabled={busy || !selected.length || !!keyReveal}>Create key</Button>
         {keyReveal && <div className="dev-once" role="status">
           <p>{demo ? "This demo key only illustrates what a new key looks like." : "Copy this key now. LogIt only shows it once."}</p>
-          <CopyValue label="API key" value={keyReveal.secret} />
+          <CopyValue key={keyReveal.id} label="API key" value={keyReveal.secret} />
           <Button type="button" size="sm" variant="ghost" onClick={() => setKeyReveal(undefined)}>Done</Button>
         </div>}
       </form>
