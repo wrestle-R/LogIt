@@ -475,7 +475,6 @@ export default function Dashboard() {
   }, []);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("logit-theme", dark ? "dark" : "light");
   }, [dark]);
   useEffect(() => {
     if (demo) {
@@ -755,7 +754,11 @@ export default function Dashboard() {
                 size="icon"
                 className="theme-toggle"
                 aria-label={dark ? "Use light theme" : "Use dark theme"}
-                onClick={() => setDark(!dark)}
+                onClick={() => {
+                  const nextDark = !dark;
+                  setDark(nextDark);
+                  localStorage.setItem("logit-theme", nextDark ? "dark" : "light");
+                }}
               >
                 <span data-active={dark}><Moon /></span><span data-active={!dark}><Sun /></span>
               </Button>
