@@ -125,15 +125,15 @@ export async function useConnection(db: Firestore, grant: Grant, operation: Oper
     const receipt = retry ? await transaction.get(retry) : null;
     const window = Math.floor(time / 3_600_000);
     const used = keyDoc.get("window") === window ? Number(keyDoc.get("windowRequests") ?? 0) : 0;
+    if (receipt?.exists && receipt.get("fingerprint") === fingerprint) {
+      transaction.update(ref, { requests: FieldValue.increment(1), lastUse: time });
+      return { data: receipt.get("result") as unknown };
+    }
     if (used >= requestLimit) {
       transaction.update(ref, { requests: FieldValue.increment(1), limited: FieldValue.increment(1), errors: FieldValue.increment(1), lastUse: time });
       return { error: new ApiError(429, "Hourly request limit reached") };
     }
     const usage = { requests: FieldValue.increment(1), lastUse: time, window, windowRequests: used + 1 };
-    if (receipt?.exists && receipt.get("fingerprint") === fingerprint) {
-      transaction.update(ref, usage);
-      return { data: receipt.get("result") as unknown };
-    }
     function reject(status: number, message: string) {
       transaction.update(ref, { ...usage, errors: FieldValue.increment(1) });
       return { error: new ApiError(status, message) };

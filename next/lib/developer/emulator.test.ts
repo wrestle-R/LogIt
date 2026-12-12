@@ -71,7 +71,7 @@ test("REST batch is scoped, atomic, defaults to one, persists no plaintext, and 
   assert.equal(stored.secretHash, hash(secret));
   assert.ok(!JSON.stringify(stored).includes(secret));
   const usage = (await overview(db, uid)).connections[0];
-  assert.deepEqual({ calls: usage.requests, errors: usage.errors, used: usage.windowRequests }, { calls: 5, errors: 3, used: 5 });
+  assert.deepEqual({ calls: usage.requests, errors: usage.errors, used: usage.windowRequests }, { calls: 5, errors: 3, used: 4 });
   await changeConnection(db, uid, { op: "revoke", id });
   assert.equal((await counts(secret, "fresh-run", payload)).status, 401);
 });
@@ -88,6 +88,7 @@ test("retry across midnight keeps the original date and timezone changes require
   assert.deepEqual((await activity.get()).get("dailyCounts"), { "2026-12-01": 1 });
   assert.equal((await changeSettings(db, uid, { detectedZone: "America/New_York", confirmChange: true })).timeZone, "America/New_York");
   await connections(db).doc(id).update({ window: Math.floor(Date.now() / 3_600_000), windowRequests: requestLimit });
+  assert.deepEqual(await (await counts(secret, operation.retry, operation.batch)).json(), before);
   assert.equal((await counts(secret, "fresh-run", { entries: [{ activityId }] })).status, 429);
   const usage = (await overview(db, uid)).connections[0];
   assert.equal(usage.limited, 1);

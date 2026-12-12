@@ -32,7 +32,7 @@ curl -X POST "$LOGIT_URL/api/v1/counts" \
   -d '{"entries":[{"activityId":"YOUR_ACTIVITY_ID","count":2}]}'
 ```
 
-Reuse the same key and request body when retrying an event. A successful retry returns the original result, even after the account's date changes. A different batch using that key returns 409. The account timezone is initially detected in the browser. A new browser timezone only replaces it after confirmation. Each connection can process up to 120 requests per hour. Usage counts REST requests attributed to a valid key and MCP tool calls that reach LogIt. An audit event records each successful batch once. Existing `logOps` values continue to deduplicate app queue operations.
+Reuse the same key and request body when retrying an event. A successful retry returns the original result, even after the account's date changes. A different batch using that key returns 409 while hourly quota remains. Requests over the quota return 429. The account timezone is initially detected in the browser. A new browser timezone only replaces it after confirmation. Each connection can process up to 120 new requests per hour. Exact replays count toward lifetime usage and return their saved response without consuming hourly quota. Usage counts REST requests attributed to a valid key and MCP tool calls that reach LogIt. An audit event records each successful batch once. Existing `logOps` values continue to deduplicate app queue operations.
 
 ## MCP
 
