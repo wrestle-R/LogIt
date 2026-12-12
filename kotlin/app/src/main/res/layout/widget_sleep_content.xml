@@ -36,17 +36,9 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:text="of 8h goal"
+        android:text="10:40 pm – 6:00 am"
         android:textColor="#B5B6BE"
         android:textSize="12sp" />
-    <ProgressBar
-        android:id="@+id/sleep_widget_progress"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginTop="6dp"
-        android:progressDrawable="@drawable/sleep_widget_progress"
-        android:visibility="gone" />
     <ImageView
         android:id="@+id/sleep_widget_chart"
         android:layout_width="match_parent"

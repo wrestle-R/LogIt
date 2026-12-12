@@ -86,7 +86,6 @@ class SleepWidget : BaseWidget() {
             val detailHeight = maxOf(86 * fontScale, configuration.screenHeightDp * 0.17f)
             val dateFormat = DateTimeFormatter.ofPattern("d MMM")
             val goal = if (longest) sleep?.uninterruptedGoal else sleep?.goalMinutes
-            val accent = if (light) 0xff51469f.toInt() else 0xffbcafff.toInt()
             val date = dates.getOrNull(latest)
             val metric = if (longest) "Longest stretch" else "Sleep"
             val title = if (date == null || date == today) metric else "$metric · ${date.format(dateFormat)}"
@@ -97,6 +96,7 @@ class SleepWidget : BaseWidget() {
                 else -> formatUsageMinutes(recordedMinutes)
             }
             val timeFormat = DateTimeFormatter.ofPattern("h:mm a").withZone(Dates.zone)
+            val goalLabel = goal?.let { "${formatUsageMinutes(it)} goal" }
             val interval = records.getOrNull(latest)?.let { night ->
                 when {
                     longest -> "${formatUsageMinutes(night.minutes)} total"
@@ -104,9 +104,9 @@ class SleepWidget : BaseWidget() {
                     else -> "${timeFormat.format(Instant.ofEpochMilli(night.bedtime))} – ${timeFormat.format(Instant.ofEpochMilli(night.wakeTime))}"
                 }
             } ?: if (owner == null) "Open LogIt to sign in"
-                else if (habit == null) "Tap to get started" else if (goal != null) "${formatUsageMinutes(goal)} goal" else "No goal set"
+                else if (habit == null) "Tap to get started" else goalLabel ?: "No goal set"
             val goalStatus = if (goal != null && recordedMinutes != null && recordedMinutes >= goal) "goal met"
-                else if (goal != null) "${formatUsageMinutes(goal)} goal" else "No goal set"
+                else goalLabel ?: "No goal set"
 
             val chart = !config.optBoolean("simple") && recordedMinutes != null && width >= 128 &&
                 height >= maxOf(detailHeight, 77 * fontScale + 39) &&
@@ -116,6 +116,7 @@ class SleepWidget : BaseWidget() {
             val tight = !wide && height < 56 * fontScale
             val valueSize = when {
                 tight || recordedMinutes == null -> 15f
+                wide && width < 310 * fontScale -> 21f
                 wide || height >= 76 * fontScale -> 27f
                 else -> 21f
             }
@@ -129,31 +130,29 @@ class SleepWidget : BaseWidget() {
             return RemoteViews(context.packageName, layout).apply {
                 setTextViewText(R.id.sleep_widget_title, title)
                 setContentDescription(R.id.sleep_widget_title, title)
-                setTextColor(R.id.sleep_widget_title, accent)
+                setTextColor(R.id.sleep_widget_title, muted)
                 setViewVisibility(R.id.sleep_widget_title, if (tight) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.sleep_widget_duration, if (tight && recordedMinutes != null) if (longest) "Best $value" else "Sleep $value" else value)
                 setContentDescription(R.id.sleep_widget_duration,
                     if (recordedMinutes != null) "$title, $value, $goalStatus" else "$title, $value")
                 setTextColor(R.id.sleep_widget_duration, foreground)
                 setTextViewTextSize(R.id.sleep_widget_duration, TypedValue.COMPLEX_UNIT_SP, valueSize)
-                setTextViewText(R.id.sleep_widget_status,
-                    if (chart && goal != null && width > 245 * fontScale) "$interval · ${formatUsageMinutes(goal)} goal" else interval)
+                val status = when {
+                    goalLabel == null || recordedMinutes == null -> interval
+                    wide -> "$interval\n$goalLabel"
+                    chart && width > 245 * fontScale -> "$interval · $goalLabel"
+                    else -> interval
+                }
+                setTextViewText(R.id.sleep_widget_status, status)
                 setTextColor(R.id.sleep_widget_status, muted)
                 setViewVisibility(R.id.sleep_widget_status, if (showInterval) View.VISIBLE else View.GONE)
-                val showProgress = recordedMinutes != null && goal != null && showInterval
-                setViewVisibility(R.id.sleep_widget_progress, if (showProgress) View.VISIBLE else View.GONE)
-                if (showProgress && recordedMinutes != null && goal != null) {
-                    setProgressBar(R.id.sleep_widget_progress, goal, recordedMinutes.coerceIn(0, goal), false)
-                    setContentDescription(R.id.sleep_widget_progress,
-                        "${formatUsageMinutes(recordedMinutes)} of ${formatUsageMinutes(goal)} goal")
-                }
                 if (!wide) {
                     setViewVisibility(R.id.sleep_widget_chart, if (chart) View.VISIBLE else View.GONE)
                     setViewVisibility(R.id.sleep_widget_history, if (chart) View.VISIBLE else View.GONE)
                     setTextColor(R.id.sleep_widget_history, muted)
                     if (chart) {
                         val chartHeight = (height - 76 * fontScale - 42).toInt().coerceIn(20, 240)
-                        setImageViewBitmap(R.id.sleep_widget_chart, historyChart(nights, goal, width - 24, chartHeight, metrics.density.coerceAtMost(2f), accent, muted))
+                        setImageViewBitmap(R.id.sleep_widget_chart, historyChart(nights, goal, width - 24, chartHeight, metrics.density.coerceAtMost(2f), foreground, muted))
                         setContentDescription(R.id.sleep_widget_chart, dates.zip(nights).joinToString(", ") { (day, minutes) ->
                             "${day.format(dateFormat)}, ${minutes?.let(::formatUsageMinutes) ?: "no entry"}"
                         })
