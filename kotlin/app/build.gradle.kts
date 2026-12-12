@@ -4,7 +4,7 @@ android {
  namespace = "dev.logit.app"
  compileSdk = 36
  sourceSets.getByName("main").assets.srcDir("../../next/public/wrapped-audio")
- defaultConfig { applicationId = "com.romeiro.logit"; minSdk = 26; targetSdk = 36; versionCode = 26; versionName = "0.7.0"; testInstrumentationRunner = "dev.logit.app.UpdateNotificationDeviceTest" }
+ defaultConfig { applicationId = "com.romeiro.logit"; minSdk = 26; targetSdk = 36; versionCode = 27; versionName = "0.8.0"; testInstrumentationRunner = "dev.logit.app.UpdateNotificationDeviceTest" }
  if (providers.gradleProperty("logitDeviceTest").orNull == "true") {
   buildTypes.getByName("debug").applicationIdSuffix = ".qa"
  }
