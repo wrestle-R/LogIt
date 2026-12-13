@@ -34,6 +34,7 @@ internal fun Activity.editSleepNight(owner: String, habitId: String, day: LocalD
     val entries = mutableListOf<Pair<EditText, EditText>>()
     val removeButtons = mutableListOf<View>()
     val preview = label("", 14f, sleepGoalColor()).apply { typeface = Theme.semibold }
+    val error = form.error()
     fun night(): SleepSummary? {
         return manualNight(day, entries.map { (bed, wake) ->
             val start = readSleepTime(bed) ?: return null
@@ -42,6 +43,7 @@ internal fun Activity.editSleepNight(owner: String, habitId: String, day: LocalD
         }, Dates.zone)
     }
     fun update() {
+        if (error.text.isNotEmpty()) error.text = ""
         entries.forEachIndexed { i, (bed, wake) ->
             bed.contentDescription = "Stretch ${i + 1}, asleep"
             wake.contentDescription = "Stretch ${i + 1}, awake"
@@ -98,7 +100,6 @@ internal fun Activity.editSleepNight(owner: String, habitId: String, day: LocalD
         entries.last().first.requestFocus()
     }, LinearLayout.LayoutParams(-1, dp(48)))
     form.addView(preview)
-    val error = form.error()
     form.show("Sleep for ${day.format(DateTimeFormatter.ofPattern("d MMM"))}", "Save sleep") { dialog ->
         val value = night()
         if (value == null) {

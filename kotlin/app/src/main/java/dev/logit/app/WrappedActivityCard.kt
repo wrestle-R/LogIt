@@ -2,11 +2,14 @@ package dev.logit.app
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -26,7 +29,8 @@ internal class WrappedActivityCard(
     private val front = face(false)
     private val back = face(true)
     private val turn = ValueAnimator.ofFloat(0f, 180f).apply {
-        duration = 355
+        duration = 410
+        interpolator = LinearInterpolator()
         addUpdateListener {
             val angle = it.animatedValue as Float
             val showBack = angle >= 90f
@@ -38,6 +42,7 @@ internal class WrappedActivityCard(
 
     init {
         isFocusable = true
+        clipChildren = false
         // Both faces contribute to the size. The button remains a stationary hit target.
         addView(front, LayoutParams(-1, -1))
         addView(back, LayoutParams(-1, -1))
@@ -91,9 +96,10 @@ internal class WrappedActivityCard(
                     })
                     addView(label(if (streakSide) "Best streak" else "Most logged", 14f))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(label(if (streakSide) "Logs ↻" else "Streak ↻", 12f).apply {
-                    setPadding(wrappedDp(7), wrappedDp(4), wrappedDp(7), wrappedDp(4))
-                    background = Theme.bordered(0x00000000, ink, wrappedDp(18).toFloat(), wrappedDp(1))
+                addView(label(if (streakSide) "Logs ↻" else "Streak ↻", 14f).apply {
+                    setPadding(wrappedDp(10), wrappedDp(5), wrappedDp(10), wrappedDp(5))
+                    setTextColor(if (streakSide) WrappedPrint.paper else WrappedPrint.ink)
+                    background = Theme.shape(if (streakSide) WrappedPrint.ink else WrappedPrint.yellow, wrappedDp(18).toFloat())
                 })
             })
             addView(label(if (streakSide) streak else activity, 56f).apply {
@@ -110,13 +116,27 @@ internal class WrappedActivityCard(
             addView(label(if (streakSide) dates else logSummary, 16f).apply {
                 fontVariationSettings = "'wght' 680"
             })
-            if (streakSide) addView(LinearLayout(context).apply {
-                repeat(streakDays.coerceAtMost(10)) {
-                    addView(View(context).apply {
-                        background = Theme.shape(WrappedPrint.cobalt, 0f)
-                    }, LinearLayout.LayoutParams(wrappedDp(7), wrappedDp(7)).apply { marginEnd = wrappedDp(3) })
+            if (streakSide) {
+                // Keep a square for every day, even for a full leap year.
+                val columns = when {
+                    streakDays <= 21 -> 21
+                    streakDays <= 84 -> 28
+                    else -> 53
                 }
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = wrappedDp(7) })
+                val rows = (streakDays + columns - 1) / columns
+                val pitch = wrappedDp(if (columns == 53) 5 else 10)
+                addView(object : View(context) {
+                    private val paint = Paint().apply { color = WrappedPrint.cobalt }
+                    override fun onDraw(canvas: Canvas) {
+                        val step = minOf(pitch.toFloat(), width.toFloat() / columns)
+                        repeat(streakDays) { index ->
+                            val x = index % columns * step
+                            val y = index / columns * step
+                            canvas.drawRect(x, y, x + .76f * step, y + .76f * step, paint)
+                        }
+                    }
+                }, LinearLayout.LayoutParams(-1, rows * pitch).apply { topMargin = wrappedDp(7) })
+            }
         }
     }
 

@@ -425,6 +425,7 @@ class WrappedActivity : Activity() {
             val edge = dp(if (resources.configuration.screenWidthDp < 360) 16 else 22)
             val content = stack().apply {
                 clipToPadding = false
+                if (section == Section.ACTIVITY) clipChildren = false
                 setPadding(edge, dp(if (compact) 8 else 20), edge, dp(12))
             }
             fun artwork(motif: Motif, first: Int, second: Int, tiles: Int = 0, marks: FloatArray = floatArrayOf()) =
@@ -436,12 +437,16 @@ class WrappedActivity : Activity() {
                     }
                 }
 
-            fun columnFill(peak: Boolean, color: Int, index: Int): View {
+            fun columnFill(peak: Boolean, color: Int, index: Int, value: TextView? = null): View {
                 val bar = if (peak) WrappedArtwork(this, Motif.STRIPES, color, surface, !preview)
                     else View(this).apply { setBackgroundColor(color) }
-                if (revealArt) {
-                    bar.doOnLayout { it.pivotY = it.height.toFloat() }
-                    arrive(bar, 120L + index * 32, 490, heightScale = .1f)
+                if (revealArt) bar.doOnLayout {
+                    val delay = 120L + index * 32
+                    it.pivotY = it.height.toFloat()
+                    arrive(bar, delay, 490, heightScale = .1f)
+                    // Follow the top of the bar without stretching the numerals.
+                    if (value != null) arrive(value, delay, 490,
+                        rise = (it.height * .9f / resources.displayMetrics.density).toInt())
                 }
                 return bar
             }
@@ -689,7 +694,7 @@ class WrappedActivity : Activity() {
                     lineText("days in a row", 21f, ink, bold = true)
                     lineText(range(streak), 15f, ink, bold = true)
                     lineText("At least one log each day", 14f, muted)
-                    content.addView(artwork(Motif.STREAK, accent, ink, minOf(streak.days, 28)),
+                    content.addView(artwork(Motif.STREAK, accent, ink, streak.days),
                         LinearLayout.LayoutParams(-1, dp(98), 1f))
                     content.addView(stack().apply {
                         setPadding(dp(15), dp(10), dp(15), dp(10))
@@ -784,8 +789,15 @@ class WrappedActivity : Activity() {
                             }.also(tracks::add), LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
                             addView(View(this@WrappedActivity).apply { setBackgroundColor(muted) }, LinearLayout.LayoutParams(-1, dp(1)))
                             monthControls.add(this)
-                            addView(label(month(index, TextStyle.NARROW), 13f, muted).apply {
+                            addView(label(month(index, TextStyle.SHORT), 13f, muted).apply {
                                 gravity = Gravity.CENTER
+                                maxLines = 1
+                                typeface = Theme.semibold
+                                setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+                                val full = text
+                                doOnLayout {
+                                    if (paint.measureText(full.toString()) > width) text = month(index, TextStyle.NARROW)
+                                }
                                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                             }.also(monthLabels::add))
                         }, LinearLayout.LayoutParams(0, -1, 1f))
@@ -843,8 +855,9 @@ class WrappedActivity : Activity() {
                                 addView(stack().apply {
                                     gravity = Gravity.BOTTOM
                                     weightSum = 1f
-                                    addView(caption(number.format(item.logged), 24f, true))
-                                    if (item.logged > 0) addView(columnFill(best, color, item.index),
+                                    val count = caption(number.format(item.logged), 24f, true)
+                                    addView(count)
+                                    if (item.logged > 0) addView(columnFill(best, color, item.index, count),
                                         LinearLayout.LayoutParams(-1, 0, item.logged.toFloat() / peak))
                                 }, LinearLayout.LayoutParams(-1, 0, 1f))
                                 addView(caption(weekday(item.index, TextStyle.SHORT), 15f, true))
@@ -911,24 +924,31 @@ class WrappedActivity : Activity() {
                                 })
                             }
                             stat("Average night", duration(sleep.averageMinutes), spoken(sleep.averageMinutes))
-                            stat("Saved nights", number.format(sleep.nights), quantity(sleep.nights, "saved night"))
+                            stat("Nights in $year", number.format(sleep.nights), quantity(sleep.nights, "saved night"),
+                                if (sleep.splitNights > 0) quantity(sleep.splitNights, "split night") else null)
                             if (!same) stat("Shortest night", duration(sleep.shortest.minutes), spoken(sleep.shortest.minutes),
                                 recordDate(sleep.shortest))
                         })
                     }
+                    if (!sharedRecord) lineText("Longest stretch ${duration(best.minutes)} · ${recordDate(best)}", 14f, muted)
+                    if (sleep.estimated > 0) lineText("Includes estimates", 14f, muted)
                     if (sleep.chart.size > 1) {
                         lineText("Last ${sleep.chart.size} saved nights", 16f, ink, bold = true)
                         val chart = NightChart(this@WrappedActivity, sleep.chart, revealArt)
                         if (revealArt) finishEntrances.add { chart.finishReveal() }
                         content.addView(chart, LinearLayout.LayoutParams(-1, dp(if (compact) 96 else 135)).apply { topMargin = dp(6) })
-                        if (sleep.chart.any { it.total > it.uninterrupted }) lineText("Light bars show the longest stretch.", 14f, muted)
+                        if (sleep.chart.any { it.total > it.uninterrupted }) {
+                            content.addView(row().apply {
+                                fun swatch(color: Int, name: String) {
+                                    addView(View(context).apply { setBackgroundColor(color) },
+                                        LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(6) })
+                                    addView(label(name, 13f, ink), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(16) })
+                                }
+                                swatch(NightChart.stretchColor, "Longest stretch")
+                                swatch(NightChart.otherColor, "Other sleep")
+                            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+                        }
                     }
-                    if (!sharedRecord) lineText("Longest stretch ${duration(best.minutes)} · ${recordDate(best)}", 14f, muted)
-                    val notes = buildList {
-                        if (sleep.splitNights > 0) add("Awake time excluded on ${quantity(sleep.splitNights, "night")}")
-                        if (sleep.estimated > 0) add("Includes estimates")
-                    }
-                    if (notes.isNotEmpty()) lineText(notes.joinToString(" · "), 14f, muted)
                 }
                 Section.FIRST -> {
                     val first = highlights.firstMark!!
@@ -1180,6 +1200,11 @@ class WrappedActivity : Activity() {
                     recap.busiestDay?.let { day ->
                         peak("Peak day", "${quantity(day.logs, "log")} on ${date(day.day)}",
                             if (day.ties > 1) "Earliest of ${number.format(day.ties)} tied dates" else null)
+                    }
+                    recap.sleep?.let { sleep ->
+                        val average = formatUsageMinutes(sleep.averageMinutes)
+                        peak("Sleep", if (sleep.nights == 1) "$average on ${date(sleep.longest.day)}"
+                            else "$average on average across ${number.format(sleep.nights)} nights", null)
                     }
                     content.addView(poster, LinearLayout.LayoutParams(-1, -2))
                     val firstDay = LocalDate.of(year, 1, 1)

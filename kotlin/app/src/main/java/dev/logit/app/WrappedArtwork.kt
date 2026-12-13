@@ -27,13 +27,14 @@ internal class WrappedArtwork(
 ) : View(context) {
     enum class Motif(val cycle: Long) {
         WAVE(8400), BURST(6800), LOOPS(11200), PAIR(7400), NIGHT(12600),
-        GAP(810), STREAK(3200), SHARE(5800), RHYTHM(7400), YEAR(940), STRIPES(3200)
+        GAP(810), STREAK(5800), SHARE(11200), RHYTHM(12600), YEAR(940), STRIPES(3200)
     }
 
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
     private val printOnce = motif == Motif.GAP || motif == Motif.YEAR
     private var phase = if (printOnce && !revealPrint) 1f else 0f
+    private var settling = if (revealPrint && animateArt) 0f else 1f
     private var motion: ValueAnimator? = null
 
     fun finishReveal() {
@@ -60,6 +61,7 @@ internal class WrappedArtwork(
                 interpolator = LinearInterpolator()
                 addUpdateListener {
                     phase = it.animatedValue as Float
+                    if (settling < 1f) settling = (it.currentPlayTime / 940f).coerceAtMost(1f)
                     invalidate()
                 }
                 start()
@@ -96,6 +98,7 @@ internal class WrappedArtwork(
             val pitch = w / 20
             val band = h / marks.size
             val size = minOf(pitch, band / 6.8f)
+            val amplitude = .33f + .10f * cos(settling * PI).toFloat()
             pen.strokeWidth = size * .085f
             marks.forEachIndexed { b, share ->
                 pen.color = if (b == 0) ink else accent
@@ -106,7 +109,7 @@ internal class WrappedArtwork(
                     val curve = (col / 20f + if (b == 0) -phase else phase) * 2 * PI
                     val pulse = sin(curve + row * .21).toFloat()
                     val x = (col + .5f) * pitch
-                    val y = band * (b + .5f) + (row - 2) * size + pulse * (band - 5 * size) * .43f
+                    val y = band * (b + .5f) + (row - 2) * size + pulse * (band - 5 * size) * amplitude
                     val radius = size * (.39f + .044f * cos(curve).toFloat())
                     canvas.withRotation(pulse * 16.6f, x, y) {
                         pen.style = if (i < amount) Paint.Style.FILL else Paint.Style.STROKE
@@ -206,38 +209,42 @@ internal class WrappedArtwork(
             pen.strokeWidth = minOf(w * .034f, h * .052f)
             // Thread the second ring through the first on the double-act poster.
             repeat(if (pair) 3 else 2) { pass ->
-                val side = pass % 2
-                canvas.save()
-                if (pass == 2) canvas.clipRect(0f, h / 2, w, h)
-                pen.color = if (side == 0) ink else accent
-                val sign = if (side == 0) 1 else -1
-                val x = w * (.5f - sign * (if (pair) .24f + .04f * cos(turn).toFloat() else .29f))
-                val y = h * (.5f + sign * (if (pair) .05f * sin(turn).toFloat() else -.055f * cos(turn).toFloat()))
-                for (i in 0..4) {
-                    val rx = w * (.42f - .069f * i)
-                    val ry = h * (.435f - .073f * i)
-                    canvas.withSave {
-                        if (!pair) rotate(4.6f * sin(turn + .25 * i).toFloat(), x, y)
-                        drawOval(x - rx, y - ry, x + rx, y + ry, pen)
+                canvas.withSave {
+                    val side = pass % 2
+                    if (pass == 2) clipRect(0f, h / 2, w, h)
+                    pen.color = if (side == 0) ink else accent
+                    val sign = if (side == 0) 1 else -1
+                    val x = w * (.5f - sign * (if (pair) .24f + .04f * cos(turn).toFloat() else .29f))
+                    val y = h * (.5f + sign * (if (pair) .05f * sin(turn).toFloat() else -.055f * cos(turn).toFloat()))
+                    for (i in 0..4) {
+                        val rx = w * (.42f - .069f * i)
+                        val ry = h * (.435f - .073f * i)
+                        withRotation(if (pair) 0f else 4.6f * sin(turn + .25 * i).toFloat(), x, y) {
+                            drawOval(x - rx, y - ry, x + rx, y + ry, pen)
+                        }
                     }
                 }
-                canvas.restore()
             }
             return
         }
 
         if (motif == Motif.STREAK) {
-            val columns = minOf(14, tiles)
+            val columns = when {
+                tiles <= 14 -> tiles
+                tiles <= 28 -> 7
+                tiles <= 84 -> 14
+                else -> 28
+            }
             val rows = (tiles + columns - 1) / columns
             val cell = w / columns
             val size = minOf(cell * .94f, h * .64f / rows)
             repeat(tiles) { index ->
                 val x = (index % columns + .5f) * cell
-                val pulse = sin(index * .65 - turn).toFloat()
+                val pulse = sin((index % columns) * .65 - turn).toFloat()
                 val y = h * (.5f + .15f * pulse) + (index / columns - (rows - 1) / 2f) * size
                 val radius = size * (.41f + .06f * pulse)
-                pen.color = if (index % 4 == 0) accent else ink
-                for (echo in 3 downTo 0) {
+                pen.color = if (index % 7 == 6 || index == tiles - 1) accent else ink
+                for (echo in (if (rows == 1) 3 else 0) downTo 0) {
                     val offset = echo * size * .24f
                     pen.alpha = 255 - 72 * echo
                     canvas.drawRect(x - radius, y - radius - offset, x + radius, y + radius - offset, pen)

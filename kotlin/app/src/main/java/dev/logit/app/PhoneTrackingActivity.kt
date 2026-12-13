@@ -609,7 +609,7 @@ class PhoneTrackingActivity : ComponentActivity() {
                 addView(label("$source · $status", 13f, Theme.muted))
             } else {
                 addView(label("No sleep recorded", 22f).apply { typeface = Theme.semibold })
-                addView(label(settings.goalLabel, 13f, Theme.muted))
+                addView(label("Sleep goal · ${settings.goalLabel}", 13f, Theme.muted))
                 val detail = when {
                     importEnabled && checkingHealth -> "Checking Health Connect…"
                     importEnabled && healthResult == HealthCheck.UNAVAILABLE -> "Health Connect is unavailable on this phone."

@@ -7,6 +7,26 @@ import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
+    @Test fun annualSleepIncludesSplitNightsOutsideTheLastThirty() {
+        val nights = (1..31).associate { index ->
+            val day = LocalDate.of(2025, 1, index).toString()
+            val wake = Instant.parse("${day}T07:00:00Z").toEpochMilli()
+            day to if (index == 1) SleepSummary(wake - 570 * 60_000L, wake,
+                breaks = listOf(wake - 510 * 60_000L, wake - 480 * 60_000L))
+            else SleepSummary(wake - 420 * 60_000L, wake)
+        }
+        val sleep = Wrapped(listOf(Habit("s", "Sleep", sleepSummaries = nights)),
+            LocalDate.parse("2026-01-02")).recap(2025).sleep!!
+        assertEquals(31, sleep.nights)
+        assertEquals(1, sleep.splitNights)
+        assertEquals(424, sleep.averageMinutes)
+        assertEquals(540, sleep.longest.minutes)
+        assertEquals(480, sleep.uninterrupted.minutes)
+        assertEquals(30, sleep.chart.size)
+        assertEquals(LocalDate.of(2025, 1, 2), sleep.chart.first().day)
+        assertEquals(true, sleep.chart.all { it.total == it.uninterrupted })
+    }
+
     @Test fun aComebackLeadsIntoThePeakOnlyWhenBothChaptersShowTheSameDate() {
         fun recap(first: Long, back: Long) = Wrapped(listOf(
             Habit("g", "Guitar", emptyList(), mapOf("2025-05-09" to first, "2025-05-27" to back))
