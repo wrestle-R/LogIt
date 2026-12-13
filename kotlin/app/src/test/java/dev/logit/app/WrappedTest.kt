@@ -7,6 +7,21 @@ import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
+    @Test fun peakActivityCountsUseTheSameDayAndCombineToItsTotal() {
+        val day = "2025-05-27"
+        val story = Wrapped(listOf(
+            Habit("a", "Reading", listOf(day)),
+            Habit("b", "Guitar", listOf(day), mapOf("2025-05-09" to 1L, day to 15L)),
+            Habit("c", "Morning walks", listOf(day)),
+            Habit("d", "Cooking", listOf("2025-05-09")),
+        ), LocalDate.parse("2026-01-02")).recap(2025)
+        val peak = story.highlights.peakDay!!
+        assertEquals(listOf("Guitar" to 15L, "Reading" to 1L, "Morning walks" to 1L),
+            peak.activities.map { it.name to it.logs })
+        assertEquals(peak.logs, peak.activities.sumOf { it.logs })
+        assertEquals(true, story.peakOnReturn)
+    }
+
     @Test fun annualSleepIncludesSplitNightsOutsideTheLastThirty() {
         val nights = (1..31).associate { index ->
             val day = LocalDate.of(2025, 1, index).toString()

@@ -231,6 +231,17 @@ class WrappedActivity : Activity() {
     private fun quantity(value: Number, noun: String, plural: String = noun + "s") =
         "${number.format(value)} ${if (value.toLong() == 1L) noun else plural}"
 
+    private fun peakDetails(activities: List<WrappedActivityTotal>): String {
+        if (activities.size == 1) return activities.first().name
+        val shown = if (activities.size <= 4) activities.size else 3
+        val parts = activities.take(shown).map { "${number.format(it.logs)} for ${it.name}" }.toMutableList()
+        if (shown < activities.size) {
+            val rest = activities.drop(shown)
+            parts.add("${number.format(rest.sumOf { it.logs })} across ${rest.size} more activities")
+        }
+        return "${parts.dropLast(1).joinToString(", ")} and ${parts.last()}."
+    }
+
     private fun stack() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
 
@@ -557,7 +568,8 @@ class WrappedActivity : Activity() {
             when (section) {
                 Section.COVER -> {
                     val coverSize = if (compact) 58f else 76f
-                    title("Your year\nin logs.", if (resources.configuration.fontScale > 1.3f) coverSize * .83f else coverSize)
+                    title(if (recap.logs == 0L) "Your year\nin sleep." else "Your year\nin logs.",
+                        if (resources.configuration.fontScale > 1.3f) coverSize * .83f else coverSize)
                     content.addView(FrameLayout(this).apply {
                         addView(artwork(Motif.LOOPS, WrappedPrint.orange, WrappedPrint.cobalt),
                             FrameLayout.LayoutParams(-1, -1))
@@ -928,7 +940,7 @@ class WrappedActivity : Activity() {
                     val best = sleep.uninterrupted
                     val sharedRecord = best == longest
                     fun recordDate(night: WrappedSleepNight) =
-                        if (night.ties > 1) quantity(night.ties, "night") else date(night.day)
+                        if (night.ties > 1) "${quantity(night.ties, "night")} tied" else date(night.day)
                     content.addView(label(duration(sleep.averageMinutes), if (compact) 58f else 84f, accent).apply {
                         wrappedDisplay()
                         if (revealArt) arrive(this, 210, 515, rise = 18)
@@ -938,48 +950,46 @@ class WrappedActivity : Activity() {
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
                     lineText(if (sleep.nights == 1) "Asleep on ${date(longest.day)}"
                         else "Across ${number.format(sleep.nights)} saved nights in $year", 17f, ink, bold = true)
-                    if (sleep.nights > 1 && same) lineText("All saved nights round to this duration.", 13f, muted)
-                    if (sleep.nights > 1 && (!same || sleep.splitNights > 0)) {
+                    if (sleep.nights > 1 && sleep.splitNights > 0) {
+                        val interval = (sleep.nights.toFloat() / sleep.splitNights).roundToInt()
+                        val frequency = when {
+                            sleep.splitNights == sleep.nights -> "Every night"
+                            interval * sleep.splitNights == sleep.nights -> "1 in $interval"
+                            interval >= 2 && abs(sleep.splitNights.toDouble() / sleep.nights - 1.0 / interval) <= .02 ->
+                                "About 1 in $interval"
+                            else -> share(sleep.splitNights.toLong(), sleep.nights.toLong()) + " of nights"
+                        }
+                        lineText("${quantity(sleep.splitNights, "split night")} · $frequency", 15f, muted)
+                    }
+                    if (sleep.nights > 1 && same) lineText("All saved nights round to this duration.", 14f, muted)
+                    if (sleep.nights > 1 && !same) {
+                        val gap = dp(if (compact) 9 else 16)
                         content.addView(View(this@WrappedActivity).apply { setBackgroundColor(wash) },
-                            LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(9); bottomMargin = dp(6) })
-                        val useColumns = resources.configuration.screenWidthDp >= 350 && resources.configuration.fontScale < 1.2f
+                            LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = gap; bottomMargin = gap })
+                        val useColumns = resources.configuration.screenWidthDp / resources.configuration.fontScale >= 270
                         content.addView((if (useColumns) row().apply { gravity = Gravity.TOP } else stack()).apply {
-                            fun stat(name: String, value: String, description: String, note: String? = null) {
+                            fun record(name: String, night: WrappedSleepNight) {
                                 addView(stack().apply {
-                                    addView(label(name, 14f, muted))
-                                    addView(label(value, 23f, ink).apply {
+                                    addView(label(name, 15f, muted).apply { typeface = Theme.semibold })
+                                    addView(label(duration(night.minutes), if (compact) 23f else 27f, ink).apply {
                                         wrappedDisplay()
-                                        contentDescription = description
+                                        contentDescription = spoken(night.minutes)
+                                        includeFontPadding = false
                                     })
-                                    note?.let { addView(label(it, 13f, muted)) }
+                                    addView(label(recordDate(night), 15f, muted))
                                 }, LinearLayout.LayoutParams(if (useColumns) 0 else -1, -2, if (useColumns) 1f else 0f).apply {
                                     marginEnd = dp(4)
-                                    bottomMargin = dp(6)
+                                    bottomMargin = gap
                                 })
                             }
-                            if (!same) {
-                                stat("Longest night", duration(longest.minutes), spoken(longest.minutes), recordDate(longest))
-                                stat("Shortest night", duration(sleep.shortest.minutes), spoken(sleep.shortest.minutes),
-                                    recordDate(sleep.shortest))
-                            }
-                            if (sleep.splitNights > 0) {
-                                val interval = (sleep.nights.toFloat() / sleep.splitNights).roundToInt()
-                                val frequency = when {
-                                    sleep.splitNights == sleep.nights -> "Every night"
-                                    interval * sleep.splitNights == sleep.nights -> "1 in $interval"
-                                    interval >= 2 && abs(sleep.splitNights.toDouble() / sleep.nights - 1.0 / interval) <= .02 ->
-                                        "About 1 in $interval"
-                                    else -> share(sleep.splitNights.toLong(), sleep.nights.toLong()) + " of nights"
-                                }
-                                stat("Split nights", number.format(sleep.splitNights),
-                                    quantity(sleep.splitNights, "split night"), frequency)
-                            }
+                            record("Longest night", longest)
+                            record("Shortest night", sleep.shortest)
                         })
                     }
                     if (!sharedRecord) lineText("Longest stretch ${duration(best.minutes)} · ${recordDate(best)}", 14f, muted)
                     if (sleep.estimated > 0) lineText("Includes estimates", 14f, muted)
                     if (sleep.chart.size > 1) {
-                        lineText("Last ${sleep.chart.size} saved nights", 16f, ink, bold = true)
+                        lineText("Last ${sleep.chart.size} saved nights", 17f, ink, bold = true)
                         val chart = NightChart(this@WrappedActivity, sleep.chart, revealArt)
                         if (revealArt) finishEntrances.add { chart.finishReveal() }
                         content.addView(chart, LinearLayout.LayoutParams(-1, dp(if (compact) 96 else 135)).apply { topMargin = dp(6) })
@@ -988,7 +998,7 @@ class WrappedActivity : Activity() {
                                 fun swatch(color: Int, name: String) {
                                     addView(View(context).apply { setBackgroundColor(color) },
                                         LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(6) })
-                                    addView(label(name, 13f, ink), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(16) })
+                                    addView(label(name, 14f, ink), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(16) })
                                 }
                                 swatch(NightChart.stretchColor, "Longest stretch")
                                 swatch(NightChart.otherColor, "Other sleep")
@@ -1057,8 +1067,14 @@ class WrappedActivity : Activity() {
                         if (peakDay.ties > 1) "That tied your biggest day." else "Your biggest day of the year.",
                         18f, WrappedPrint.yellow, bold = true,
                     )
-                    content.addView(label(peakDay.names.take(2).joinToString(" + "), 22f, ink).apply { limitName() })
-                    if (peakDay.names.size > 2) lineText("And ${quantity(peakDay.names.size - 2, "more activity", "more activities")}.")
+                    content.addView(label(peakDetails(peakDay.activities), if (peakDay.activities.size == 1) 22f else 18f, ink).apply {
+                        includeFontPadding = false
+                        typeface = Theme.semibold
+                        breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+                        maxLines = 4
+                        ellipsize = TextUtils.TruncateAt.END
+                        if (revealArt) arrive(this, 505, 370, rise = 7, startAlpha = 0f)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
                     if (peakDay.ties > 1) lineText("Earliest of ${number.format(peakDay.ties)} tied dates.", 13f, muted)
                 }
                 Section.COMEBACK -> {

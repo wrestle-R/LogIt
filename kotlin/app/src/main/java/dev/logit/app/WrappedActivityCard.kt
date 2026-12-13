@@ -107,7 +107,9 @@ internal class WrappedActivityCard(
                 wrappedDisplay()
                 gravity = Gravity.CENTER_VERTICAL
                 if (!streakSide) {
-                    maxLines = 2
+                    if (activity.length > 16) textSize = (1150f / activity.length).coerceIn(20f, 36f)
+                    maxLines = 5
+                    breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
                     ellipsize = TextUtils.TruncateAt.END
                 }
             }, LinearLayout.LayoutParams(-1, -2, 1f).apply {

@@ -35,7 +35,9 @@ internal data class WrappedSleep(
     val splitNights: Int,
     val chart: List<WrappedChartNight>,
 )
-internal data class WrappedDayHighlight(val day: LocalDate, val logs: Long, val names: List<String>, val ties: Int = 1)
+internal data class WrappedFirstMark(val day: LocalDate, val names: List<String>)
+internal data class WrappedActivityTotal(val name: String, val logs: Long)
+internal data class WrappedDayHighlight(val day: LocalDate, val logs: Long, val activities: List<WrappedActivityTotal>, val ties: Int)
 internal data class WrappedDoubleAct(val names: List<String>, val days: Int)
 internal data class WrappedComeback(val start: LocalDate, val end: LocalDate, val days: Int, val logs: Long, val ties: Int)
 internal data class WrappedRhythmGroup(val dates: Int, val logged: Int)
@@ -50,7 +52,7 @@ internal data class WrappedRhythm(val weekday: WrappedRhythmGroup, val weekend: 
         }
     }
 }
-internal data class WrappedHighlights(val firstMark: WrappedDayHighlight?, val peakDay: WrappedDayHighlight?, val doubleAct: WrappedDoubleAct?, val comeback: WrappedComeback?, val rhythm: WrappedRhythm?)
+internal data class WrappedHighlights(val firstMark: WrappedFirstMark?, val peakDay: WrappedDayHighlight?, val doubleAct: WrappedDoubleAct?, val comeback: WrappedComeback?, val rhythm: WrappedRhythm?)
 internal data class WrappedRecap(
     val year: Int,
     val logs: Long,
@@ -128,7 +130,7 @@ internal class Wrapped(
         val busiest = totals.entries.minWithOrNull(
             compareByDescending<Map.Entry<LocalDate, Long>> { it.value }.thenBy { it.key }
         )
-        val peak = months.max()
+        val peakMonthLogs = months.max()
         val inYear = nights.filter { it.day.year == year }
         fun extremeNight(longest: Boolean, stretch: Boolean = false): WrappedSleepNight {
             fun length(night: WrappedNight) = if (stretch) night.summary.longest else night.duration
@@ -152,9 +154,16 @@ internal class Wrapped(
             )
         }
         val orderedDays = totals.keys.sorted()
-        fun namesOn(day: LocalDate) = history.filter { (it.days[day] ?: 0) > 0 }.map { it.name }
-        val firstMark = orderedDays.firstOrNull()?.takeIf { orderedDays.size >= 2 }?.let { WrappedDayHighlight(it, totals.getValue(it), namesOn(it)) }
-        val peakDay = busiest?.takeIf { it.value > 1 && orderedDays.size >= 2 }?.let { WrappedDayHighlight(it.key, it.value, namesOn(it.key), totals.values.count { count -> count == it.value }) }
+        val firstMark = orderedDays.firstOrNull()?.takeIf { orderedDays.size >= 2 }?.let { day ->
+            WrappedFirstMark(day, history.filter { day in it.days }.map { it.name })
+        }
+        val busiestDay = busiest?.let { WrappedPeakDay(it.key, it.value, totals.values.count { count -> count == it.value }) }
+        val peakDay = busiestDay?.takeIf { it.logs > 1 && orderedDays.size >= 2 }?.let { peak ->
+            val activities = history.mapNotNull { row ->
+                row.days[peak.day]?.let { WrappedActivityTotal(row.name, it) }
+            }.sortedByDescending { it.logs }
+            WrappedDayHighlight(peak.day, peak.logs, activities, peak.ties)
+        }
         val topTwo = leaders.take(2)
         val daysById = history.associate { it.id to it.days.keys }
         val together = if (topTwo.size == 2) orderedDays.count { day -> topTwo.all { day in daysById.getValue(it.id) } } else 0
@@ -181,8 +190,8 @@ internal class Wrapped(
             activityStreak = activityStreak,
             streak = longest(totals.keys),
             months = months,
-            busiestMonths = months.indices.filter { months[it] > 0 && months[it] == peak },
-            busiestDay = busiest?.let { WrappedPeakDay(it.key, it.value, totals.values.count { count -> count == it.value }) },
+            busiestMonths = months.indices.filter { months[it] > 0 && months[it] == peakMonthLogs },
+            busiestDay = busiestDay,
             weekdays = weekdays,
             highlights = WrappedHighlights(firstMark, peakDay, doubleAct, comeback, rhythm),
             sleep = sleep,

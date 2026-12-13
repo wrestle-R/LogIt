@@ -14,6 +14,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.roundToInt
 
+// Stay to the right of the title even when the text wraps.
+private val nightStars = floatArrayOf(.72f, .15f, .82f, .06f, .97f, .11f, .94f, .36f,
+    .74f, .86f, .69f, .72f, .98f, .55f, .88f, .96f)
+
 /** Flexible artwork between the headline and the last line of a Wrapped poster. */
 internal class WrappedArtwork(
     context: Context,
@@ -176,12 +180,21 @@ internal class WrappedArtwork(
             pen.color = accent
             canvas.drawCircle(x + radius * .38f, y - radius * .34f, radius * .92f, pen)
             pen.color = ink
-            repeat(12) { index ->
-                val starX = w * ((index * 37 + 8 + drift * 8) % 100) / 100f
-                val starY = h * ((index * 29 + 13) % 80 + 10) / 100f
+            repeat(nightStars.size / 2) { index ->
+                val starX = w * nightStars[2 * index]
+                val starY = h * nightStars[2 * index + 1]
                 val pulse = (.5 + .5 * sin(index * 2.6 + turn * 3)).toFloat()
                 pen.alpha = (110 + pulse * 145).toInt()
-                canvas.drawCircle(starX, starY, wrappedDp(1) * (1 + pulse), pen)
+                if (index % 3 == 0) {
+                    val size = radius * (.05f + .055f * pulse)
+                    shape.rewind()
+                    shape.moveTo(starX, starY - size)
+                    shape.quadTo(starX, starY, starX + size, starY)
+                    shape.quadTo(starX, starY, starX, starY + size)
+                    shape.quadTo(starX, starY, starX - size, starY)
+                    shape.quadTo(starX, starY, starX, starY - size)
+                    canvas.drawPath(shape, pen)
+                } else canvas.drawCircle(starX, starY, wrappedDp(1) * (1 + pulse), pen)
             }
             return
         }
