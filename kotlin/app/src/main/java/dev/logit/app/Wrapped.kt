@@ -3,9 +3,11 @@ package dev.logit.app
 import java.time.LocalDate
 
 internal data class WrappedStreak(val start: LocalDate, val end: LocalDate, val days: Int)
-internal data class WrappedLeader(val id: String, val name: String, val logs: Long, val streak: WrappedStreak)
+internal data class WrappedLeader(val id: String, val name: String, val logs: Long, val activeDays: Int, val streak: WrappedStreak)
 internal data class WrappedPeakDay(val day: LocalDate, val logs: Long, val ties: Int)
-internal data class WrappedWeekday(val index: Int, val dates: Int, val quiet: Int)
+internal data class WrappedWeekday(val index: Int, val dates: Int, val quiet: Int) {
+    val logged get() = dates - quiet
+}
 internal data class WrappedWeekdays(
     val start: LocalDate,
     val end: LocalDate,
@@ -15,6 +17,9 @@ internal data class WrappedWeekdays(
 ) {
     val quiet get() = weekdays.sumOf { it.quiet }
     val logged get() = days - quiet
+    val busiest: List<Int> = weekdays.maxOf { it.logged }.let { most ->
+        weekdays.filter { most > 0 && it.logged == most }.map { it.index }
+    }
 }
 internal data class WrappedSleepNight(val day: LocalDate, val minutes: Int, val ties: Int)
 internal data class WrappedChartNight(val day: LocalDate, val total: Long, val uninterrupted: Long)
@@ -34,7 +39,17 @@ internal data class WrappedDayHighlight(val day: LocalDate, val logs: Long, val 
 internal data class WrappedDoubleAct(val names: List<String>, val days: Int)
 internal data class WrappedComeback(val start: LocalDate, val end: LocalDate, val days: Int, val logs: Long, val ties: Int)
 internal data class WrappedRhythmGroup(val dates: Int, val logged: Int)
-internal data class WrappedRhythm(val weekday: WrappedRhythmGroup, val weekend: WrappedRhythmGroup)
+internal data class WrappedRhythm(val weekday: WrappedRhythmGroup, val weekend: WrappedRhythmGroup) {
+    enum class Lead { WEEKDAY, WEEKEND }
+    // Keep differences under two percentage points in the weekly breakdown.
+    val lead: Lead? = (weekday.logged * weekend.dates - weekend.logged * weekday.dates).let { difference ->
+        when {
+            kotlin.math.abs(difference) * 50 < weekday.dates * weekend.dates -> null
+            difference > 0 -> Lead.WEEKDAY
+            else -> Lead.WEEKEND
+        }
+    }
+}
 internal data class WrappedHighlights(val firstMark: WrappedDayHighlight?, val peakDay: WrappedDayHighlight?, val doubleAct: WrappedDoubleAct?, val comeback: WrappedComeback?, val rhythm: WrappedRhythm?)
 internal data class WrappedRecap(
     val year: Int,
@@ -104,7 +119,7 @@ internal class Wrapped(
                 totals[day] = (totals[day] ?: 0) + count
                 months[day.monthValue - 1] += count
             }
-            WrappedLeader(activity.id, activity.name, days.values.sum(), streak)
+            WrappedLeader(activity.id, activity.name, days.values.sum(), days.size, streak)
         }.sortedWith(compareByDescending<WrappedLeader> { it.logs }.thenBy { it.id })
         val activityStreak = leaders.minWithOrNull(
             compareByDescending<WrappedLeader> { it.streak.days }.thenBy { it.streak.start }.thenBy { it.id }

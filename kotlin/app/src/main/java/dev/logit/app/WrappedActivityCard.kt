@@ -29,7 +29,7 @@ internal class WrappedActivityCard(
         ellipsize = TextUtils.TruncateAt.END
     }
     private val flipChip = text(12f, strong = true)
-    private val heading = text(46f, strong = true).apply { wrappedDisplay() }
+    private val heading = text(56f, strong = true).apply { wrappedDisplay() }
     private val detail = text(16f)
     private val stamps = LinearLayout(context).apply {
         repeat(streakDays.coerceAtMost(10)) {
@@ -55,8 +55,8 @@ internal class WrappedActivityCard(
             }, LayoutParams(0, -2, 1f))
             addView(flipChip.apply { setPadding(wrappedDp(7), wrappedDp(4), wrappedDp(7), wrappedDp(4)) })
         })
-        addView(heading, LayoutParams(-1, -2).apply { topMargin = wrappedDp(9); bottomMargin = wrappedDp(10) })
-        addView(detail)
+        addView(heading, LayoutParams(-1, -2).apply { topMargin = wrappedDp(12); bottomMargin = wrappedDp(12) })
+        addView(detail.apply { fontVariationSettings = "'wght' 680" })
         addView(stamps, LayoutParams(-1, -2).apply { topMargin = wrappedDp(7) })
         showFace()
         setOnClickListener { flip() }
@@ -81,7 +81,7 @@ internal class WrappedActivityCard(
         eyebrow.text = if (flipped) "Best streak" else "Most logged"
         flipChip.text = if (flipped) "Logs ↻" else "Streak ↻"
         flipChip.background = Theme.bordered(0x00000000, ink, wrappedDp(18).toFloat(), wrappedDp(1))
-        stamps.visibility = if (flipped) VISIBLE else INVISIBLE
+        stamps.visibility = if (flipped) VISIBLE else GONE
         heading.maxLines = if (flipped) Int.MAX_VALUE else 2
         heading.ellipsize = if (flipped) null else TextUtils.TruncateAt.END
         heading.text = if (flipped) streak else activity

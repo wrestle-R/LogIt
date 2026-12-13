@@ -37,6 +37,29 @@ internal object WrappedDeviceFixture {
                 activity("Guitar", counts(listOf(2, 5, 7, 9), 1) + mapOf("$year-03-12" to 2)),
                 sleep,
             )
+            "dense" -> {
+                val logs = List(4) { mutableMapOf<String, Int>() }
+                val nights = mutableMapOf<String, JSONObject>()
+                val first = LocalDate.of(year, 1, 1)
+                for (i in 0 until first.lengthOfYear()) {
+                    if (i in 129..145) continue
+                    val date = first.plusDays(i.toLong())
+                    val day = date.toString()
+                    val weekend = date.dayOfWeek.value >= 6
+                    if (weekend && i % 5 != 2 || i % 6 == 1 || i < 12 || i % 8 == 0) logs[0][day] = i % 3 + 1
+                    if (i % 5 == 1 || i % 7 == 2 || i % 11 == 2 || i < 9) logs[1][day] = 1
+                    if (i % 6 == 2 || i % 11 == 1) logs[2][day] = 1
+                    if (i % 8 == 3) logs[3][day] = 1
+                    if (i % 3 != 2) nights[day] = night(day, 6, "edited").apply {
+                        val bed = getLong("bedtime") - (i % 8) * 1_200_000L
+                        put("bedtime", bed)
+                        if (i % 5 == 0) put("breaks", JSONArray(listOf(bed + 3_600_000L, bed + 5_400_000L)))
+                    }
+                }
+                logs[0]["$year-05-27"] = 15
+                listOf(activity("Guitar", logs[0]), activity("Reading", logs[1]),
+                    activity("Morning walks", logs[2]), activity("Cooking", logs[3]), activity("Sleep", sleep = nights))
+            }
             "sleep" -> listOf(sleep)
             "sleep-card" -> {
                 val today = LocalDate.parse(Dates.today())

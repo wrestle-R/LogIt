@@ -7,6 +7,27 @@ import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
+    @Test fun aFiftyThirdWednesdayAndRepeatLogsDoNotBreakAWeekdayTie() {
+        val days = (1..7).map { "2025-01-0$it" }
+        val recap = Wrapped(listOf(
+            Habit("a", "Read", days, mapOf("2025-01-01" to 30L)),
+            Habit("b", "Walk", listOf("2025-01-01")),
+        ), LocalDate.parse("2026-01-01")).recap(2025)
+        assertEquals(7, recap.leaders.first().activeDays)
+        assertEquals(36L, recap.leaders.first().logs)
+        assertEquals((0..6).toList(), recap.weekdays?.busiest)
+        assertNull(recap.highlights.rhythm?.lead)
+    }
+
+    @Test fun weekdayHighlightsCountFinishedDatesAndRhythmComparesRates() {
+        val days = listOf("2026-01-03", "2026-01-10", "2026-01-17", "2026-01-24", "2026-01-31", "2026-02-01")
+        val recap = Wrapped(listOf(Habit("a", "Read", days)), LocalDate.parse("2026-02-01")).recap(2026)
+        assertEquals(6, recap.leaders.first().activeDays)
+        assertEquals(listOf(5), recap.weekdays?.busiest)
+        assertEquals(5, recap.highlights.rhythm?.weekend?.logged)
+        assertEquals(WrappedRhythm.Lead.WEEKEND, recap.highlights.rhythm?.lead)
+    }
+
     @Test fun weekdayChaptersUseOnlyCompletedDateSamples() {
         val today = LocalDate.parse("2026-12-26")
         fun recap(vararg dates: String) = Wrapped(listOf(Habit("read", "Read", dates.toList())), today).recap(2026)

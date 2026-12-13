@@ -1,5 +1,6 @@
 package dev.logit.app
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.text.InputFilter
 import android.text.InputType
@@ -8,6 +9,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.core.widget.doAfterTextChanged
 
+// Created by the two activities in code. The form owns a dialog and needs its host window.
+@SuppressLint("ViewConstructor")
 internal class TrackingForm(private val host: Activity) : LinearLayout(host) {
     init {
         orientation = VERTICAL

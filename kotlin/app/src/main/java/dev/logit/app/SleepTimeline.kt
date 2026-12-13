@@ -46,7 +46,7 @@ internal class NightChart(
     private fun duration(time: Long) = formatUsageMinutes(((time + 30_000L) / 60_000L).toInt())
     private val totals = nights.map { duration(it.total) }
     private var reveal: ValueAnimator? = null
-    private var progress = 1f
+    private var progress = if (animateBars) 0f else 1f
 
     init {
         contentDescription = nights.mapIndexed { index, night ->
@@ -56,8 +56,7 @@ internal class NightChart(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (animateBars && ValueAnimator.areAnimatorsEnabled()) {
-            progress = 0f
+        if (progress < 1f && ValueAnimator.areAnimatorsEnabled()) {
             reveal = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 880
                 interpolator = null
@@ -67,12 +66,13 @@ internal class NightChart(
                 }
                 start()
             }
-        }
+        } else progress = 1f
     }
 
     fun finishReveal() {
         reveal?.end()
         progress = 1f
+        invalidate()
     }
 
     override fun onDetachedFromWindow() {
