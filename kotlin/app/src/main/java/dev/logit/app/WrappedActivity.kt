@@ -44,6 +44,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 class WrappedActivity : Activity() {
     private enum class Section(
@@ -480,11 +481,6 @@ class WrappedActivity : Activity() {
                     preview || super.onTouchEvent(event)
             }.apply {
                 setBackgroundColor(surface)
-                if (section == Section.SLEEP) {
-                    addView(artwork(Motif.NIGHT, accent, surface), FrameLayout.LayoutParams(-1, dp(if (compact) 125 else 192)).apply {
-                        topMargin = dp(if (compact) 20 else 34)
-                    })
-                }
                 addView(scroll, FrameLayout.LayoutParams(-1, -1))
             }
 
@@ -503,7 +499,17 @@ class WrappedActivity : Activity() {
                     if (revealArt) arrive(this, 45, 450, rise = 22)
                 }
                 slideHeading = heading
-                content.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                if (section == Section.SLEEP) {
+                    // Keep the crescent in the title's row as enlarged text scrolls.
+                    content.addView(FrameLayout(this).apply {
+                        minimumHeight = dp(if (compact) 96 else 138)
+                        addView(artwork(Motif.NIGHT, accent, surface), FrameLayout.LayoutParams(-1, -1))
+                        addView(row().apply {
+                            weightSum = 1f
+                            addView(heading, LinearLayout.LayoutParams(0, -2, .62f).apply { marginStart = edge })
+                        }, FrameLayout.LayoutParams(-1, -2))
+                    }, LinearLayout.LayoutParams(-1, -2, 1f).apply { marginStart = -edge; marginEnd = -edge })
+                } else content.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             }
 
             fun hero(text: String, size: Float = if (compact) 90f else 120f, fit: Boolean = false) {
@@ -646,7 +652,8 @@ class WrappedActivity : Activity() {
                                 }
                                 setCompoundDrawablesRelative(tile, null, null, null)
                                 compoundDrawablePadding = dp(11)
-                                limitName()
+                                if (leader.name.length > 40) textSize = 16f
+                                setSingleLine(false)
                                 if (revealArt) arrive(this, 180L + index * 70, 410, shift = 42)
                             }
                             content.addView(choice, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -671,10 +678,28 @@ class WrappedActivity : Activity() {
                                     doOnLayout {
                                         val at = IntArray(2)
                                         getLocationOnScreen(at)
-                                        val offset = choiceBounds.exactCenterY() - at[1] - height / 2f
-                                        val density = resources.displayMetrics.density
+                                        val dx = choiceBounds.exactCenterX() - at[0] - width / 2f
+                                        val dy = choiceBounds.exactCenterY() - at[1] - height / 2f
+                                        val insetX = (width - choiceBounds.width()).coerceAtLeast(0) / 2f
+                                        val insetY = (height - choiceBounds.height()).coerceAtLeast(0) / 2f
                                         translationZ = dp(1).toFloat()
-                                        arrive(this, 0, 420, rise = (offset / density).toInt(), scale = .97f, startAlpha = 1f)
+                                        val clip = Rect()
+                                        fun place(remaining: Float) {
+                                            translationX = dx * remaining
+                                            translationY = dy * remaining
+                                            val x = (insetX * remaining).roundToInt()
+                                            val y = (insetY * remaining).roundToInt()
+                                            clip.set(x, y, width - x, height - y)
+                                            clipBounds = if (remaining == 0f) null else clip
+                                        }
+                                        place(1f)
+                                        val deal = ValueAnimator.ofFloat(1f, 0f).apply {
+                                            duration = 420
+                                            interpolator = PathInterpolator(.32f, .72f, 0f, 1f)
+                                            addUpdateListener { place(it.animatedValue as Float) }
+                                            start()
+                                        }
+                                        finishEntrances.add { deal.end() }
                                         supportingText.forEach { arrive(it, 210, 180, rise = 4, startAlpha = 0f) }
                                     }
                                 } else if (revealArt) arrive(this, 65, 440, shift = 28, tilt = 4f, scale = .97f, startAlpha = 1f)
@@ -896,16 +921,14 @@ class WrappedActivity : Activity() {
                 Section.SLEEP -> {
                     val sleep = checkNotNull(recap.sleep)
                     title(if (sleep.nights == 1) "A night for the record" else "Your average night", if (compact) 34f else 45f)
-                    slideHeading?.setPadding(0, 0, dp(55), 0)
                     fun duration(minutes: Int) = formatUsageMinutes(minutes)
                     fun spoken(minutes: Int) = "${quantity(minutes / 60, "hour")} ${quantity(minutes % 60, "minute")}"
                     val same = sleep.shortest.minutes == sleep.longest.minutes
-                    content.addView(android.widget.Space(this@WrappedActivity), LinearLayout.LayoutParams(-1, 0, 1f))
                     val longest = sleep.longest
                     val best = sleep.uninterrupted
                     val sharedRecord = best == longest
-                    fun recordDate(night: WrappedSleepNight) = date(night.day) +
-                        if (night.ties > 1) " + ${number.format(night.ties - 1)} more" else ""
+                    fun recordDate(night: WrappedSleepNight) =
+                        if (night.ties > 1) quantity(night.ties, "night") else date(night.day)
                     content.addView(label(duration(sleep.averageMinutes), if (compact) 58f else 84f, accent).apply {
                         wrappedDisplay()
                         if (revealArt) arrive(this, 210, 515, rise = 18)
@@ -939,8 +962,18 @@ class WrappedActivity : Activity() {
                                 stat("Shortest night", duration(sleep.shortest.minutes), spoken(sleep.shortest.minutes),
                                     recordDate(sleep.shortest))
                             }
-                            if (sleep.splitNights > 0) stat("Split nights", number.format(sleep.splitNights),
-                                quantity(sleep.splitNights, "split night"), "In $year")
+                            if (sleep.splitNights > 0) {
+                                val interval = (sleep.nights.toFloat() / sleep.splitNights).roundToInt()
+                                val frequency = when {
+                                    sleep.splitNights == sleep.nights -> "Every night"
+                                    interval * sleep.splitNights == sleep.nights -> "1 in $interval"
+                                    interval >= 2 && abs(sleep.splitNights.toDouble() / sleep.nights - 1.0 / interval) <= .02 ->
+                                        "About 1 in $interval"
+                                    else -> share(sleep.splitNights.toLong(), sleep.nights.toLong()) + " of nights"
+                                }
+                                stat("Split nights", number.format(sleep.splitNights),
+                                    quantity(sleep.splitNights, "split night"), frequency)
+                            }
                         })
                     }
                     if (!sharedRecord) lineText("Longest stretch ${duration(best.minutes)} · ${recordDate(best)}", 14f, muted)
@@ -959,7 +992,7 @@ class WrappedActivity : Activity() {
                                 }
                                 swatch(NightChart.stretchColor, "Longest stretch")
                                 swatch(NightChart.otherColor, "Other sleep")
-                            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+                            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
                         }
                     }
                 }
@@ -1210,7 +1243,7 @@ class WrappedActivity : Activity() {
                         val count = quantity(recap.months[peaks.first()], "log") + if (peaks.size > 1) " each" else ""
                         peak(label, names, count)
                     }
-                    recap.busiestDay?.let { day ->
+                    recap.busiestDay?.takeUnless { recap.peakOnReturn }?.let { day ->
                         peak("Peak day", "${quantity(day.logs, "log")} on ${date(day.day)}",
                             if (day.ties > 1) "Earliest of ${number.format(day.ties)} tied dates" else null)
                     }
@@ -1218,6 +1251,17 @@ class WrappedActivity : Activity() {
                         val average = formatUsageMinutes(sleep.averageMinutes)
                         peak("Sleep", if (sleep.nights == 1) "$average on ${date(sleep.longest.day)}"
                             else "$average on average across ${number.format(sleep.nights)} nights", null)
+                    }
+                    if (recap.peakOnReturn) {
+                        val back = checkNotNull(highlights.comeback)
+                        val peak = checkNotNull(recap.busiestDay)
+                        poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
+                        poster.addView(stack().apply {
+                            setPadding(0, dp(8), 0, 0)
+                            addView(posterText("${quantity(back.days, "day")} without a log.", 16f, ink))
+                            addView(posterText("${quantity(back.logs, "log")} on ${date(back.end)}.", 26f, accent, strong = true))
+                            if (peak.ties > 1) addView(posterText("Earliest of ${peak.ties} tied peak days", 13f, ink))
+                        })
                     }
                     content.addView(poster, LinearLayout.LayoutParams(-1, -2))
                     val firstDay = LocalDate.of(year, 1, 1)
@@ -1244,6 +1288,30 @@ class WrappedActivity : Activity() {
             val header = row().apply {
                 setPadding(dp(18), 0, dp(12), 0)
                 setBackgroundColor(surface)
+                if (sections.size > 1) addView(Button(context).apply {
+                    tag = "chapters"
+                    text = "${position + 1}/${sections.size}  ⌄"
+                    contentDescription = "Choose chapter, ${position + 1} of ${sections.size}"
+                    setTextColor(ink)
+                    typeface = Theme.semibold
+                    textSize = 14f
+                    setPadding(0, 0, 0, 0)
+                    setSingleLine()
+                    isAllCaps = false
+                    minWidth = dp(48)
+                    minimumWidth = dp(48)
+                    stateListAnimator = null
+                    background = android.graphics.drawable.RippleDrawable(
+                        ColorStateList.valueOf(ColorUtils.setAlphaComponent(ink, 36)), null,
+                        Theme.shape(0xffffffff.toInt(), dp(8).toFloat()))
+                    setOnClickListener {
+                        PrettyDialog.Builder(this@WrappedActivity).setTitle("Chapters")
+                            .setSingleChoiceItems(sections.mapIndexed { index, item ->
+                                "${index + 1}   ${chapterLabel(item)}"
+                            }.toTypedArray(), position) { _, index -> navigate(index) }
+                            .setNegativeButton("Cancel", null).show()
+                    }
+                }, LinearLayout.LayoutParams(-2, dp(44)).apply { marginEnd = dp(10) })
                 addView(row().apply {
                     sections.forEachIndexed { index, item ->
                         addView(FrameLayout(this@WrappedActivity).apply {
