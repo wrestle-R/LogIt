@@ -26,6 +26,7 @@ internal class WrappedActivityCard(
     private val streakDays: Int,
 ) : FrameLayout(context) {
     private var flipped = false
+    val supportingText = mutableListOf<View>()
     private val front = face(false)
     private val back = face(true)
     private val turn = ValueAnimator.ofFloat(0f, 180f).apply {
@@ -101,7 +102,7 @@ internal class WrappedActivityCard(
                     setTextColor(if (streakSide) WrappedPrint.paper else WrappedPrint.ink)
                     background = Theme.shape(if (streakSide) WrappedPrint.ink else WrappedPrint.yellow, wrappedDp(18).toFloat())
                 })
-            })
+            }.also { if (!streakSide) supportingText.add(it) })
             addView(label(if (streakSide) streak else activity, 56f).apply {
                 wrappedDisplay()
                 gravity = Gravity.CENTER_VERTICAL
@@ -115,7 +116,7 @@ internal class WrappedActivityCard(
             })
             addView(label(if (streakSide) dates else logSummary, 16f).apply {
                 fontVariationSettings = "'wght' 680"
-            })
+            }.also { if (!streakSide) supportingText.add(it) })
             if (streakSide) {
                 // Keep a square for every day, even for a full leap year.
                 val columns = when {

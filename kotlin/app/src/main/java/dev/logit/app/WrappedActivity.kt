@@ -83,11 +83,26 @@ class WrappedActivity : Activity() {
     private var gesture: Pair<Float, Float>? = null
     private lateinit var stage: FrameLayout
     private val safeArea = Rect()
-    private lateinit var sceneFrame: FrameLayout
+    private lateinit var sceneFrame: ChapterFrame
     private lateinit var scroll: ScrollView
-    private var previewFactory: (Int) -> View? = { null }
-    private var previewSheet: View? = null
+    private var previewFactory: (Int) -> ChapterFrame? = { null }
+    private var previewSheet: ChapterFrame? = null
     private var previewDirection = 0
+
+    private inner class ChapterFrame(val section: Section) : FrameLayout(this@WrappedActivity) {
+        val rail = FrameLayout(context)
+
+        fun setRail(header: View) {
+            rail.removeAllViews()
+            rail.addView(header, LayoutParams(-1, -2))
+        }
+
+        fun moveTo(x: Float) {
+            translationX = x
+            // Each sheet clips the same stationary controls to its own contrasting ink.
+            rail.translationX = -x
+        }
+    }
 
     private data class ChapterPage(
         val sheet: FrameLayout,
@@ -444,9 +459,8 @@ class WrappedActivity : Activity() {
                     val delay = 120L + index * 32
                     it.pivotY = it.height.toFloat()
                     arrive(bar, delay, 490, heightScale = .1f)
-                    // Follow the top of the bar without stretching the numerals.
-                    if (value != null) arrive(value, delay, 490,
-                        rise = (it.height * .9f / resources.displayMetrics.density).toInt())
+                    // Only compare values once the bars have reached their relative heights.
+                    if (value != null) arrive(value, 630L + index * 19, 180, rise = 4, startAlpha = 0f)
                 }
                 return bar
             }
@@ -660,9 +674,10 @@ class WrappedActivity : Activity() {
                                         val offset = choiceBounds.exactCenterY() - at[1] - height / 2f
                                         val density = resources.displayMetrics.density
                                         translationZ = dp(1).toFloat()
-                                        arrive(this, 0, 420, rise = (offset / density).toInt(), scale = .97f)
+                                        arrive(this, 0, 420, rise = (offset / density).toInt(), scale = .97f, startAlpha = 1f)
+                                        supportingText.forEach { arrive(it, 210, 180, rise = 4, startAlpha = 0f) }
                                     }
-                                } else if (revealArt) arrive(this, 65, 440, shift = 28, tilt = 4f, scale = .97f)
+                                } else if (revealArt) arrive(this, 65, 440, shift = 28, tilt = 4f, scale = .97f, startAlpha = 1f)
                             }, LinearLayout.LayoutParams(-1, -2).apply {
                                 topMargin = dp(12)
                                 bottomMargin = dp(10)
@@ -880,7 +895,7 @@ class WrappedActivity : Activity() {
                 }
                 Section.SLEEP -> {
                     val sleep = checkNotNull(recap.sleep)
-                    title(if (sleep.nights == 1) "A night for the record" else "Your nights in numbers", if (compact) 30f else 39f)
+                    title(if (sleep.nights == 1) "A night for the record" else "Your average night", if (compact) 34f else 45f)
                     slideHeading?.setPadding(0, 0, dp(55), 0)
                     fun duration(minutes: Int) = formatUsageMinutes(minutes)
                     fun spoken(minutes: Int) = "${quantity(minutes / 60, "hour")} ${quantity(minutes % 60, "minute")}"
@@ -890,22 +905,18 @@ class WrappedActivity : Activity() {
                     val best = sleep.uninterrupted
                     val sharedRecord = best == longest
                     fun recordDate(night: WrappedSleepNight) = date(night.day) +
-                        if (night.ties > 1) " · First of ${number.format(night.ties)} ties" else ""
-                    val mainLabel = when {
-                        sleep.nights == 1 -> "Total time asleep"
-                        sharedRecord && sleep.splitNights > 0 -> "Longest night and stretch"
-                        else -> "Longest night"
-                    }
-                    content.addView(label(mainLabel, 14f, muted),
-                        LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(15) })
-                    content.addView(label(duration(longest.minutes), if (compact) 54f else 72f, accent).apply {
+                        if (night.ties > 1) " + ${number.format(night.ties - 1)} more" else ""
+                    content.addView(label(duration(sleep.averageMinutes), if (compact) 58f else 84f, accent).apply {
                         wrappedDisplay()
                         if (revealArt) arrive(this, 210, 515, rise = 18)
-                        contentDescription = spoken(longest.minutes)
-                    })
-                    lineText(recordDate(longest), 14f, muted)
+                        contentDescription = spoken(sleep.averageMinutes)
+                        maxLines = 1
+                        setAutoSizeTextTypeUniformWithConfiguration(30, if (compact) 58 else 84, 1, TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+                    lineText(if (sleep.nights == 1) "Asleep on ${date(longest.day)}"
+                        else "Across ${number.format(sleep.nights)} saved nights in $year", 17f, ink, bold = true)
                     if (sleep.nights > 1 && same) lineText("All saved nights round to this duration.", 13f, muted)
-                    if (sleep.nights > 1) {
+                    if (sleep.nights > 1 && (!same || sleep.splitNights > 0)) {
                         content.addView(View(this@WrappedActivity).apply { setBackgroundColor(wash) },
                             LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(9); bottomMargin = dp(6) })
                         val useColumns = resources.configuration.screenWidthDp >= 350 && resources.configuration.fontScale < 1.2f
@@ -923,11 +934,13 @@ class WrappedActivity : Activity() {
                                     bottomMargin = dp(6)
                                 })
                             }
-                            stat("Average night", duration(sleep.averageMinutes), spoken(sleep.averageMinutes))
-                            stat("Nights in $year", number.format(sleep.nights), quantity(sleep.nights, "saved night"),
-                                if (sleep.splitNights > 0) quantity(sleep.splitNights, "split night") else null)
-                            if (!same) stat("Shortest night", duration(sleep.shortest.minutes), spoken(sleep.shortest.minutes),
-                                recordDate(sleep.shortest))
+                            if (!same) {
+                                stat("Longest night", duration(longest.minutes), spoken(longest.minutes), recordDate(longest))
+                                stat("Shortest night", duration(sleep.shortest.minutes), spoken(sleep.shortest.minutes),
+                                    recordDate(sleep.shortest))
+                            }
+                            if (sleep.splitNights > 0) stat("Split nights", number.format(sleep.splitNights),
+                                quantity(sleep.splitNights, "split night"), "In $year")
                         })
                     }
                     if (!sharedRecord) lineText("Longest stretch ${duration(best.minutes)} · ${recordDate(best)}", 14f, muted)
@@ -1294,15 +1307,15 @@ class WrappedActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
 
-        // Each moving sheet owns its progress, controls and inset background.
-        fun buildScene(index: Int, page: ChapterPage, pageGuessing: Boolean, preview: Boolean): FrameLayout {
+        fun buildScene(index: Int, page: ChapterPage, pageGuessing: Boolean, preview: Boolean): ChapterFrame {
             val item = sections[index]
-            val frame = FrameLayout(this).apply {
+            val frame = ChapterFrame(item).apply {
                 tag = year to item
                 setBackgroundColor(item.surface)
+                setRail(buildHeader(item, position))
                 setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom)
                 addView(stack().apply {
-                    addView(buildHeader(item, index), LinearLayout.LayoutParams(-1, -2))
+                    addView(rail, LinearLayout.LayoutParams(-1, -2))
                     addView(page.sheet, LinearLayout.LayoutParams(-1, 0, 1f))
                     addView(buildFooter(item, index, pageGuessing), LinearLayout.LayoutParams(-1, -2))
                 }, FrameLayout.LayoutParams(-1, -1))
@@ -1353,18 +1366,19 @@ class WrappedActivity : Activity() {
             // Keep the original views attached. Reparenting them restarts chart reveals.
             departing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             departing.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            departing.setRail(buildHeader(departing.section, position))
             val width = departing.width
             val start = departing.translationX
             val incoming = sceneFrame
-            incoming.translationX = start + direction * width
+            incoming.moveTo(start + direction * width)
             var switched = false
             pageTurn = ValueAnimator.ofFloat(start, -direction * width.toFloat()).apply {
                 duration = if (swipe) 260L else 410L
                 interpolator = PathInterpolator(.32f, .72f, 0f, 1f)
                 addUpdateListener {
                     val x = it.animatedValue as Float
-                    departing.translationX = x
-                    incoming.translationX = x + direction * width
+                    departing.moveTo(x)
+                    incoming.moveTo(x + direction * width)
                     if (!switched && abs(x) >= width / 2f) {
                         switched = true
                         updateSystemBars()
@@ -1374,7 +1388,7 @@ class WrappedActivity : Activity() {
                     override fun onAnimationEnd(animation: Animator) {
                         pageTurn = null
                         stage.removeView(departing)
-                        incoming.translationX = 0f
+                        incoming.moveTo(0f)
                         if (!switched) updateSystemBars()
                     }
                 })
@@ -1398,7 +1412,6 @@ class WrappedActivity : Activity() {
         val preview = previewSheet ?: return
         previewSheet = null
         previewDirection = 0
-        preview.animate().cancel()
         (preview.parent as? ViewGroup)?.removeView(preview)
     }
 
@@ -1410,23 +1423,28 @@ class WrappedActivity : Activity() {
             }
             previewDirection = direction
         }
-        previewSheet?.let {
-            it.animate().cancel()
-            it.translationX = direction * sceneFrame.width + travel
-        }
+        previewSheet?.moveTo(direction * sceneFrame.width + travel)
     }
 
     private fun settleDrag() {
-        if (::sceneFrame.isInitialized) {
-            sceneFrame.animate().translationX(0f).setDuration(300).setInterpolator(easing).start()
-            previewSheet?.let { preview ->
-                preview.animate().translationX((previewDirection * sceneFrame.width).toFloat())
-                    .setDuration(300).setInterpolator(easing).withEndAction {
-                        if (previewSheet === preview && !draggingChapter) clearPreview()
-                    }.start()
-            }
-        }
         draggingChapter = false
+        val sheet = sceneFrame
+        pageTurn = ValueAnimator.ofFloat(sheet.translationX, 0f).apply {
+            duration = 300
+            interpolator = easing
+            addUpdateListener {
+                val x = it.animatedValue as Float
+                sheet.moveTo(x)
+                previewSheet?.moveTo(previewDirection * sheet.width + x)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    pageTurn = null
+                    sheet.moveTo(0f)
+                    clearPreview()
+                }
+            })
+        }.also { it.start() }
     }
     private fun View.containsTouch(event: MotionEvent): Boolean {
         val bounds = android.graphics.Rect()
@@ -1438,8 +1456,7 @@ class WrappedActivity : Activity() {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 pageTurn?.let { if (it.isStarted) it.end() }
-                sceneFrame.animate().cancel()
-                sceneFrame.translationX = 0f
+                sceneFrame.moveTo(0f)
                 clearPreview()
                 finishChapterArt()
                 draggingChapter = false
@@ -1473,10 +1490,10 @@ class WrappedActivity : Activity() {
                             val width = sceneFrame.width.toFloat()
                             val travel = dx.coerceIn(-width, width)
                             showPreview(if (dx < 0) 1 else -1, travel)
-                            sceneFrame.translationX = travel
+                            sceneFrame.moveTo(travel)
                         } else {
                             clearPreview()
-                            sceneFrame.translationX = (dx * .2f).coerceIn(-limit, limit)
+                            sceneFrame.moveTo((dx * .2f).coerceIn(-limit, limit))
                         }
                     }
                     return true
