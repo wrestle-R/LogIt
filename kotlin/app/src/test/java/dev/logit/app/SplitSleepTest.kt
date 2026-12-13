@@ -13,6 +13,37 @@ class SplitSleepTest {
     private fun at(h: Int, m: Int = 0) = day.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
     private val night = SleepSummary(at(2), at(9), breaks = listOf(at(5), at(5, 15)))
 
+    @Test fun aFailedNightWriteRestoresThePreviousEntryAndCanBeRetried() {
+        val edit = night.copy(edited = true)
+        var memory: SleepSummary? = night
+        var disk: SleepSummary? = night
+        var writable = false
+        val synced = mutableListOf<SleepSummary?>()
+        fun save() = saveSleepNight(null, memory, edit, commit = { entry ->
+            memory = entry
+            if (writable) disk = entry
+            writable
+        }) { synced.add(disk) }
+        assertFalse(save())
+        assertEquals(night, memory)
+        assertEquals(night, disk)
+        assertTrue(synced.isEmpty())
+        writable = true
+        assertTrue(save())
+        assertEquals(edit, disk)
+        assertEquals(listOf(edit), synced)
+    }
+
+    @Test fun anIdenticalPendingNightMustBeDurableBeforeReportingSuccess() {
+        val edit = night.copy(edited = true)
+        var disk: SleepSummary? = null
+        assertFalse(saveSleepNight(null, edit, edit, { false }) { fail("Uncommitted sleep reached sync") })
+        assertTrue(saveSleepNight(null, edit, edit, { disk = it; true }) { assertEquals(edit, disk) })
+        assertEquals(edit, disk)
+        assertTrue(saveSleepNight(edit, null, edit, { error("Already saved") }) { fail("Duplicate sync") })
+        assertFalse(saveSleepNight(edit, null, night, { error("Manual entry overwritten") }) { fail("Lower-priority sync") })
+    }
+
     @Test fun countsBothStretchesAfterMorningPhoneUse() {
         val events = listOf(
             UsageSample(at(1, 59), UsageSignal.Unlocked),

@@ -72,6 +72,29 @@ data class SleepSummary(
     }
 }
 
+internal fun SleepSummary?.withPendingNight(pending: SleepSummary?): SleepSummary? =
+    pending?.takeIf { canBeReplacedBy(it) } ?: this
+
+internal fun saveSleepNight(
+    confirmed: SleepSummary?,
+    pending: SleepSummary?,
+    next: SleepSummary,
+    commit: (SleepSummary?) -> Boolean,
+    sync: () -> Unit,
+): Boolean {
+    val current = confirmed.withPendingNight(pending)
+    if (pending == null && confirmed == next) return true
+    if (current != next && !current.canBeReplacedBy(next)) return false
+    // SharedPreferences changes its in-memory map even when writing to disk fails.
+    // Restore the previous entry so cancelling the editor cannot sync a failed edit.
+    if (!commit(next)) {
+        commit(pending)
+        return false
+    }
+    sync()
+    return true
+}
+
 // Resolve clock times backwards from the final wake day, including breaks before midnight.
 internal fun manualNight(day: LocalDate, times: List<Pair<LocalTime, LocalTime>>, zone: ZoneId): SleepSummary? {
     if (times.isEmpty()) return null

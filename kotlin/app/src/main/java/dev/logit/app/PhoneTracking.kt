@@ -353,24 +353,23 @@ internal object PhoneTracking {
 
     fun summary(owner: String, habit: Habit?, day: String): SleepSummary? {
         if (habit == null) return null
-        val saved = habit.sleepSummaries[day]
-        val pending = pendingSummary(owner, habit.id, day)
-        return pending?.takeIf { saved.canBeReplacedBy(it) } ?: saved
+        return habit.sleepSummaries[day].withPendingNight(pendingSummary(owner, habit.id, day))
     }
 
     fun saveSummary(owner: String, id: String, day: String, value: SleepSummary): Boolean {
         if (Store.trackingOwner() != owner || sleep(owner)?.activityId != id) return false
         val habit = Store.habits.find { it.id == id } ?: return false
-        val previous = summary(owner, habit, day)
-        if (previous == value) return true
-        if (!previous.canBeReplacedBy(value)) return false
-        val saved = pending(owner, id).put(day, JSONObject()
-            .put("bed", value.bedtime).put("wake", value.wakeTime).put("edited", value.edited)
-            .put("healthConnect", value.healthConnect).put("breaks", JSONArray(value.breaks)))
-        if (!Store.prefs.edit().putString(key(owner, "pending-sleep:$id"), saved.toString()).commit()) return false
-        syncSummaries(owner, id)
-        Store.notifyChanged()
-        return true
+        val queued = pending(owner, id)
+        return saveSleepNight(habit.sleepSummaries[day], pendingSummary(owner, id, day), value, commit = { entry ->
+            if (entry == null) queued.remove(day)
+            else queued.put(day, JSONObject()
+                .put("bed", entry.bedtime).put("wake", entry.wakeTime).put("edited", entry.edited)
+                .put("healthConnect", entry.healthConnect).put("breaks", JSONArray(entry.breaks)))
+            Store.prefs.edit().putString(key(owner, "pending-sleep:$id"), queued.toString()).commit()
+        }) {
+            syncSummaries(owner, id)
+            Store.notifyChanged()
+        }
     }
 
     private fun enqueueSleepGoal(owner: String, id: String, day: String, summary: SleepSummary): Boolean {
