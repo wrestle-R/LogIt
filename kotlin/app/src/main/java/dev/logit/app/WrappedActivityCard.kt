@@ -7,8 +7,8 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
-import android.view.animation.PathInterpolator
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
@@ -19,96 +19,111 @@ internal class WrappedActivityCard(
     private val logSummary: String,
     private val streak: String,
     private val dates: String,
-    streakDays: Int,
-) : LinearLayout(context) {
+    private val streakDays: Int,
+) : FrameLayout(context) {
     private var flipped = false
-    private val eyebrow = text(14f, strong = true)
-    private val contextName = text(12f, strong = true).apply {
-        text = activity
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-    }
-    private val flipChip = text(12f, strong = true)
-    private val heading = text(56f, strong = true).apply { wrappedDisplay() }
-    private val detail = text(16f)
-    private val stamps = LinearLayout(context).apply {
-        repeat(streakDays.coerceAtMost(10)) {
-            addView(View(context).apply {
-                background = Theme.shape(WrappedPrint.cobalt, 0f)
-            }, LayoutParams(wrappedDp(7), wrappedDp(7)).apply { marginEnd = wrappedDp(3) })
+    private val front = face(false)
+    private val back = face(true)
+    private val turn = ValueAnimator.ofFloat(0f, 180f).apply {
+        duration = 355
+        addUpdateListener {
+            val angle = it.animatedValue as Float
+            val showBack = angle >= 90f
+            if (showBack != (back.visibility == VISIBLE)) showFace(showBack)
+            front.rotationY = if (showBack) 0f else -angle
+            back.rotationY = if (showBack) 180f - angle else 0f
         }
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
     init {
-        orientation = VERTICAL
-        minimumHeight = wrappedDp(192)
         isFocusable = true
-        cameraDistance = wrappedDp(1400).toFloat()
-        setPadding(wrappedDp(18), wrappedDp(15), wrappedDp(18), wrappedDp(15))
-        addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(LinearLayout(context).apply {
-                orientation = VERTICAL
-                addView(contextName)
-                addView(eyebrow)
-            }, LayoutParams(0, -2, 1f))
-            addView(flipChip.apply { setPadding(wrappedDp(7), wrappedDp(4), wrappedDp(7), wrappedDp(4)) })
-        })
-        addView(heading, LayoutParams(-1, -2).apply { topMargin = wrappedDp(12); bottomMargin = wrappedDp(12) })
-        addView(detail.apply { fontVariationSettings = "'wght' 680" })
-        addView(stamps, LayoutParams(-1, -2).apply { topMargin = wrappedDp(7) })
-        showFace()
-        setOnClickListener { flip() }
-    }
-
-    private fun text(size: Float, strong: Boolean = false) = TextView(context).apply {
-        textSize = size
-        typeface = Theme.regular
-        fontVariationSettings = if (strong) "'wght' 750" else "'wght' 520"
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        includeFontPadding = false
-    }
-
-    private fun showFace() {
-        val ink = if (flipped) WrappedPrint.ink else WrappedPrint.paper
-        background = Theme.bordered(
-            if (flipped) WrappedPrint.paper else WrappedPrint.cobalt,
-            WrappedPrint.ink, 0f, wrappedDp(1),
-        )
-        contextName.visibility = if (flipped) VISIBLE else GONE
-        contextName.setTextColor(ink)
-        eyebrow.text = if (flipped) "Best streak" else "Most logged"
-        flipChip.text = if (flipped) "Logs ↻" else "Streak ↻"
-        flipChip.background = Theme.bordered(0x00000000, ink, wrappedDp(18).toFloat(), wrappedDp(1))
-        stamps.visibility = if (flipped) VISIBLE else GONE
-        heading.maxLines = if (flipped) Int.MAX_VALUE else 2
-        heading.ellipsize = if (flipped) null else TextUtils.TruncateAt.END
-        heading.text = if (flipped) streak else activity
-        detail.text = if (flipped) dates else logSummary
-        listOf(eyebrow, flipChip, heading, detail).forEach { it.setTextColor(ink) }
-        contentDescription = if (flipped) "$activity, best streak $streak, $dates" else "$activity, $logSummary"
-        ViewCompat.setStateDescription(this, if (flipped) "Showing streak" else "Showing total logs")
-    }
-
-    private fun flip() {
-        animate().cancel()
-        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-        // Retain room for either face so long activity names do not move the controls on a flip.
-        minimumHeight = maxOf(minimumHeight, height)
-        flipped = !flipped
-        if (!ValueAnimator.areAnimatorsEnabled()) {
-            rotationY = 0f
-            showFace()
-            return
+        // Both faces contribute to the size. The button remains a stationary hit target.
+        addView(front, LayoutParams(-1, -1))
+        addView(back, LayoutParams(-1, -1))
+        showFace(false)
+        setOnClickListener {
+            performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            flipped = !flipped
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                turn.cancel()
+                front.rotationY = 0f
+                back.rotationY = 0f
+                showFace(flipped)
+            } else if (turn.isStarted || !flipped) turn.reverse() else turn.start()
         }
-        val edge = if (flipped) -88f else 88f
-        animate().rotationY(edge).setDuration(165).setInterpolator(PathInterpolator(.77f, 0f, .175f, 1f))
-            .withEndAction {
-                showFace()
-                rotationY = -edge
-                animate().rotationY(0f).setDuration(240).setInterpolator(PathInterpolator(.23f, 1f, .32f, 1f)).start()
-            }.start()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Keep the near corner inside the margin below the heading on high-density screens.
+        val distance = maxOf(w, h) * resources.displayMetrics.density * 12f
+        front.cameraDistance = distance
+        back.cameraDistance = distance
+    }
+
+    private fun face(streakSide: Boolean): LinearLayout {
+        val ink = if (streakSide) WrappedPrint.ink else WrappedPrint.paper
+        fun label(value: String, size: Float) = TextView(context).apply {
+            text = value
+            setTextColor(ink)
+            textSize = size
+            typeface = Theme.regular
+            fontVariationSettings = "'wght' 750"
+            includeFontPadding = false
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            minimumHeight = wrappedDp(192)
+            background = Theme.bordered(
+                if (streakSide) WrappedPrint.paper else WrappedPrint.cobalt,
+                WrappedPrint.ink, 0f, wrappedDp(1),
+            )
+            setPadding(wrappedDp(18), wrappedDp(15), wrappedDp(18), wrappedDp(15))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    if (streakSide) addView(label(activity, 12f).apply {
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                    addView(label(if (streakSide) "Best streak" else "Most logged", 14f))
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(label(if (streakSide) "Logs ↻" else "Streak ↻", 12f).apply {
+                    setPadding(wrappedDp(7), wrappedDp(4), wrappedDp(7), wrappedDp(4))
+                    background = Theme.bordered(0x00000000, ink, wrappedDp(18).toFloat(), wrappedDp(1))
+                })
+            })
+            addView(label(if (streakSide) streak else activity, 56f).apply {
+                wrappedDisplay()
+                gravity = Gravity.CENTER_VERTICAL
+                if (!streakSide) {
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+            }, LinearLayout.LayoutParams(-1, -2, 1f).apply {
+                topMargin = wrappedDp(12)
+                bottomMargin = wrappedDp(12)
+            })
+            addView(label(if (streakSide) dates else logSummary, 16f).apply {
+                fontVariationSettings = "'wght' 680"
+            })
+            if (streakSide) addView(LinearLayout(context).apply {
+                repeat(streakDays.coerceAtMost(10)) {
+                    addView(View(context).apply {
+                        background = Theme.shape(WrappedPrint.cobalt, 0f)
+                    }, LinearLayout.LayoutParams(wrappedDp(7), wrappedDp(7)).apply { marginEnd = wrappedDp(3) })
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = wrappedDp(7) })
+        }
+    }
+
+    private fun showFace(showBack: Boolean) {
+        front.visibility = if (showBack) INVISIBLE else VISIBLE
+        back.visibility = if (showBack) VISIBLE else INVISIBLE
+        contentDescription = if (showBack) "$activity, best streak $streak, $dates" else "$activity, $logSummary"
+        ViewCompat.setStateDescription(this, if (showBack) "Showing streak" else "Showing total logs")
     }
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
@@ -120,7 +135,7 @@ internal class WrappedActivityCard(
     }
 
     override fun onDetachedFromWindow() {
-        animate().cancel()
+        turn.cancel()
         super.onDetachedFromWindow()
     }
 }
