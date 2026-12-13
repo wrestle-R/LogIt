@@ -5,6 +5,7 @@ import android.content.*
 import android.graphics.Color
 import android.os.Bundle
 import android.view.*
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.*
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.google.android.gms.auth.api.signin.*
@@ -393,6 +394,8 @@ class MainActivity : Activity() {
                 openedOnly && completedToday -> "Opened today"
                 else -> null
             }
+            val captions = goals.map { it.progressLabel } + listOfNotNull(subtitle, status)
+            val isSleep = h.id == sleepId
             val card =
                 LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -400,17 +403,42 @@ class MainActivity : Activity() {
                     setPadding(cardPadding, cardPadding, cardPadding, cardPadding)
                     tag = h.id
                 }
+            if (isSleep && owner != null) {
+                card.isFocusable = true
+                card.contentDescription = (listOf(h.name) + captions).joinToString(", ")
+                card.background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.muted and 0x00ffffff or 0x22000000),
+                    card.background, null,
+                )
+                card.setOnClickListener { openTracking("sleep", h.id) }
+                card.setOnLongClickListener {
+                    editSleepNight(owner, h.id, LocalDate.parse(Dates.today()))
+                    true
+                }
+                card.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.addAction(AccessibilityNodeInfo.AccessibilityAction(
+                            AccessibilityNodeInfo.ACTION_CLICK, "Open sleep dashboard",
+                        ))
+                        info.addAction(AccessibilityNodeInfo.AccessibilityAction(
+                            AccessibilityNodeInfo.ACTION_LONG_CLICK, "Log last night’s sleep",
+                        ))
+                    }
+                }
+            }
             val top = row()
             top.addView(
                 LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
+                    if (isSleep) importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     setPadding(0, 0, dp(4), 0)
                     addView(label(h.name, 19f).apply {
                         typeface = Theme.semibold
                         includeFontPadding = false
                         setPadding(0, 0, 0, 0)
                     })
-                    for (caption in goals.map { it.progressLabel } + listOfNotNull(subtitle, status)) {
+                    for (caption in captions) {
                         addView(label(caption, 13f, Theme.muted).apply {
                             includeFontPadding = false
                             setPadding(0, dp(3), 0, 0)
@@ -449,8 +477,9 @@ class MainActivity : Activity() {
                     if (firstGraph == null) firstGraph = this
                     contentDescription = if (automated) "${h.name} history"
                     else "${h.name} history, ${h.count(today.toString())} today, ${h.count(today.minusDays(1).toString())} yesterday"
-                    if (h.id == sleepId) {
-                        setOnClickListener { openTracking("sleep", h.id) }
+                    if (isSleep) {
+                        // Let the card handle taps and holds over the entire graph.
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         return@apply
                     }
                     if (openedOnly) return@apply
@@ -473,7 +502,7 @@ class MainActivity : Activity() {
                 },
                 LinearLayout.LayoutParams(-1, dp(116)).apply {
                     topMargin = dp(5)
-                    bottomMargin = dp(5)
+                    bottomMargin = if (isSleep) 0 else dp(5)
                 },
             )
             if (!automated) {
@@ -512,11 +541,6 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(0, -1, 1f),
                 )
                 card.addView(actions)
-            } else if (h.id == sleepId) {
-                card.addView(quietAction("View or add sleep") { openTracking("sleep", h.id) }.apply {
-                    setTextColor(Theme.text)
-                    background = Theme.bordered(Theme.track, Theme.controlBorder, dp(9).toFloat(), dp(1))
-                }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
             }
             root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }

@@ -38,6 +38,13 @@ internal object WrappedDeviceFixture {
                 sleep,
             )
             "sleep" -> listOf(sleep)
+            "sleep-card" -> {
+                val today = LocalDate.parse(Dates.today())
+                val recent = (1L..16L).filter { it !in listOf(3L, 7L, 10L) }
+                    .associate { today.minusDays(it).toString() to 1 }
+                listOf(activity("Sleep", recent, recent.keys.associateWith { night(it, 7, "edited") }),
+                    activity("Guitar"), activity("Walking"), activity("Reading"))
+            }
             "sparse" -> listOf(activity("Reading", counts(listOf(1), 1)))
             "ties" -> (1..5).map { activity("Activity $it", counts(listOf(1, 2, 7, 8), 2)) }
             "long" -> listOf(activity("Read".repeat(60), counts(listOf(1, 2, 3, 5), 4)), activity("Walk".repeat(60), counts(listOf(1, 2, 3), 1)))
@@ -45,7 +52,13 @@ internal object WrappedDeviceFixture {
             else -> error("Unknown Wrapped fixture: $fixture")
         }.mapIndexed { order, row -> row.put("id", "wrapped-qa-$order").put("order", order).put("color", order) }
 
-        check(Store.prefs.edit().putBoolean("demo", true).putString("demo_habits", JSONArray(rows).toString()).commit())
+        val prefs = Store.prefs.edit().putBoolean("demo", true).putString("demo_habits", JSONArray(rows).toString())
+        if (fixture == "sleep-card") {
+            prefs.putString("usage:demo:sleep", JSONObject()
+                .put("activity", rows.first().getString("id")).put("estimateFromPhone", false)
+                .put("bedtime", "23:15").put("wake", "06:00").put("goalMinutes", 360).toString())
+        } else prefs.remove("usage:demo:sleep")
+        check(prefs.commit())
         check(context.getSharedPreferences("wrapped", Context.MODE_PRIVATE).edit().remove("seen:demo:$year").commit())
         return year
     }

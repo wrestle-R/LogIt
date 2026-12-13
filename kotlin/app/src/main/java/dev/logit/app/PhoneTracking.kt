@@ -358,17 +358,19 @@ internal object PhoneTracking {
         return pending?.takeIf { saved.canBeReplacedBy(it) } ?: saved
     }
 
-    fun saveSummary(owner: String, id: String, day: String, value: SleepSummary) {
-        if (Store.trackingOwner() != owner || sleep(owner)?.activityId != id) return
-        val habit = Store.habits.find { it.id == id } ?: return
+    fun saveSummary(owner: String, id: String, day: String, value: SleepSummary): Boolean {
+        if (Store.trackingOwner() != owner || sleep(owner)?.activityId != id) return false
+        val habit = Store.habits.find { it.id == id } ?: return false
         val previous = summary(owner, habit, day)
-        if (!previous.canBeReplacedBy(value)) return
+        if (previous == value) return true
+        if (!previous.canBeReplacedBy(value)) return false
         val saved = pending(owner, id).put(day, JSONObject()
             .put("bed", value.bedtime).put("wake", value.wakeTime).put("edited", value.edited)
             .put("healthConnect", value.healthConnect).put("breaks", JSONArray(value.breaks)))
-        if (!Store.prefs.edit().putString(key(owner, "pending-sleep:$id"), saved.toString()).commit()) return
+        if (!Store.prefs.edit().putString(key(owner, "pending-sleep:$id"), saved.toString()).commit()) return false
         syncSummaries(owner, id)
         Store.notifyChanged()
+        return true
     }
 
     private fun enqueueSleepGoal(owner: String, id: String, day: String, summary: SleepSummary): Boolean {

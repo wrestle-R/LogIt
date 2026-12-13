@@ -22,7 +22,7 @@ internal object Introduction {
         Step("reminders", "Get goal reminders", "Turn on notifications here to get a nudge before a goal is due, or a follow-up if you miss it."),
         Step("apps", "Automate app use", "Link an app and choose Opened or a time threshold. After you grant usage access, LogIt completes the activity once per day when you meet the rule."),
         Step("limits", "Automate screen time goals", "Set a limit for an app group or your whole phone. Link an activity to mark it complete when a tracked day ends under the limit."),
-        Step("sleep", "Track sleep", "Enter each stretch of sleep separately. Set a total goal and an optional uninterrupted goal in Sleep settings."),
+        Step("sleep", "Track sleep", "Tap the Sleep card to see your nights. Hold it to log sleep. Enter each stretch separately and set your sleep goals in Settings."),
         Step("health", "Automate health activity", "Grant Health Connect access and choose targets for steps, workouts, or sleep. Automated graphs show whether each day is complete."),
     )
     private var owner: String? = null
