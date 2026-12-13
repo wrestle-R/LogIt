@@ -1,0 +1,8 @@
+<resources>
+    <string name="wrapped_chapter_position">%1$d/%2$d\u00A0\u00A0⌄</string>
+    <string name="wrapped_chapter_picker">Choose chapter, %1$d of %2$d</string>
+    <string name="wrapped_month_picker">%1$s\u00A0\u00A0⌄</string>
+    <string name="sleep_invalid_stretches">Use 24-hour times like 05:15. Check for overlaps or a night longer than 16 hours.</string>
+    <string name="sleep_future_wake">Wake time must have already passed.</string>
+    <string name="sleep_save_failed">Couldn’t save sleep. Check the activity and try again.</string>
+</resources>

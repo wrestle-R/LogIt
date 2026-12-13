@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import androidx.core.view.isNotEmpty
 import androidx.core.widget.doAfterTextChanged
 import java.time.Instant
 import java.time.LocalDate
@@ -58,7 +59,7 @@ internal fun Activity.editSleepNight(owner: String, habitId: String, day: LocalD
         fun time(title: String, initial: String): EditText {
             val column = TrackingForm(this)
             row.addView(column, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                if (row.childCount > 0) marginStart = dp(8)
+                if (row.isNotEmpty()) marginStart = dp(8)
             })
             return column.field(title, initial, maxLength = 5).apply {
                 inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME
@@ -103,15 +104,15 @@ internal fun Activity.editSleepNight(owner: String, habitId: String, day: LocalD
     form.show("Sleep for ${day.format(DateTimeFormatter.ofPattern("d MMM"))}", "Save sleep") { dialog ->
         val value = night()
         if (value == null) {
-            error.text = "Use 24-hour times like 05:15. Check for overlaps or a night longer than 16 hours."
+            error.setText(R.string.sleep_invalid_stretches)
             return@show
         }
         if (value.wakeTime > System.currentTimeMillis()) {
-            error.text = "Wake time must have already passed."
+            error.setText(R.string.sleep_future_wake)
             return@show
         }
         if (!PhoneTracking.saveSummary(owner, habitId, day.toString(), value)) {
-            error.text = "Couldn’t save sleep. Check the activity and try again."
+            error.setText(R.string.sleep_save_failed)
             return@show
         }
         dialog.dismiss()

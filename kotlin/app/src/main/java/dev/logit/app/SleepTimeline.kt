@@ -48,7 +48,6 @@ internal class NightChart(
     private val interval = if (peak <= 3_600_000L) 1_800_000L else
         ((peak + 7_200_000L - 1) / 7_200_000L) * 3_600_000L
     private val ticks = listOf(duration(interval), duration(2 * interval))
-    private val easing = PathInterpolator(.23f, 1f, .32f, 1f)
     private val date = DateTimeFormatter.ofPattern("MMM d")
     private val dates = nights.map { it.day.format(date) }
     private fun duration(time: Long) = formatUsageMinutes(((time + 30_000L) / 60_000L).toInt())
@@ -66,8 +65,9 @@ internal class NightChart(
         super.onAttachedToWindow()
         if (progress < 1f && ValueAnimator.areAnimatorsEnabled()) {
             reveal = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 880
-                interpolator = null
+                startDelay = 140
+                duration = 430
+                interpolator = PathInterpolator(.23f, 1f, .32f, 1f)
                 addUpdateListener {
                     progress = it.animatedValue as Float
                     invalidate()
@@ -111,21 +111,23 @@ internal class NightChart(
                 canvas.drawText(tick, left - wrappedDp(7), y - (paint.ascent() + paint.descent()) / 2, paint)
             }
         }
+        // Fade the chart at its real heights. A moving wave of short bars reads
+        // as a drop in sleep, especially when all 30 nights are visible.
+        val opacity = (72 + 183 * progress).toInt()
         nights.forEachIndexed { index, night ->
             val x = left + index * step
-            val start = .4f * index / nights.size
-            val fraction = easing.getInterpolation(((progress - start) / .6f).coerceIn(0f, 1f))
             fun bar(length: Long, color: Int) {
                 paint.color = color
+                paint.alpha = opacity
                 val radius = minOf(step * .12f, wrappedDp(7).toFloat())
-                canvas.drawRoundRect(x + step * .08f, bottom - plotHeight * (length.toFloat() / scale) * fraction,
+                canvas.drawRoundRect(x + step * .08f, bottom - plotHeight * (length.toFloat() / scale),
                     x + step * .92f, bottom, radius, radius, paint)
             }
             if (night.total > night.uninterrupted) bar(night.total, otherColor)
             bar(night.uninterrupted, stretchColor)
             paint.color = 0xfff5efff.toInt()
             if (showLabels) {
-                canvas.drawText(totals[index], x + step / 2, bottom - plotHeight * (night.total.toFloat() / peak) * fraction - wrappedDp(5), paint)
+                canvas.drawText(totals[index], x + step / 2, bottom - plotHeight * (night.total.toFloat() / peak) - wrappedDp(5), paint)
                 canvas.drawText(dates[index], x + step / 2, height - wrappedDp(5).toFloat(), paint)
             }
         }

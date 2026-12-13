@@ -457,11 +457,11 @@ class WrappedActivity : Activity() {
                 val bar = if (peak) WrappedArtwork(this, Motif.STRIPES, color, surface, !preview)
                     else View(this).apply { setBackgroundColor(color) }
                 if (revealArt) bar.doOnLayout {
-                    val delay = 120L + index * 32
+                    val delay = 120L + index * 6
                     it.pivotY = it.height.toFloat()
-                    arrive(bar, delay, 490, heightScale = .1f)
+                    arrive(bar, delay, 440, heightScale = .1f)
                     // Only compare values once the bars have reached their relative heights.
-                    if (value != null) arrive(value, 630L + index * 19, 180, rise = 4, startAlpha = 0f)
+                    if (value != null) arrive(value, 570L + index * 14, 180, rise = 4, startAlpha = 0f)
                 }
                 return bar
             }
@@ -778,7 +778,7 @@ class WrappedActivity : Activity() {
                     lateinit var picker: Button
                     fun select(index: Int, tapped: Boolean = true) {
                         if (tapped && !preview) pickedMonth = index
-                        picker.text = "${caption(index)}  ⌄"
+                        picker.text = getString(R.string.wrapped_month_picker, caption(index))
                         monthControls.forEachIndexed { month, view ->
                             val chosen = month == index
                             view.isSelected = chosen
@@ -1258,8 +1258,8 @@ class WrappedActivity : Activity() {
                         poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
                         poster.addView(stack().apply {
                             setPadding(0, dp(8), 0, 0)
-                            addView(posterText("${quantity(back.days, "day")} without a log.", 16f, ink))
-                            addView(posterText("${quantity(back.logs, "log")} on ${date(back.end)}.", 26f, accent, strong = true))
+                            addView(posterText("After a ${number.format(back.days)}-day break, you logged", 16f, ink))
+                            addView(posterText("${number.format(back.logs)} times on ${date(back.end)}.", 26f, accent, strong = true))
                             if (peak.ties > 1) addView(posterText("Earliest of ${peak.ties} tied peak days", 13f, ink))
                         })
                     }
@@ -1290,8 +1290,8 @@ class WrappedActivity : Activity() {
                 setBackgroundColor(surface)
                 if (sections.size > 1) addView(Button(context).apply {
                     tag = "chapters"
-                    text = "${position + 1}/${sections.size}  ⌄"
-                    contentDescription = "Choose chapter, ${position + 1} of ${sections.size}"
+                    text = getString(R.string.wrapped_chapter_position, position + 1, sections.size)
+                    contentDescription = getString(R.string.wrapped_chapter_picker, position + 1, sections.size)
                     setTextColor(ink)
                     typeface = Theme.semibold
                     textSize = 14f
