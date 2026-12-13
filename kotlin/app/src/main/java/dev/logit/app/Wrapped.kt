@@ -73,6 +73,7 @@ internal data class WrappedRecap(
     val hasStreak get() = (streak?.days ?: 0) > 1
     val hasWeekdays get() = weekdays != null && weekdays.days >= 14 && weekdays.logged >= 2
     val hasMonths get() = months.count { it > 0 } > 1
+    val peakOnReturn get() = highlights.comeback != null && highlights.peakDay?.day == highlights.comeback.end
 }
 
 internal class Wrapped(

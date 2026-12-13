@@ -7,6 +7,19 @@ import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
+    @Test fun aComebackLeadsIntoThePeakOnlyWhenBothChaptersShowTheSameDate() {
+        fun recap(first: Long, back: Long) = Wrapped(listOf(
+            Habit("g", "Guitar", emptyList(), mapOf("2025-05-09" to first, "2025-05-27" to back))
+        ), LocalDate.parse("2026-01-02")).recap(2025)
+        val story = recap(1, 17)
+        assertEquals(17, story.highlights.comeback?.days)
+        assertEquals(17L, story.highlights.peakDay?.logs)
+        assertEquals(true, story.peakOnReturn)
+        assertEquals(false, recap(17, 17).peakOnReturn)
+        assertEquals(false, recap(1, 1).peakOnReturn)
+        assertEquals(false, Wrapped(emptyList(), LocalDate.parse("2026-01-02")).recap(2025).peakOnReturn)
+    }
+
     @Test fun aFiftyThirdWednesdayAndRepeatLogsDoNotBreakAWeekdayTie() {
         val days = (1..7).map { "2025-01-0$it" }
         val recap = Wrapped(listOf(

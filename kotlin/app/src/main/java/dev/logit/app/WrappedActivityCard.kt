@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 
 internal class WrappedActivityCard(
     context: Context,
@@ -29,7 +30,7 @@ internal class WrappedActivityCard(
         addUpdateListener {
             val angle = it.animatedValue as Float
             val showBack = angle >= 90f
-            if (showBack != (back.visibility == VISIBLE)) showFace(showBack)
+            if (showBack != back.isVisible) showFace(showBack)
             front.rotationY = if (showBack) 0f else -angle
             back.rotationY = if (showBack) 180f - angle else 0f
         }

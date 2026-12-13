@@ -394,8 +394,12 @@ class MainActivity : Activity() {
                 openedOnly && completedToday -> "Opened today"
                 else -> null
             }
-            val captions = goals.map { it.progressLabel } + listOfNotNull(subtitle, status)
             val isSleep = h.id == sleepId
+            val captions = goals.map { goal ->
+                if (isSleep && goal.metric == HealthMetric.Sleep && !goal.uninterrupted && goal.amount == null)
+                    "${goal.progressLabel} · Hold to log"
+                else goal.progressLabel
+            } + listOfNotNull(subtitle, status)
             val card =
                 LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL

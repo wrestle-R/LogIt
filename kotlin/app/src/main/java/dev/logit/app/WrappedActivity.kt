@@ -15,6 +15,7 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.HapticFeedbackConstants
 import android.view.Gravity
 import android.view.MotionEvent
@@ -63,7 +64,7 @@ class WrappedActivity : Activity() {
         DUO("Double act", 0xffc7bcff.toInt(), WrappedPrint.ink, WrappedPrint.cobalt, "Meet your double act"),
         PEAK("Biggest day", WrappedPrint.cobalt, WrappedPrint.paper, WrappedPrint.yellow, "See your biggest day"),
         RHYTHM("Your rhythm", WrappedPrint.peach, WrappedPrint.ink, WrappedPrint.cobalt, "Find your rhythm"),
-        COMEBACK("Comeback", 0xffff6949.toInt(), WrappedPrint.ink, WrappedPrint.ink, "Your comeback"),
+        COMEBACK("Comeback", 0xffff6949.toInt(), WrappedPrint.ink, WrappedPrint.ink, "Between logs"),
         RECAP("Recap", WrappedPrint.paper, WrappedPrint.ink, WrappedPrint.cobalt, "See your recap"),
     }
 
@@ -100,11 +101,11 @@ class WrappedActivity : Activity() {
 
     private fun arrive(
         view: View, delay: Long, duration: Long, rise: Int = 0, shift: Int = 0,
-        tilt: Float = 0f, scale: Float = 1f, heightScale: Float = scale,
+        tilt: Float = 0f, scale: Float = 1f, heightScale: Float = scale, startAlpha: Float? = null,
     ) {
         val finalRotation = view.rotation
         // The incoming poster is already visible at the leading edge of a turn.
-        view.alpha = if (::sceneFrame.isInitialized) .87f else 0f
+        view.alpha = startAlpha ?: if (::sceneFrame.isInitialized) .87f else 0f
         view.translationX = dp(shift).toFloat()
         view.translationY = dp(rise).toFloat()
         view.rotation = finalRotation + tilt
@@ -216,6 +217,12 @@ class WrappedActivity : Activity() {
 
     private fun stack() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+
+    private fun TextView.limitName() {
+        contentDescription = text
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+    }
 
     private fun control(
         text: String,
@@ -347,9 +354,10 @@ class WrappedActivity : Activity() {
             if (highlights.firstMark != null) add(Section.FIRST)
             if (recap.hasStory) add(Section.ACTIVITY)
             if (highlights.doubleAct != null) add(Section.DUO)
-            if (highlights.peakDay != null) add(Section.PEAK)
+            if (highlights.peakDay != null && !recap.peakOnReturn) add(Section.PEAK)
             if (recap.hasMonths) add(Section.MONTHS)
             if (highlights.comeback != null) add(Section.COMEBACK)
+            if (recap.peakOnReturn) add(Section.PEAK)
             if (recap.hasWeekdays) add(Section.WEEKDAYS)
             if (recap.hasStreak) add(Section.STREAK)
             if (highlights.rhythm?.lead != null) add(Section.RHYTHM)
@@ -363,7 +371,8 @@ class WrappedActivity : Activity() {
         ) sceneFrame else null
         activeSection = section
         val guessing = section == Section.ACTIVITY && canGuess && guess == null
-        fun chapterLabel(item: Section) = if (item == Section.ACTIVITY && !canGuess) "Top" else item.title
+        val awaitingGuess = canGuess && guess == null
+        fun chapterLabel(item: Section) = if (item == Section.ACTIVITY && !awaitingGuess) "Top" else item.title
         fun updateSystemBars() {
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 val lightSurface = ColorUtils.calculateLuminance(surface) > .25
@@ -420,10 +429,10 @@ class WrappedActivity : Activity() {
             }
             fun artwork(motif: Motif, first: Int, second: Int, tiles: Int = 0, marks: FloatArray = floatArrayOf()) =
                 WrappedArtwork(this@WrappedActivity, motif, first, second, !preview, tiles, marks,
-                    joinGap = revealArt && motif == Motif.GAP).apply {
-                    if (revealArt) {
-                        arrive(this, 90, 590, rise = 14, scale = 1.06f)
-                        if (motif == Motif.GAP) finishEntrances.add { finishReveal() }
+                    revealPrint = playMotion).apply {
+                    if (revealArt) arrive(this, 90, 590, rise = 14, scale = 1.06f)
+                    if (!preview && playMotion && (motif == Motif.GAP || motif == Motif.YEAR)) {
+                        finishEntrances.add { finishReveal() }
                     }
                 }
 
@@ -493,11 +502,7 @@ class WrappedActivity : Activity() {
             fun leaderboard(leaders: List<WrappedLeader>, topLogs: Long? = null) {
                 leaders.forEachIndexed { index, leader ->
                     content.addView(row().apply {
-                        addView(label(leader.name, 17f, ink).apply {
-                            maxLines = 2
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                            contentDescription = leader.name
-                        }, LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(label(leader.name, 17f, ink).apply { limitName() }, LinearLayout.LayoutParams(0, -2, 1f))
                         addView(label(quantity(leader.logs, "log"), 16f, ink).apply {
                             fontVariationSettings = "'wght' 750"
                             setPadding(dp(8), 0, 0, 0)
@@ -622,7 +627,7 @@ class WrappedActivity : Activity() {
                                 }
                                 setCompoundDrawablesRelative(tile, null, null, null)
                                 compoundDrawablePadding = dp(11)
-                                contentDescription = leader.name
+                                limitName()
                                 if (revealArt) arrive(this, 180L + index * 70, 410, shift = 42)
                             }
                             content.addView(choice, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -635,7 +640,7 @@ class WrappedActivity : Activity() {
                             else -> "Your top activity."
                         })
                         if (canGuess && picked != null && picked != winner) {
-                            lineText("You picked ${picked.name}.", 16f, muted)
+                            content.addView(label("You picked ${picked.name}.", 16f, muted).apply { limitName() })
                         }
                         if (recap.leadersTied == 1) {
                             content.addView(WrappedActivityCard(
@@ -649,8 +654,8 @@ class WrappedActivity : Activity() {
                                         getLocationOnScreen(at)
                                         val offset = choiceBounds.exactCenterY() - at[1] - height / 2f
                                         val density = resources.displayMetrics.density
-                                        arrive(this, 0, 420, rise = (offset / density).toInt(),
-                                            heightScale = (choiceBounds.height().toFloat() / height).coerceIn(.45f, 1f))
+                                        translationZ = dp(1).toFloat()
+                                        arrive(this, 0, 420, rise = (offset / density).toInt(), scale = .97f)
                                     }
                                 } else if (revealArt) arrive(this, 65, 440, shift = 28, tilt = 4f, scale = .97f)
                             }, LinearLayout.LayoutParams(-1, -2).apply {
@@ -689,12 +694,13 @@ class WrappedActivity : Activity() {
                     content.addView(stack().apply {
                         setPadding(dp(15), dp(10), dp(15), dp(10))
                         setBackgroundColor(WrappedPrint.paper)
-                        if (activity.streak == streak) {
-                            addView(label("${activity.name} was logged every day of this streak.", 17f, WrappedPrint.ink))
-                        } else {
-                            addView(label(activity.name, 16f, WrappedPrint.ink).apply { typeface = Theme.semibold })
-                            addView(label("Best streak for one activity · ${quantity(activity.streak.days, "day")} · ${range(activity.streak)}", 13f, WrappedPrint.ink))
-                        }
+                        addView(label(activity.name, 16f, WrappedPrint.ink).apply {
+                            typeface = Theme.semibold
+                            limitName()
+                        })
+                        val detail = if (activity.streak == streak) "You logged it every day of this streak."
+                            else "Best streak for one activity · ${quantity(activity.streak.days, "day")} · ${range(activity.streak)}"
+                        addView(label(detail, 14f, WrappedPrint.ink))
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
                 }
@@ -713,46 +719,82 @@ class WrappedActivity : Activity() {
                     }
                     val monthLabels = mutableListOf<TextView>()
                     val monthControls = mutableListOf<View>()
+                    val tracks = mutableListOf<LinearLayout>()
+                    val selection = label("", 14f, surface).apply {
+                        typeface = Theme.semibold
+                        gravity = Gravity.CENTER
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        setBackgroundColor(ink)
+                        setPadding(dp(5), dp(3), dp(5), dp(3))
+                        visibility = View.INVISIBLE
+                    }
+                    val chart = FrameLayout(this)
+                    val columns = row()
                     lateinit var picker: Button
-                    fun select(index: Int) {
-                        if (!preview) pickedMonth = index
+                    fun select(index: Int, tapped: Boolean = true) {
+                        if (tapped && !preview) pickedMonth = index
                         picker.text = "${caption(index)}  ⌄"
-                        monthControls.forEachIndexed { month, view -> view.isSelected = month == index }
-                        monthLabels.forEachIndexed { month, view ->
-                            view.setTextColor(if (month == index) accent else muted)
-                            view.paint.isUnderlineText = month == index
-                            view.invalidate()
+                        monthControls.forEachIndexed { month, view ->
+                            val chosen = month == index
+                            view.isSelected = chosen
+                            tracks[month].foreground = if (chosen && pickedMonth != null)
+                                Theme.bordered(0x00000000, ink, 0f, dp(2)) else null
+                            monthLabels[month].apply {
+                                setTextColor(if (chosen) accent else muted)
+                                paint.isUnderlineText = chosen
+                                invalidate()
+                            }
+                        }
+                        if (pickedMonth == null) return
+                        selection.text = number.format(recap.months[index])
+                        selection.visibility = View.VISIBLE
+                        selection.doOnLayout {
+                            val bar = monthControls[index]
+                            val track = tracks[index]
+                            val fill = track.getChildAt(0)?.height ?: 0
+                            val x = bar.left + (bar.width - selection.width) / 2f
+                            selection.translationX = x.coerceIn(0f, (chart.width - selection.width).coerceAtLeast(0).toFloat())
+                            selection.translationY = (columns.top + track.height - fill - selection.height - dp(3)).toFloat()
+                            if (tapped && ValueAnimator.areAnimatorsEnabled()) {
+                                selection.animate().cancel()
+                                selection.scaleX = .9f
+                                selection.scaleY = .9f
+                                selection.animate().scaleX(1f).scaleY(1f).setDuration(210).setInterpolator(easing).start()
+                            }
                         }
                     }
-                    content.addView(row().apply {
-                        recap.months.forEachIndexed { index, logs ->
-                            val available = index in availableMonths
-                            addView(stack().apply {
-                                gravity = Gravity.CENTER_HORIZONTAL
-                                if (available) {
-                                    contentDescription = caption(index)
-                                    isFocusable = true
-                                    setOnClickListener { select(index) }
-                                } else importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                                addView(LinearLayout(this@WrappedActivity).apply {
-                                    orientation = LinearLayout.VERTICAL
-                                    gravity = Gravity.BOTTOM
-                                    weightSum = 1f
-                                    setBackgroundColor(wash)
-                                    if (available && logs > 0) addView(
-                                        columnFill(index in peaks, if (index in peaks) accent else WrappedPrint.orange, index),
-                                        LinearLayout.LayoutParams(-1, 0, (logs.toFloat() / peakLogs).coerceAtLeast(.01f)),
-                                    )
-                                }, LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
-                                addView(View(this@WrappedActivity).apply { setBackgroundColor(muted) }, LinearLayout.LayoutParams(-1, dp(1)))
-                                monthControls.add(this)
-                                addView(label(month(index, TextStyle.NARROW), 13f, muted).apply {
-                                    gravity = Gravity.CENTER
-                                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                                }.also(monthLabels::add))
-                            }, LinearLayout.LayoutParams(0, -1, 1f))
-                        }
-                    }, LinearLayout.LayoutParams(-1, dp(170), 1f).apply { topMargin = dp(16) })
+                    recap.months.forEachIndexed { index, logs ->
+                        val available = index in availableMonths
+                        columns.addView(stack().apply {
+                            gravity = Gravity.CENTER_HORIZONTAL
+                            if (available) {
+                                contentDescription = caption(index)
+                                isFocusable = true
+                                setOnClickListener { select(index) }
+                            } else importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                            addView(LinearLayout(this@WrappedActivity).apply {
+                                orientation = LinearLayout.VERTICAL
+                                gravity = Gravity.BOTTOM
+                                weightSum = 1f
+                                setBackgroundColor(wash)
+                                if (available && logs > 0) addView(
+                                    columnFill(index in peaks, if (index in peaks) accent else WrappedPrint.orange, index),
+                                    LinearLayout.LayoutParams(-1, 0, (logs.toFloat() / peakLogs).coerceAtLeast(.01f)),
+                                )
+                            }.also(tracks::add), LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+                            addView(View(this@WrappedActivity).apply { setBackgroundColor(muted) }, LinearLayout.LayoutParams(-1, dp(1)))
+                            monthControls.add(this)
+                            addView(label(month(index, TextStyle.NARROW), 13f, muted).apply {
+                                gravity = Gravity.CENTER
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            }.also(monthLabels::add))
+                        }, LinearLayout.LayoutParams(0, -1, 1f))
+                    }
+                    chart.addView(columns, FrameLayout.LayoutParams(-1, -1).apply {
+                        topMargin = dp(12) + selection.lineHeight
+                    })
+                    chart.addView(selection, FrameLayout.LayoutParams(-2, -2))
+                    content.addView(chart, LinearLayout.LayoutParams(-1, dp(190), 1f))
                     if (current) lineText("${month(today.monthValue - 1)} counted through ${date(today)}.", 13f, muted)
                     lineText("Month details", 13f, muted)
                     picker = control(caption(initial)) {
@@ -762,7 +804,7 @@ class WrappedActivity : Activity() {
                             .show()
                     }
                     content.addView(picker, LinearLayout.LayoutParams(-1, -2))
-                    select(initial)
+                    select(initial, tapped = false)
                 }
                 Section.WEEKDAYS -> {
                     val report = checkNotNull(recap.weekdays)
@@ -775,8 +817,8 @@ class WrappedActivity : Activity() {
                     if (busiest.size in 1..2) {
                         val names = busiest.joinToString(" + ") { weekday(it) }
                         hero(names, if (busiest.size == 1) 68f else 46f, fit = busiest.size == 1)
-                        lineText(if (busiest.size == 1) "Most dates with a log, ${quantity(peak, "day")} in all."
-                            else "Tied for the most dates logged, with ${number.format(peak)} each.")
+                        lineText(if (busiest.size == 1) "You logged on ${number.format(peak)} of ${number.format(report.weekdays[busiest.first()].dates)}."
+                            else "Tied at ${quantity(peak, "logged day")} each.")
                     } else {
                         hero("$covered of 7", if (compact) 64f else 84f, fit = true)
                         lineText("days of the week had at least one log.")
@@ -832,51 +874,61 @@ class WrappedActivity : Activity() {
                     val same = sleep.shortest.minutes == sleep.longest.minutes
                     content.addView(android.widget.Space(this@WrappedActivity), LinearLayout.LayoutParams(-1, 0, 1f))
                     val longest = sleep.longest
-                    fun recordDate(day: LocalDate, ties: Int) =
-                        date(day) + if (ties > 1) " · Earliest of ${quantity(ties, "tied night")}" else ""
-                    content.addView(label(if (sleep.nights == 1) "Total time asleep" else "Longest night", 14f, muted),
+                    val best = sleep.uninterrupted
+                    val sharedRecord = best == longest
+                    fun recordDate(night: WrappedSleepNight) = date(night.day) +
+                        if (night.ties > 1) " · First of ${number.format(night.ties)} ties" else ""
+                    val mainLabel = when {
+                        sleep.nights == 1 -> "Total time asleep"
+                        sharedRecord && sleep.splitNights > 0 -> "Longest night and stretch"
+                        else -> "Longest night"
+                    }
+                    content.addView(label(mainLabel, 14f, muted),
                         LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(15) })
                     content.addView(label(duration(longest.minutes), if (compact) 54f else 72f, accent).apply {
                         wrappedDisplay()
-                        if (revealArt) arrive(this, 130, 515, rise = 18)
+                        if (revealArt) arrive(this, 210, 515, rise = 18)
                         contentDescription = spoken(longest.minutes)
                     })
-                    lineText(recordDate(longest.day, longest.ties), 14f, muted)
+                    lineText(recordDate(longest), 14f, muted)
+                    if (sleep.nights > 1 && same) lineText("All saved nights round to this duration.", 13f, muted)
+                    if (sleep.nights > 1) {
+                        content.addView(View(this@WrappedActivity).apply { setBackgroundColor(wash) },
+                            LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(9); bottomMargin = dp(6) })
+                        val useColumns = resources.configuration.screenWidthDp >= 350 && resources.configuration.fontScale < 1.2f
+                        content.addView((if (useColumns) row().apply { gravity = Gravity.TOP } else stack()).apply {
+                            fun stat(name: String, value: String, description: String, note: String? = null) {
+                                addView(stack().apply {
+                                    addView(label(name, 14f, muted))
+                                    addView(label(value, 23f, ink).apply {
+                                        wrappedDisplay()
+                                        contentDescription = description
+                                    })
+                                    note?.let { addView(label(it, 13f, muted)) }
+                                }, LinearLayout.LayoutParams(if (useColumns) 0 else -1, -2, if (useColumns) 1f else 0f).apply {
+                                    marginEnd = dp(4)
+                                    bottomMargin = dp(6)
+                                })
+                            }
+                            stat("Average night", duration(sleep.averageMinutes), spoken(sleep.averageMinutes))
+                            stat("Saved nights", number.format(sleep.nights), quantity(sleep.nights, "saved night"))
+                            if (!same) stat("Shortest night", duration(sleep.shortest.minutes), spoken(sleep.shortest.minutes),
+                                recordDate(sleep.shortest))
+                        })
+                    }
                     if (sleep.chart.size > 1) {
+                        lineText("Last ${sleep.chart.size} saved nights", 16f, ink, bold = true)
                         val chart = NightChart(this@WrappedActivity, sleep.chart, revealArt)
                         if (revealArt) finishEntrances.add { chart.finishReveal() }
-                        content.addView(chart, LinearLayout.LayoutParams(-1, dp(if (compact) 105 else 140)).apply { topMargin = dp(10) })
-                        lineText("Last ${sleep.chart.size} saved nights · Light bars show the longest stretch", 12f, muted)
+                        content.addView(chart, LinearLayout.LayoutParams(-1, dp(if (compact) 96 else 135)).apply { topMargin = dp(6) })
+                        if (sleep.chart.any { it.total > it.uninterrupted }) lineText("Light bars show the longest stretch.", 14f, muted)
                     }
-                    if (sleep.nights > 1 && same) lineText("All saved nights round to this duration.", 13f, muted)
-                    val best = sleep.uninterrupted
-                    val details = buildList {
-                        add(Triple("Longest stretch", best.minutes, recordDate(best.day, best.ties)))
-                        if (sleep.nights > 1) add(Triple("Average night", sleep.averageMinutes, null))
-                        if (sleep.nights > 1 && !same) add(Triple("Shortest night", sleep.shortest.minutes,
-                            recordDate(sleep.shortest.day, sleep.shortest.ties)))
+                    if (!sharedRecord) lineText("Longest stretch ${duration(best.minutes)} · ${recordDate(best)}", 14f, muted)
+                    val notes = buildList {
+                        if (sleep.splitNights > 0) add("Awake time excluded on ${quantity(sleep.splitNights, "night")}")
+                        if (sleep.estimated > 0) add("Includes estimates")
                     }
-                    content.addView(View(this@WrappedActivity).apply { setBackgroundColor(wash) },
-                        LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(13); bottomMargin = dp(8) })
-                    val useColumns = resources.configuration.screenWidthDp >= 360 && resources.configuration.fontScale < 1.2f
-                    content.addView((if (useColumns) row().apply { gravity = Gravity.TOP } else stack()).apply {
-                        details.forEach { (name, minutes, day) ->
-                            addView(stack().apply {
-                                addView(label(name, 14f, muted))
-                                addView(label(duration(minutes), 23f, ink).apply {
-                                    wrappedDisplay()
-                                    contentDescription = spoken(minutes)
-                                })
-                                day?.let { addView(label(it, 12f, muted)) }
-                            }, LinearLayout.LayoutParams(if (useColumns) 0 else -1, -2, if (useColumns) 1f else 0f).apply {
-                                marginEnd = dp(6)
-                                bottomMargin = dp(8)
-                            })
-                        }
-                    })
-                    if (sleep.splitNights > 0) lineText("Awake time excluded on ${quantity(sleep.splitNights, "night")}", 13f, muted)
-                    val estimateNote = if (sleep.estimated > 0) " · Includes estimates" else ""
-                    lineText(quantity(sleep.nights, "saved night") + estimateNote, 13f, muted)
+                    if (notes.isNotEmpty()) lineText(notes.joinToString(" · "), 14f, muted)
                 }
                 Section.FIRST -> {
                     val first = highlights.firstMark!!
@@ -890,7 +942,10 @@ class WrappedActivity : Activity() {
                         addView(View(context).apply { setBackgroundColor(accent) }, LinearLayout.LayoutParams(-1, dp(8)))
                         addView(label("Where this year began", 14f, ink))
                         addView(label(date(first.day), if (compact) 62f else 88f, ink).apply { wrappedDisplay() })
-                        addView(label(first.names.take(2).joinToString(" + "), 26f, ink).apply { fontVariationSettings = "'wght' 760" })
+                        addView(label(first.names.take(2).joinToString(" + "), 26f, ink).apply {
+                            fontVariationSettings = "'wght' 760"
+                            limitName()
+                        })
                         if (first.names.size > 2) addView(label("And ${quantity(first.names.size - 2, "more activity", "more activities")}.", 14f, ink))
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(8) })
                 }
@@ -904,9 +959,7 @@ class WrappedActivity : Activity() {
                     duo.names.forEachIndexed { index, name ->
                         content.addView(label(name, 34f, if (index == 0) ink else WrappedPrint.paper).apply {
                             wrappedDisplay()
-                            maxLines = 2
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                            contentDescription = name
+                            limitName()
                             setPadding(dp(14), dp(10), dp(14), dp(10))
                             setBackgroundColor(if (index == 0) WrappedPrint.paper else accent)
                             rotation = if (index == 0) -2f else 2f
@@ -917,7 +970,7 @@ class WrappedActivity : Activity() {
                 }
                 Section.PEAK -> {
                     val peakDay = highlights.peakDay!!
-                    title("Most logs\nin a day", if (compact) 37f else 51f)
+                    title(if (recap.peakOnReturn) "You came\nback with" else "Most logs\nin a day", if (compact) 37f else 51f)
                     content.addView(FrameLayout(this).apply {
                         addView(artwork(Motif.BURST, WrappedPrint.yellow, WrappedPrint.orange), FrameLayout.LayoutParams(-1, -1))
                         addView(label(number.format(peakDay.logs), 180f, WrappedPrint.ink).apply {
@@ -925,7 +978,7 @@ class WrappedActivity : Activity() {
                             gravity = Gravity.CENTER
                             maxLines = 1
                             setAutoSizeTextTypeUniformWithConfiguration(18, 215, 2, TypedValue.COMPLEX_UNIT_SP)
-                            if (revealArt) arrive(this, 170, 535, rise = 28, tilt = -8f, scale = 1.25f)
+                            if (revealArt) arrive(this, 335, 535, rise = 12, tilt = -8f, scale = 1.18f)
                         }, FrameLayout.LayoutParams(-1, -1).apply {
                             marginStart = dp(34)
                             marginEnd = dp(34)
@@ -934,24 +987,64 @@ class WrappedActivity : Activity() {
                         })
                     }, artSpace(if (compact) 218 else 280))
                     lineText("logs on ${date(peakDay.day)}", 34f, ink, bold = true)
-                    lineText(peakDay.names.take(2).joinToString(" + "), 22f, ink)
+                    if (recap.peakOnReturn) lineText(
+                        if (peakDay.ties > 1) "That tied your biggest day." else "Your biggest day of the year.",
+                        18f, WrappedPrint.yellow, bold = true,
+                    )
+                    content.addView(label(peakDay.names.take(2).joinToString(" + "), 22f, ink).apply { limitName() })
                     if (peakDay.names.size > 2) lineText("And ${quantity(peakDay.names.size - 2, "more activity", "more activities")}.")
                     if (peakDay.ties > 1) lineText("Earliest of ${number.format(peakDay.ties)} tied dates.", 13f, muted)
                 }
                 Section.COMEBACK -> {
-                    val comeback = highlights.comeback!!
-                    title("You came back with")
-                    hero(quantity(comeback.logs, "log"), if (compact) 78f else 104f, fit = true)
-                    lineText("on ${date(comeback.end)}.", 27f, ink, bold = true)
-                    val peak = recap.busiestDay
-                    if (peak != null && comeback.logs == peak.logs) {
-                        lineText(if (peak.ties == 1) "That was your biggest day of the year."
-                            else "That tied your biggest day of the year.", 18f, ink)
+                    val comeback = checkNotNull(highlights.comeback)
+                    title("Your longest break")
+                    val count = label(number.format(comeback.days), 90f, ink).apply {
+                        wrappedDisplay()
+                        gravity = Gravity.CENTER
+                        setPadding(0, 0, 0, 0)
+                        if (revealArt) arrive(this, 300, 520, tilt = -5f, scale = 1.13f)
                     }
-                    content.addView(artwork(Motif.GAP, WrappedPrint.paper, ink), artSpace(100))
-                    lineText("${number.format(comeback.days)} days without a log", 26f, ink, bold = true)
-                    lineText("${date(comeback.start.plusDays(1))} to ${date(comeback.end.minusDays(1))}", 17f, muted)
+                    val unit = label("days", 26f, ink).apply {
+                        wrappedDisplay()
+                        gravity = Gravity.CENTER
+                        setPadding(0, 0, 0, 0)
+                    }
+                    content.addView(FrameLayout(this).apply {
+                        addView(artwork(Motif.GAP, ink, WrappedPrint.paper, comeback.days), FrameLayout.LayoutParams(-1, -1))
+                        addView(stack().apply {
+                            addView(count)
+                            addView(unit)
+                        }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                        doOnLayout {
+                            val diameter = minOf(width, height)
+                            count.setTextSize(TypedValue.COMPLEX_UNIT_PX, diameter * .32f)
+                            unit.setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(diameter * .08f, dp(32).toFloat()))
+                        }
+                    }, artSpace(if (compact) 192 else 272))
+                    val interval = "${date(comeback.start.plusDays(1))} to ${date(comeback.end.minusDays(1))}"
+                    content.addView(label("No logs from $interval", 18f, ink).apply {
+                        typeface = Theme.semibold
+                        gravity = Gravity.CENTER
+                    })
                     if (comeback.ties > 1) lineText("First of ${number.format(comeback.ties)} equally long breaks.", 14f, muted)
+                    content.addView(stack().apply {
+                        rotation = -2f
+                        setBackgroundColor(WrappedPrint.paper)
+                        addView(View(context).apply { setBackgroundColor(ink) }, LinearLayout.LayoutParams(-1, dp(6)))
+                        val back = if (recap.peakOnReturn) "Then came ${date(comeback.end)}." else "Back on ${date(comeback.end)}"
+                        addView(label(back, if (compact) 24f else 30f, ink).apply {
+                            wrappedDisplay()
+                            setPadding(dp(14), dp(10), dp(14), dp(12))
+                        })
+                        if (!recap.peakOnReturn) {
+                            val peak = recap.busiestDay
+                            val tie = if (peak != null && peak.logs == comeback.logs && peak.ties > 1) " · Tied for your biggest day" else ""
+                            addView(label(quantity(comeback.logs, "log") + tie, 17f, ink).apply {
+                                setPadding(dp(14), 0, dp(14), dp(10))
+                            })
+                        }
+                        if (revealArt) arrive(this, 930, 460, rise = 30, tilt = 5f, startAlpha = 0f)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(8) })
                 }
                 Section.RHYTHM -> {
                     val rhythm = checkNotNull(highlights.rhythm)
@@ -988,7 +1081,9 @@ class WrappedActivity : Activity() {
                             if (strong) wrappedDisplay()
                         }
                     val poster = stack().apply {
-                        setPadding(0, dp(12), 0, dp(12))
+                        clipChildren = false
+                        clipToPadding = false
+                        setPadding(0, dp(6), 0, dp(10))
                     }
                     fun rule() = object : View(this) {
                         private val pen = Paint().apply {
@@ -1002,32 +1097,45 @@ class WrappedActivity : Activity() {
                         }
                     }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
                     poster.addView(row().apply {
-                        addView(posterText(year.toString(), if (resources.configuration.fontScale >= 1.35f) 39f else 80f, accent, strong = true).apply {
+                        clipChildren = false
+                        clipToPadding = false
+                        setPadding(dp(3), dp(8), 0, dp(10))
+                        addView(posterText(year.toString(), if (resources.configuration.fontScale >= 1.35f) 38f else 65f, ink, strong = true).apply {
                             letterSpacing = -.046f
-                            if (revealArt) arrive(this, 130, 380, rise = -11, scale = 1.08f)
-                        }, LinearLayout.LayoutParams(0, -2, 1f))
+                            setPadding(dp(10), 0, dp(10), 0)
+                            setBackgroundColor(WrappedPrint.orange)
+                            rotation = -3f
+                            if (revealArt) arrive(this, 350, 425, rise = -11, scale = 1.08f)
+                        })
                         val period = if (current) "Your year so far\nThrough ${date(today)}" else "Your year\nin LogIt"
-                        addView(posterText(period, 13f, WrappedPrint.ink, strong = true))
+                        addView(posterText(period, 14f, WrappedPrint.ink, strong = true),
+                            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(16) })
                     })
                     poster.addView(rule(), LinearLayout.LayoutParams(-1, dp(1)))
                     winner?.let { leader ->
                         val tied = recap.leadersTied > 1
                         poster.addView(posterText("Most logged", 11f, WrappedPrint.ink, strong = true))
                         val value = if (tied) "${recap.leadersTied} activities tied" else leader.name
-                        val total = if (tied) "${quantity(leader.logs, "log")} each" else if (leader.activeDays == recap.days)
-                            "You logged it on all ${number.format(recap.days)} active days."
-                            else "You logged it on ${leader.activeDays} of your ${recap.days} active days."
+                        val duo = highlights.doubleAct
+                        val total = when {
+                            tied -> "${quantity(leader.logs, "log")} each"
+                            duo != null -> "You logged it on ${leader.activeDays} days, ${duo.days} of them with ${duo.names[1]}."
+                            leader.activeDays == recap.days -> "You logged it on all ${number.format(recap.days)} active days."
+                            else -> "You logged it on ${leader.activeDays} of your ${recap.days} active days."
+                        }
                         val band = stack()
                         band.addView(posterText(value, if (tied) 32f else 51f, WrappedPrint.ink, strong = true).apply {
-                            maxLines = 2
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                            contentDescription = value
+                            limitName()
                         })
-                        band.addView(posterText(total, 17f, WrappedPrint.ink))
+                        band.addView(posterText(total, 17f, WrappedPrint.ink).apply {
+                            maxLines = 3
+                            ellipsize = TextUtils.TruncateAt.END
+                            contentDescription = total
+                        })
                         poster.addView(band, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(13) })
                         val shownTies = recap.leadersTied.coerceAtMost(2)
                         if (tied) recap.leaders.take(shownTies).forEach {
-                            poster.addView(posterText(it.name, 13f, WrappedPrint.ink))
+                            poster.addView(posterText(it.name, 13f, WrappedPrint.ink).apply { limitName() })
                         }
                         if (recap.leadersTied > shownTies) {
                             val remaining = quantity(recap.leadersTied - shownTies, "more activity", "more activities")
@@ -1083,9 +1191,9 @@ class WrappedActivity : Activity() {
                             else -> 1f
                         }
                     }
-                    content.addView(artwork(Motif.YEAR, accent, WrappedPrint.orange, marks = marks), artSpace(72))
+                    content.addView(artwork(Motif.YEAR, ink, WrappedPrint.orange, marks = marks), artSpace(72))
                     if (revealArt) poster.children.forEachIndexed { index, view ->
-                        if (index > 0 && view is ViewGroup) arrive(view, 120L + index * 38, 430, rise = 18)
+                        if (index > 0 && view is ViewGroup) arrive(view, 175L + index * 38, 430, rise = 8)
                     }
                 }
             }
@@ -1146,7 +1254,8 @@ class WrappedActivity : Activity() {
             val next = sections.getOrNull(position + 1)
             val nextTitle = when {
                 pageGuessing -> "Skip guess"
-                next == Section.ACTIVITY && !canGuess -> "See top activities"
+                next == Section.PEAK && recap.peakOnReturn -> "See your comeback"
+                next == Section.ACTIVITY && !awaitingGuess -> "See top activities"
                 else -> next?.nextLabel ?: "Done"
             }
             addView(control(nextTitle, filled = !pageGuessing, section = section) {

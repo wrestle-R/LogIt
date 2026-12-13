@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
 import android.view.animation.LinearInterpolator
+import androidx.core.graphics.withRotation
+import androidx.core.graphics.withSave
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -21,21 +23,22 @@ internal class WrappedArtwork(
     private val animateArt: Boolean,
     private val tiles: Int = 0,
     private val marks: FloatArray = floatArrayOf(),
-    private val joinGap: Boolean = false,
+    private val revealPrint: Boolean = false,
 ) : View(context) {
     enum class Motif(val cycle: Long) {
         WAVE(8400), BURST(6800), LOOPS(11200), PAIR(7400), NIGHT(12600),
-        GAP(8400), STREAK(3200), SHARE(5800), RHYTHM(7400), YEAR(9800), STRIPES(3200)
+        GAP(810), STREAK(3200), SHARE(5800), RHYTHM(7400), YEAR(940), STRIPES(3200)
     }
 
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
-    private var phase = 0f
+    private val printOnce = motif == Motif.GAP || motif == Motif.YEAR
+    private var phase = if (printOnce && !revealPrint) 1f else 0f
     private var motion: ValueAnimator? = null
-    private var gap = if (joinGap) .15f else 0f
 
     fun finishReveal() {
-        gap = 0f
+        motion?.cancel()
+        phase = 1f
         invalidate()
     }
 
@@ -46,19 +49,17 @@ internal class WrappedArtwork(
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         if (!isVisible) {
+            if (motion != null && printOnce) phase = 1f
             motion?.cancel()
             motion = null
         } else if (animateArt && motion == null && ValueAnimator.areAnimatorsEnabled()) {
+            if (printOnce && phase == 1f) return
             motion = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = motif.cycle
-                repeatCount = ValueAnimator.INFINITE
+                if (printOnce) startDelay = 320 else repeatCount = ValueAnimator.INFINITE
                 interpolator = LinearInterpolator()
                 addUpdateListener {
                     phase = it.animatedValue as Float
-                    if (gap > 0f) {
-                        val join = ((currentPlayTime - 260) / 730f).coerceIn(0f, 1f)
-                        gap = .075f * (1f + cos(PI * join).toFloat())
-                    }
                     invalidate()
                 }
                 start()
@@ -107,28 +108,59 @@ internal class WrappedArtwork(
                     val x = (col + .5f) * pitch
                     val y = band * (b + .5f) + (row - 2) * size + pulse * (band - 5 * size) * .43f
                     val radius = size * (.39f + .044f * cos(curve).toFloat())
-                    canvas.save()
-                    canvas.rotate(pulse * 16.6f, x, y)
-                    pen.style = if (i < amount) Paint.Style.FILL else Paint.Style.STROKE
-                    canvas.drawRect(x - radius, y - radius, x + radius, y + radius, pen)
-                    canvas.restore()
+                    canvas.withRotation(pulse * 16.6f, x, y) {
+                        pen.style = if (i < amount) Paint.Style.FILL else Paint.Style.STROKE
+                        drawRect(x - radius, y - radius, x + radius, y + radius, pen)
+                    }
                 }
+            }
+            return
+        }
+        if (motif == Motif.GAP) {
+            // One mark for every date between the last log and the return.
+            val radius = minOf(w, h) * .48f
+            val step = 360f * .82f / tiles
+            val outer = radius * .855f
+            val inner = radius * .663f
+            pen.style = Paint.Style.STROKE
+            canvas.translate(w / 2, h / 2)
+            repeat(tiles) { index ->
+                val start = 360f * .34f + step * (index + .05f)
+                val fill = ((phase * (tiles + 2) - index) / 3f).coerceIn(0f, 1f)
+                pen.color = accent
+                pen.strokeWidth = radius * .265f
+                canvas.drawArc(-outer, -outer, outer, outer, start, step * .9f, false, pen)
+                if (fill > 0f) {
+                    pen.color = ink
+                    pen.strokeWidth = radius * .265f * fill
+                    canvas.drawArc(-outer, -outer, outer, outer, start, step * .9f, false, pen)
+                }
+                pen.color = accent
+                pen.strokeWidth = radius * .048f
+                canvas.drawArc(-inner, -inner, inner, inner, start, step * .9f, false, pen)
             }
             return
         }
         if (motif == Motif.YEAR) {
             val columns = (marks.size + 6) / 7
-            val pitch = minOf(w / columns, h / 8)
+            val pitch = minOf(w / columns, h / 10)
             val left = (w - columns * pitch) / 2
-            val amplitude = minOf((h - 7 * pitch) / 2, w * .08f)
-            marks.forEachIndexed { i, mark ->
-                val col = i / 7
-                val wave = sin(turn + col * 2 * PI / columns).toFloat()
+            val amplitude = minOf((h - 9 * pitch) / 2, w * .095f)
+            val settle = (1f - cos(phase * PI).toFloat()) / 2
+            repeat(columns) { col ->
                 val x = left + col * pitch
-                val y = h / 2 + amplitude * wave + (i % 7 - 3.5f) * pitch
-                pen.color = if (mark == 2f) accent else ink
-                pen.alpha = if (mark > 0f) 255 else 38
-                canvas.drawRect(x, y, x + pitch * .86f, y + pitch * .86f, pen)
+                val u = (col + .5f) / columns
+                val wave = sin(turn + u * PI * 2).toFloat()
+                val y = h / 2 + amplitude * (wave * (1 - settle) + (1 - 2 * u) * settle)
+                pen.color = ink
+                canvas.drawRect(x, y - pitch * 4.5f, x + pitch + .6f, y + pitch * 4.5f, pen)
+                for (row in 0..6) {
+                    val mark = marks.getOrNull(col * 7 + row) ?: break
+                    pen.color = if (mark == 2f) accent else WrappedPrint.paper
+                    pen.alpha = if (mark > 0f) 255 else 48
+                    val top = y + (row - 3.42f) * pitch
+                    canvas.drawRect(x + pitch * .08f, top, x + pitch * .92f, top + pitch * .84f, pen)
+                }
             }
             return
         }
@@ -184,10 +216,10 @@ internal class WrappedArtwork(
                 for (i in 0..4) {
                     val rx = w * (.42f - .069f * i)
                     val ry = h * (.435f - .073f * i)
-                    canvas.save()
-                    if (!pair) canvas.rotate(4.6f * sin(turn + .25 * i).toFloat(), x, y)
-                    canvas.drawOval(x - rx, y - ry, x + rx, y + ry, pen)
-                    canvas.restore()
+                    canvas.withSave {
+                        if (!pair) rotate(4.6f * sin(turn + .25 * i).toFloat(), x, y)
+                        drawOval(x - rx, y - ry, x + rx, y + ry, pen)
+                    }
                 }
                 canvas.restore()
             }
@@ -221,7 +253,7 @@ internal class WrappedArtwork(
                 (row - .5f) * (.42f + .14f * cos(angle).toFloat()))
         }
         for (i in 0 until 20) {
-            val shift = if (motif == Motif.GAP) (if (i < 8) -1 else 1) * gap else -phase / 4
+            val shift = -phase / 4
             val left = i / 16f + shift
             val right = (i + .94f) / 16 + shift
             for (j in 0 until 6) {
