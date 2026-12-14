@@ -2,6 +2,48 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { prepareWrapped } from "./wrapped";
 
+test("annual sleep includes split nights outside the last thirty", () => {
+  const sleepSummaries = Object.fromEntries(Array.from({ length: 31 }, (_, index) => {
+    const day = `2025-01-${String(index + 1).padStart(2, "0")}`;
+    const wakeTime = Date.parse(day + "T07:00:00Z");
+    return [day, index === 0
+      ? { wakeTime, bedtime: wakeTime - 570 * 60_000, breaks: [wakeTime - 510 * 60_000, wakeTime - 480 * 60_000] }
+      : { wakeTime, bedtime: wakeTime - 420 * 60_000 }];
+  }));
+  const { sleep } = prepareWrapped([{ id: "s", name: "Sleep", sleepSummaries }], "2026-01-02").recap(2025);
+  assert.ok(sleep);
+  assert.equal(sleep.nights, 31);
+  assert.equal(sleep.splitNights, 1);
+  assert.equal(sleep.averageMinutes, 424);
+  assert.equal(sleep.longest.minutes, 540);
+  assert.equal(sleep.uninterrupted.minutes, 480);
+  assert.equal(sleep.chart.length, 30);
+  assert.equal(sleep.chart[0].day, "2025-01-02");
+  assert.ok(sleep.chart.every(night => night.duration === night.uninterrupted));
+});
+
+test("one date per weekday stays tied despite a 53rd Wednesday and repeat logs", () => {
+  const completions = Array.from({ length: 7 }, (_, i) => `2025-01-0${i + 1}`);
+  const recap = prepareWrapped([
+    { id: "a", name: "Read", completions, dailyCounts: { "2025-01-01": 30 } },
+    { id: "b", name: "Walk", completions: ["2025-01-01"] },
+  ], "2026-01-01").recap(2025);
+  assert.equal(recap.leaders[0].activeDays, 7);
+  assert.equal(recap.leaders[0].logs, 36);
+  assert.deepEqual(recap.weekdays?.busiest, [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(recap.highlights.rhythm?.lead, null);
+});
+
+test("weekday highlights count distinct finished dates and rhythm compares rates", () => {
+  const recap = prepareWrapped([{ id: "a", name: "Read",
+    completions: ["2026-01-03", "2026-01-10", "2026-01-17", "2026-01-24", "2026-01-31", "2026-02-01"],
+  }], "2026-02-01").recap(2026);
+  assert.equal(recap.leaders[0].activeDays, 6);
+  assert.deepEqual(recap.weekdays?.busiest, [5]);
+  assert.equal(recap.highlights.rhythm?.weekend.logged, 5);
+  assert.equal(recap.highlights.rhythm?.lead, "weekend");
+});
+
 test("counts old and new records once, ignores invalid and future dates, and offers logged years", () => {
   const wrapped = prepareWrapped([{
     id: "read",
@@ -175,6 +217,35 @@ test("extra chapters remain conditional and do not treat an unfinished gap as a 
   assert.equal(one.peakDay, null);
   const tied = prepareWrapped([{ id: "a", name: "A", completions: ["2026-01-01", "2026-01-02", "2026-01-03"] }, { id: "b", name: "B", completions: ["2026-01-01", "2026-01-02", "2026-01-03"] }], "2026-12-26").recap(2026);
   assert.equal(tied.highlights.doubleAct, null);
+});
+
+test("peak activity counts use the same day and add up to its total", () => {
+  const day = "2025-05-27";
+  const story = prepareWrapped([
+    { id: "a", name: "Reading", completions: [day] },
+    { id: "b", name: "Guitar", completions: [day], dailyCounts: { "2025-05-09": 1, [day]: 15 } },
+    { id: "c", name: "Morning walks", completions: [day] },
+    { id: "d", name: "Cooking", completions: ["2025-05-09"] },
+  ], "2026-01-02").recap(2025);
+  const peak = story.highlights.peakDay!;
+  assert.deepEqual(peak.activities, [
+    { name: "Guitar", logs: 15 }, { name: "Reading", logs: 1 }, { name: "Morning walks", logs: 1 },
+  ]);
+  assert.equal(peak.activities.reduce((sum, activity) => sum + activity.logs, 0), peak.logs);
+  assert.equal(story.peakOnReturn, true);
+});
+
+test("a comeback leads into the peak only when the two chapters show the same date", () => {
+  const recap = (first: number, back: number) => prepareWrapped([
+    { id: "g", name: "Guitar", dailyCounts: { "2025-05-09": first, "2025-05-27": back } },
+  ], "2026-01-02").recap(2025);
+  const story = recap(1, 17);
+  assert.equal(story.highlights.comeback?.days, 17);
+  assert.equal(story.highlights.peakDay?.logs, 17);
+  assert.equal(story.peakOnReturn, true);
+  assert.equal(recap(17, 17).peakOnReturn, false);
+  assert.equal(recap(1, 1).peakOnReturn, false);
+  assert.equal(prepareWrapped([], "2026-01-02").recap(2025).peakOnReturn, false);
 });
 
 test("rhythm compares logged dates against the available weekday and weekend dates", () => {

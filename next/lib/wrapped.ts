@@ -59,7 +59,9 @@ function quietWeekdays(first: string | undefined, year: number, today: string, t
   const quietest = days >= 14 && peak.quiet > 0
     ? weekdays.filter(row => compareRate(row, peak) === 0).map(row => row.weekday)
     : [];
-  return { start, end, days, weekdays, quietest, quiet: weekdays.reduce((total, row) => total + row.quiet, 0) };
+  const mostDates = Math.max(...weekdays.map(row => row.dates - row.quiet));
+  const busiest = weekdays.filter(row => mostDates > 0 && row.dates - row.quiet === mostDates).map(row => row.weekday);
+  return { start, end, days, weekdays, quietest, busiest, quiet: weekdays.reduce((total, row) => total + row.quiet, 0) };
 }
 
 export function prepareWrapped(activities: readonly Activity[], today: string, now = Date.now()) {
@@ -99,7 +101,7 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
           totals.set(day, (totals.get(day) ?? 0) + count);
           months[Number(day.slice(5, 7)) - 1] += count;
         }
-        return [{ id, name, logs, streak: longestStreak(inYear.map(([day]) => day))! }];
+        return [{ id, name, logs, activeDays: inYear.length, streak: longestStreak(inYear.map(([day]) => day))! }];
       }).sort((a, b) => b.logs - a.logs || compareText(a.id, b.id));
 
       const busiestDay = [...totals].sort(([a, aLogs], [b, bLogs]) => bLogs - aLogs || compareText(a, b))[0];
@@ -109,7 +111,7 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
         compareText(a.id, b.id)
       )[0];
 
-      const peak = Math.max(...months);
+      const peakMonthLogs = Math.max(...months);
       const story = totals.size >= 2;
       const streak = longestStreak(totals.keys());
       const leadersTied = leaders.filter(leader => leader.logs === leaders[0]?.logs).length;
@@ -135,10 +137,16 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
       const orderedDays = [...totals.keys()].sort();
       const rows = history;
       const daysById = new Map(rows.map(row => [row.id, row.days]));
-      const namesOn = (day: string) => rows.filter(activity => activity.days.has(day)).map(activity => activity.name);
       const firstDay = orderedDays[0];
-      const firstMark = story && firstDay ? { day: firstDay, names: namesOn(firstDay) } : null;
-      const peakDay = busiestDay && busiestDay[1] > 1 && story ? { day: busiestDay[0], logs: busiestDay[1], names: namesOn(busiestDay[0]), ties: [...totals.values()].filter(logs => logs === busiestDay[1]).length } : null;
+      const firstMark = story && firstDay ? { day: firstDay, names: rows.filter(row => row.days.has(firstDay)).map(row => row.name) } : null;
+      const peak = busiestDay ? { day: busiestDay[0], logs: busiestDay[1], ties: [...totals.values()].filter(logs => logs === busiestDay[1]).length } : null;
+      const peakDay = peak && peak.logs > 1 && story ? {
+        ...peak,
+        activities: rows.flatMap(row => {
+          const logs = row.days.get(peak.day);
+          return logs ? [{ name: row.name, logs }] : [];
+        }).sort((a, b) => b.logs - a.logs),
+      } : null;
       const topTwo = leaders.slice(0, 2);
       const together = topTwo.length === 2 ? orderedDays.filter(day => topTwo.every(leader => daysById.get(leader.id)!.has(day))).length : 0;
       const distinctTopTwo = topTwo.length === 2 && leadersTied === 1 && topTwo[1].logs !== leaders[2]?.logs;
@@ -151,13 +159,12 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
       }
       const weekdays = year <= currentYear ? quietWeekdays(first, year, today, totals) : null;
       const completedLogDays = weekdays ? weekdays.days - weekdays.quiet : 0;
-      const rhythm = weekdays && weekdays.days >= 28 && completedLogDays >= 5 ? {
-        weekday: weekdays.weekdays.slice(0, 5).reduce((sum, row) => ({ dates: sum.dates + row.dates, logged: sum.logged + row.dates - row.quiet }), { dates: 0, logged: 0 }),
-        weekend: weekdays.weekdays.slice(5).reduce((sum, row) => ({ dates: sum.dates + row.dates, logged: sum.logged + row.dates - row.quiet }), { dates: 0, logged: 0 }),
-      } : null;
+      const rhythm = weekdays && weekdays.days >= 28 && completedLogDays >= 5
+        ? compareRhythm(weekdays.weekdays) : null;
       return {
         year,
         highlights: { firstMark, peakDay, doubleAct, comeback, rhythm },
+        peakOnReturn: !!comeback && peakDay?.day === comeback.end,
         weekdays,
         sleep,
         yearToDate: year === currentYear,
@@ -177,11 +184,24 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
           months: months.filter(logs => logs > 0).length > 1,
         },
         months,
-        busiestMonths: months.flatMap((logs, index) => logs > 0 && logs === peak ? [index] : []),
-        busiestDay: busiestDay ? { day: busiestDay[0], logs: busiestDay[1], ties: [...totals.values()].filter(logs => logs === busiestDay[1]).length } : null,
+        busiestMonths: months.flatMap((logs, index) => logs > 0 && logs === peakMonthLogs ? [index] : []),
+        busiestDay: peak,
       };
     },
   };
+}
+
+function compareRhythm(rows: { dates: number; quiet: number }[]) {
+  const sum = (group: typeof rows) => group.reduce((total, row) => ({
+    dates: total.dates + row.dates, logged: total.logged + row.dates - row.quiet,
+  }), { dates: 0, logged: 0 });
+  const weekday = sum(rows.slice(0, 5));
+  const weekend = sum(rows.slice(5));
+  const difference = weekday.logged * weekend.dates - weekend.logged * weekday.dates;
+  // Keep differences under two percentage points in the weekly breakdown.
+  const lead = Math.abs(difference) * 50 < weekday.dates * weekend.dates
+    ? null : difference > 0 ? "weekday" : "weekend";
+  return { weekday, weekend, lead };
 }
 
 export type WrappedRecap = ReturnType<ReturnType<typeof prepareWrapped>["recap"]>;

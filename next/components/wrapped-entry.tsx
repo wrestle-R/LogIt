@@ -10,6 +10,16 @@ import styles from "./wrapped.module.css";
 type Props = Parameters<typeof WrappedStory>[0];
 const viewedInSession = new Set<string>();
 const loadStory = () => import("./wrapped").then(module => ({ default: module.WrappedStory }));
+
+function LoadingStory() {
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaiting(true), 300);
+    return () => clearTimeout(timer);
+  }, []);
+  return waiting ? <LoadStatus /> : null;
+}
+
 function LoadStatus({ retry }: { retry?: () => void }) {
   return (
     <Dialog.Portal>
@@ -38,7 +48,8 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
   const [open, setOpen] = useState(false);
   const [openedYear, setOpenedYear] = useState<number>();
   const [attempt, setAttempt] = useState(0);
-  const Story = useMemo(() => lazy(loadStory), [attempt]);
+  const [readyStory, setReadyStory] = useState<typeof WrappedStory>();
+  const Story = useMemo(() => readyStory ?? lazy(loadStory), [attempt, readyStory]);
   const [seen, setSeen] = useState<{ key: string; value: boolean }>();
   const released = releasedWrappedYear(today);
   const replayYear = useMemo(() => variant === "settings" ? wrappedReplayYear(activities, today) : null, [activities, today, variant]);
@@ -46,6 +57,17 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
   const viewingYear = open ? openedYear ?? year : year;
   const key = `logit-wrapped-seen:${owner}:${viewingYear}`;
   const available = useMemo(() => hasWrappedData(activities, year, today), [activities, year, today]);
+  const canLaunch = available && (variant === "settings" || (seen?.key === key && !seen.value));
+  useEffect(() => {
+    // Warm the story only when an entry point is displayed. A failed preload
+    // leaves the normal open, error and retry paths available.
+    if (!canLaunch || open || readyStory) return;
+    let active = true;
+    loadStory().then(module => {
+      if (active) setReadyStory(() => module.default);
+    }, () => {});
+    return () => { active = false; };
+  }, [canLaunch, open, readyStory]);
   useEffect(() => {
     const update = () => {
       let viewed = viewedInSession.has(key);
@@ -84,7 +106,7 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
       <span><strong>{variant === "settings" ? `Replay ${year} Wrapped` : `Your ${year} Wrapped`}</strong>{variant === "card" && <small>Your year. One story.</small>}</span>
       <ArrowRight size={20} aria-hidden />
     </Dialog.Trigger>
-    {open && <LoadBoundary key={attempt} retry={() => setAttempt(value => value + 1)}><Suspense fallback={<LoadStatus />}>
+    {open && <LoadBoundary key={attempt} retry={() => setAttempt(value => value + 1)}><Suspense fallback={<LoadingStory />}>
       <Story activities={activities} today={today} demo={demo} recapYear={viewingYear} onDone={close} onReady={markViewed} />
     </Suspense></LoadBoundary>}
   </Dialog.Root>;
