@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -109,7 +110,7 @@ internal class WrappedActivityCard(
                 if (!streakSide) {
                     if (activity.length > 16) textSize = (1150f / activity.length).coerceIn(20f, 36f)
                     maxLines = 5
-                    breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+                    if (Build.VERSION.SDK_INT >= 29) breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
                     ellipsize = TextUtils.TruncateAt.END
                 }
             }, LinearLayout.LayoutParams(-1, -2, 1f).apply {

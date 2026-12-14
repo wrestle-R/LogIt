@@ -1070,7 +1070,7 @@ class WrappedActivity : Activity() {
                     content.addView(label(peakDetails(peakDay.activities), if (peakDay.activities.size == 1) 22f else 18f, ink).apply {
                         includeFontPadding = false
                         typeface = Theme.semibold
-                        breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+                        if (Build.VERSION.SDK_INT >= 29) breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
                         maxLines = 4
                         ellipsize = TextUtils.TruncateAt.END
                         if (revealArt) arrive(this, 505, 370, rise = 7, startAlpha = 0f)
