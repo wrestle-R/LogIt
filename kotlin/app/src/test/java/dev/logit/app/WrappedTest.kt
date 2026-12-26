@@ -271,4 +271,34 @@ class WrappedTest {
         assertEquals(2027, releasedWrappedYear(LocalDate.parse("2027-12-25")))
     }
 
+    @Test fun wrappedAccessMatchesDateAndCrossYearSleepBoundaries() {
+        val today = LocalDate.of(2026, 12, 26)
+        assertEquals(LocalDate.of(2000, 2, 29), wrappedRecordDay("2000-02-29", today))
+        assertEquals(LocalDate.of(0, 2, 29), wrappedRecordDay("0000-02-29", today))
+        assertNull(wrappedRecordDay("1900-02-29", today))
+        assertNull(wrappedRecordDay("2026-02-29", today))
+        assertNull(wrappedRecordDay("2026-1-01", today))
+        assertNull(wrappedRecordDay("2026-12-27", today))
+        assertNull(wrappedRecordDay("٢٠٢٦-٠١-٠١", today))
+
+        // Match legacy prefix behavior for years under 1000 while keeping sleep year matching exact.
+        val zeroYearCompletion = listOf(Habit("a", "A", completions = listOf("0000-01-01", "0001-01-01")))
+        assertEquals(false, hasWrappedData(zeroYearCompletion, 0, today))
+        assertEquals(false, hasWrappedData(zeroYearCompletion, 1, today))
+        val wake = Instant.parse("2026-01-01T06:00:00Z").toEpochMilli()
+        val zeroYearSleep = listOf(Habit("s", "S", sleepSummaries = mapOf("0000-01-01" to SleepSummary(wake - 28_800_000L, wake))))
+        assertEquals(true, hasWrappedData(zeroYearSleep, 0, today, wake))
+
+        // Transitive cross-year sleep dedup: edited 2026-01-02 removes I1 on 2025-12-30, letting I2 suppress 2026-01-01.
+        val i1 = SleepSummary(wake - 32_400_000L, wake - 3_600_000L)
+        val i2 = SleepSummary(wake - 28_800_000L, wake)
+        val transitive = listOf(
+            Habit("a", "A", sleepSummaries = mapOf("2026-01-02" to i1.copy(edited = true), "2025-12-30" to i2)),
+            Habit("b", "B", sleepSummaries = mapOf("2025-12-30" to i1.copy(healthConnect = true), "2026-01-01" to i2)),
+        )
+        assertEquals(listOf(LocalDate.of(2026, 1, 2), LocalDate.of(2025, 12, 30)),
+            wrappedSleepNights(transitive, today, wake).map { it.day })
+        assertEquals(true, hasWrappedData(transitive, 2026, today, wake))
+    }
+
 }
