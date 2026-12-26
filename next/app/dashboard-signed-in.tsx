@@ -769,7 +769,7 @@ export function SignedInDashboard({
 
   useEffect(() => {
     if (!loaded) return;
-    const id = window.setTimeout(() => void loadStatistics().catch(() => {}), 1500);
+    const id = window.setTimeout(() => void loadStatistics().catch(() => {}), 500);
     return () => window.clearTimeout(id);
   }, [loaded]);
   useEffect(() => {
