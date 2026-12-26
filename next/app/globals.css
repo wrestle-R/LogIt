@@ -203,6 +203,7 @@ h3 {
   grid-auto-flow: column;
   gap: 4px;
   height: clamp(98px, 20vw, 150px);
+  pointer-events: none;
 }
 .heatmap span {
   min-height: 0;
@@ -445,8 +446,17 @@ h3 {
 .activity {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--foreground) 5%, transparent),
     0 2px 4px #0000000d;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 375px;
+}
+@media (max-width: 540px) {
+  .activity {
+    contain-intrinsic-size: auto 445px;
+  }
 }
 .graph-viewport {
+  height: 116px;
+  contain: layout style paint;
   border-radius: 4px;
   box-shadow: inset 0 1px 3px #00000014;
 }

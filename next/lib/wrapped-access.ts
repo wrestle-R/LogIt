@@ -39,8 +39,15 @@ export function wrappedReplayYear(activities: readonly Data[], today: string, no
     const year = Number(day.slice(0, 4));
     if (year > (newest ?? 0) && year <= released && day <= today && isCalendarDay(day)) newest = year;
   };
-  for (const activity of activities) for (const day of logDays(activity)) consider(day);
-  if (newest === released) return newest;
-  for (const night of sleepNights(activities, today, now)) consider(night.day);
+  for (const activity of activities) {
+    for (const day of logDays(activity)) {
+      consider(day);
+      if (newest === released) return newest;
+    }
+  }
+  for (const night of sleepNights(activities, today, now)) {
+    consider(night.day);
+    if (newest === released) return newest;
+  }
   return newest;
 }

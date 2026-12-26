@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { fetchOwner } from "./shared";
 import "./developer.css";
 
-export function DeveloperSettings({ user, demo, wrappedReplay }: { user: User | null; demo: boolean; wrappedReplay?: ReactNode }) {
+export function DeveloperSettings({ user, demo, wrappedReplay }: { user: User | null; demo: boolean; wrappedReplay?: ReactNode | (() => ReactNode) }) {
   const [open, setOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [enabled, setEnabled] = useState<boolean | undefined>();
@@ -51,7 +51,7 @@ export function DeveloperSettings({ user, demo, wrappedReplay }: { user: User | 
       <DialogTrigger asChild><Button className="dev-settings-trigger" variant="outline" size="icon" aria-label="Settings"><Settings /></Button></DialogTrigger>
       <DialogContent className="dev-settings-dialog">
         <DialogHeader><DialogTitle>Settings</DialogTitle><DialogDescription>Manage optional LogIt features.</DialogDescription></DialogHeader>
-        {wrappedReplay}
+        {open ? (typeof wrappedReplay === "function" ? wrappedReplay() : wrappedReplay) : null}
         <Button variant="ghost" className="justify-between" aria-expanded={advanced} aria-controls="developer-advanced" onClick={() => setAdvanced(!advanced)}>
           Advanced <ChevronRight className={advanced ? "rotate-90" : ""} />
         </Button>

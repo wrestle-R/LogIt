@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { signOut, type User } from "firebase/auth";
 import {
   addDoc,
@@ -72,8 +72,9 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Definition, Hint, names, palette, type Goal, type Habit } from "./dashboard-shared";
 
+const loadStatistics = () => import("@/components/statistics");
 const Introduction = dynamic(() => import("@/components/introduction").then((m) => ({ default: m.Introduction })), { ssr: false });
-const Statistics = dynamic(() => import("@/components/statistics").then((m) => ({ default: m.Statistics })), { ssr: false });
+const Statistics = dynamic(() => loadStatistics().then((m) => ({ default: m.Statistics })), { ssr: false });
 const Wrapped = dynamic(() => import("@/components/wrapped-entry").then((m) => ({ default: m.Wrapped })), { ssr: false });
 
 function msUntilNextMinuteOrMidnight() {
@@ -175,6 +176,61 @@ const historyWeekContent = (
 
 const DRAG_HANDLE_STYLE = { touchAction: "none" } as const;
 
+let spanTemplate: HTMLSpanElement | null = null;
+function createSpan() {
+  if (!spanTemplate) spanTemplate = document.createElement("span");
+  return spanTemplate.cloneNode(false) as HTMLSpanElement;
+}
+
+function applyHeatmapSpan(
+  span: HTMLSpanElement,
+  key: string,
+  hidden: boolean,
+  daily: Record<string, number> | undefined,
+  completionSet: Set<string> | null,
+  binary: boolean,
+  fresh: boolean,
+) {
+  if (hidden) {
+    if (fresh || !span.hasAttribute("data-h")) span.setAttribute("data-h", "");
+    if (!fresh) {
+      if (span.hasAttribute("title")) span.removeAttribute("title");
+      if (span.hasAttribute("data-l")) span.removeAttribute("data-l");
+      if (span.style.opacity) span.style.opacity = "";
+    }
+    return;
+  }
+  if (!fresh && span.hasAttribute("data-h")) span.removeAttribute("data-h");
+  const n = cellCount(daily, completionSet, key);
+  const title = `${key}: ${n} logs`;
+  if (fresh || span.getAttribute("title") !== title) span.setAttribute("title", title);
+  if (!n) {
+    if (!fresh) {
+      if (span.hasAttribute("data-l")) span.removeAttribute("data-l");
+      if (span.style.opacity) span.style.opacity = "";
+    }
+    return;
+  }
+  const level = binary || n >= 5 ? 5 : Number.isInteger(n) ? n : undefined;
+  const levelStr = String(level ?? 5);
+  if (fresh || span.getAttribute("data-l") !== levelStr) span.setAttribute("data-l", levelStr);
+  if (level === undefined) {
+    span.style.opacity = String(Math.min(1, 0.25 + n * 0.18));
+  } else if (!fresh && span.style.opacity) {
+    span.style.opacity = "";
+  }
+}
+
+type HeatmapGridState = {
+  keys: string[];
+  visibleCount: number;
+  daily: Record<string, number> | undefined;
+  completionSet: Set<string> | null;
+  binary: boolean;
+  spans: HTMLSpanElement[];
+  shownCount: number;
+};
+
 const Heatmap = memo(function Heatmap({
   habit,
   weeks,
@@ -189,6 +245,8 @@ const Heatmap = memo(function Heatmap({
   onLog: (habit: Habit) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const gridStateRef = useRef<HeatmapGridState | null>(null);
   const press = useRef<{ x: number; y: number; id: number; timer: number } | null>(null);
   const lastTouch = useRef<{ time: number; x: number; y: number } | null>(null);
   function cancelPress() {
@@ -209,6 +267,7 @@ const Heatmap = memo(function Heatmap({
   }, []);
 
   const visibleWeeks = Math.min(weeks, capacity);
+  const maxWeeks = Math.max(visibleWeeks, Math.min(52, capacity));
   const completionSet = useMemo(
     () => getCompletionSet(habit.completions),
     [habit.completions],
@@ -221,9 +280,9 @@ const Heatmap = memo(function Heatmap({
     }
     return false;
   }, [habit.logOps]);
-  const dayInfo = useMemo(
-    () => getHeatmapDays(today, visibleWeeks),
-    [today, visibleWeeks],
+  const fullDayInfo = useMemo(
+    () => getHeatmapDays(today, maxWeeks),
+    [today, maxWeeks],
   );
 
   const daily = habit.dailyCounts;
@@ -241,23 +300,69 @@ const Heatmap = memo(function Heatmap({
     [visibleWeeks, gradient, binary, color, colorIndex],
   );
 
-  const cells = useMemo(() => {
-    const { keys, visibleCount } = dayInfo;
-    return keys.map((key, idx) => {
-      if (idx >= visibleCount) return <span key={key} data-h="" />;
-      const n = cellCount(daily, completionSet, key);
-      if (!n) return <span key={key} title={`${key}: 0 logs`} />;
-      const level = binary || n >= 5 ? 5 : Number.isInteger(n) ? n : undefined;
-      return (
-        <span
-          key={key}
-          title={`${key}: ${n} logs`}
-          data-l={level ?? 5}
-          style={level === undefined ? { opacity: Math.min(1, 0.25 + n * 0.18) } : undefined}
-        />
-      );
-    });
-  }, [dayInfo, daily, completionSet, binary]);
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const { keys, visibleCount } = fullDayInfo;
+    const totalLen = keys.length;
+    const nextShown = visibleWeeks * 7;
+    const prev = gridStateRef.current;
+
+    if (!prev || prev.keys !== keys) {
+      const spans = new Array<HTMLSpanElement>(totalLen);
+      const startIdx = totalLen - nextShown;
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < totalLen; i++) {
+        const span = createSpan();
+        applyHeatmapSpan(span, keys[i], i >= visibleCount, daily, completionSet, binary, true);
+        spans[i] = span;
+        if (i >= startIdx) frag.appendChild(span);
+      }
+      grid.replaceChildren(frag);
+      gridStateRef.current = {
+        keys,
+        visibleCount,
+        daily,
+        completionSet,
+        binary,
+        spans,
+        shownCount: nextShown,
+      };
+      return;
+    }
+
+    const { spans } = prev;
+    if (prev.daily !== daily || prev.completionSet !== completionSet || prev.binary !== binary) {
+      const checkBinary = prev.binary !== binary;
+      for (let i = 0; i < visibleCount; i++) {
+        const key = keys[i];
+        const nextCount = cellCount(daily, completionSet, key);
+        if (checkBinary || nextCount !== cellCount(prev.daily, prev.completionSet, key)) {
+          applyHeatmapSpan(spans[i], key, false, daily, completionSet, binary, false);
+        }
+      }
+      prev.daily = daily;
+      prev.completionSet = completionSet;
+      prev.binary = binary;
+    }
+
+    const prevShown = prev.shownCount;
+    if (nextShown < prevShown) {
+      const removeCount = prevShown - nextShown;
+      const range = document.createRange();
+      range.setStartBefore(grid.firstChild!);
+      range.setEndBefore(grid.children[removeCount]!);
+      range.deleteContents();
+      prev.shownCount = nextShown;
+    } else if (nextShown > prevShown) {
+      const frag = document.createDocumentFragment();
+      const from = totalLen - nextShown;
+      const to = totalLen - prevShown;
+      for (let i = from; i < to; i++) frag.appendChild(spans[i]);
+      grid.prepend(frag);
+      prev.shownCount = nextShown;
+    }
+  }, [fullDayInfo, visibleWeeks, daily, completionSet, binary]);
 
   return (
     <div
@@ -299,20 +404,44 @@ const Heatmap = memo(function Heatmap({
         if (previous && time - previous.time < 350 &&
             Math.hypot(previous.x - event.clientX, previous.y - event.clientY) <= 24) onLog(habit);
       }}
-      onPointerLeave={cancelPress}
+      onPointerLeave={() => {
+        cancelPress();
+        if (viewport.current?.hasAttribute("title")) viewport.current.removeAttribute("title");
+      }}
       onPointerCancel={cancelPress}
+      onMouseMove={(event) => {
+        const grid = gridRef.current;
+        const node = viewport.current;
+        if (!grid || !node) return;
+        const rect = grid.getBoundingClientRect();
+        const dx = event.clientX - rect.left;
+        const dy = event.clientY - rect.top;
+        const col = Math.floor(dx / 17);
+        const row = Math.floor(dy / 17);
+        const inCell =
+          col >= 0 &&
+          col < visibleWeeks &&
+          row >= 0 &&
+          row < 7 &&
+          dx - col * 17 < 14 &&
+          dy - row * 17 < 14;
+        const title = inCell ? grid.children[col * 7 + row]?.getAttribute("title") || "" : "";
+        if (title) {
+          if (node.getAttribute("title") !== title) node.setAttribute("title", title);
+        } else if (node.hasAttribute("title")) {
+          node.removeAttribute("title");
+        }
+      }}
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
         event.preventDefault();
         onLog(habit);
       }}
-      aria-label={`Log ${habit.name}. ${habit.name}, ${visibleWeeks} weeks of history. ${cellCount(daily, completionSet, today)} today, ${cellCount(daily, completionSet, dayInfo.yesterday)} yesterday.`}
+      aria-label={`Log ${habit.name}. ${habit.name}, ${visibleWeeks} weeks of history. ${cellCount(daily, completionSet, today)} today, ${cellCount(daily, completionSet, fullDayInfo.yesterday)} yesterday.`}
       aria-description="Double-click or double-tap to log. Press Enter or Space to log."
     >
-      <div className="heatmap" style={heatmapStyle}>
-        {cells}
-      </div>
+      <div ref={gridRef} className="heatmap" style={heatmapStyle} />
     </div>
   );
 }, (prev, next) =>
@@ -561,6 +690,11 @@ export function SignedInDashboard({
   const [introductionOwner, setIntroductionOwner] = useState<string | null>(null);
   const introductionKey = user ? "logit-introduction:" + user.uid : null;
   useEffect(() => {
+    if (!loaded) return;
+    const id = window.setTimeout(() => void loadStatistics().catch(() => {}), 1500);
+    return () => window.clearTimeout(id);
+  }, [loaded]);
+  useEffect(() => {
     if (!introductionKey || !loaded) return;
     let completed = false;
     try { completed = localStorage.getItem(introductionKey) === "done"; } catch {}
@@ -661,6 +795,7 @@ export function SignedInDashboard({
     setDeleteTarget(null);
     setAdding(false);
     setConfirm(null);
+    setStatsOpen(false);
   }, [user]);
   useEffect(() => {
     const mode = user ? localStorage.getItem("logit-reminders:" + user.uid) : null;
@@ -1001,12 +1136,24 @@ export function SignedInDashboard({
     void colorRef.current(h, value);
   }, []);
 
-  if (statsOpen) return <Statistics habits={habits} palette={palette} onBack={() => setStatsOpen(false)} />;
   const weeksNumber = Number(weeks);
+  const renderWrappedReplay = useCallback(
+    () => (
+      <Wrapped
+        activities={habits}
+        today={today}
+        demo={demo}
+        owner={user?.uid ?? "demo"}
+        variant="settings"
+      />
+    ),
+    [habits, today, demo, user?.uid],
+  );
 
   return (
     <TooltipProvider>
-      <main className="shell">
+      {statsOpen && <Statistics habits={habits} palette={palette} onBack={() => setStatsOpen(false)} />}
+      <main className="shell" hidden={statsOpen}>
         <header>
           <a className="wordmark" href="/">
             <Image src="/logo.svg" alt="" width={28} height={28} />
@@ -1025,7 +1172,7 @@ export function SignedInDashboard({
                 <span data-active={dark}><Moon /></span><span data-active={!dark}><Sun /></span>
               </Button>
             </Hint>
-            <DeveloperSettings key={user?.uid ?? "demo"} user={user} demo={demo} wrappedReplay={loaded ? <Wrapped activities={habits} today={today} demo={demo} owner={user?.uid ?? "demo"} variant="settings" /> : undefined} />
+            <DeveloperSettings key={user?.uid ?? "demo"} user={user} demo={demo} wrappedReplay={loaded ? renderWrappedReplay : undefined} />
             <Button
               variant="outline"
               onClick={() => {
@@ -1082,7 +1229,14 @@ export function SignedInDashboard({
             <Wrapped key={demo ? "demo" : user?.uid} activities={habits} today={today} demo={demo} owner={user?.uid ?? "demo"} />
           )}
           <div className="filters">
-            <Button variant="outline" onClick={() => setStatsOpen(true)}>View statistics</Button>
+            <Button
+              variant="outline"
+              onMouseEnter={() => void loadStatistics().catch(() => {})}
+              onFocus={() => void loadStatistics().catch(() => {})}
+              onClick={() => setStatsOpen(true)}
+            >
+              View statistics
+            </Button>
             {user && <Button data-intro="reminders" variant="outline" onClick={() => setRemindersOpen(true)}>Goal reminders</Button>}
             {user && <Button variant="outline" onClick={() => setIntroductionOwner(introductionKey)}>Introduction</Button>}
             <div className="inline-flex items-center gap-2">
@@ -1141,7 +1295,7 @@ export function SignedInDashboard({
           )}
         </>
         <Definition />
-        {introductionKey && introductionOwner === introductionKey && (
+        {!statsOpen && introductionKey && introductionOwner === introductionKey && (
           <Introduction key={introductionKey} onDone={finishIntroduction} />
         )}
         <Dialog
