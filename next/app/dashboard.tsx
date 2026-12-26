@@ -15,17 +15,42 @@ const SignInDialog = dynamic(
   { ssr: false },
 );
 
-const SignedInDashboard = dynamic(
-  () => import("./dashboard-signed-in").then((m) => ({ default: m.SignedInDashboard })),
-  {
-    ssr: false,
-    loading: () => (
-      <main className="shell">
+// This tab's previous session can warm the code, but only Firebase can show it.
+const dashboardHint = "logit-warm-dashboard";
+if (typeof window !== "undefined") {
+  try {
+    if (sessionStorage.getItem(dashboardHint)) {
+      void import("./dashboard-signed-in").catch(() => {});
+    }
+  } catch { /* Storage may be disabled. */ }
+}
+
+type DashboardModule = typeof import("./dashboard-signed-in");
+
+function SignedInDashboard(props: React.ComponentProps<DashboardModule["SignedInDashboard"]>) {
+  const [dashboard, setDashboard] = useState<DashboardModule | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void import("./dashboard-signed-in").then(
+      (loaded) => { if (active) setDashboard(loaded); },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, []);
+
+  if (dashboard) return <dashboard.SignedInDashboard {...props} />;
+  return (
+    <main className="shell">
+      {failed ? (
+        <p role="alert">Couldn’t load your activities. <button onClick={() => location.reload()}>Reload</button></p>
+      ) : (
         <p role="status">Loading your activities…</p>
-      </main>
-    ),
-  },
-);
+      )}
+    </main>
+  );
+}
 
 export default function Dashboard() {
   const [user, setUser] = useState<User | null>(null);
@@ -52,13 +77,11 @@ export default function Dashboard() {
     ]).then(([{ auth }, { onAuthStateChanged }]) => {
       if (!active) return;
       cleanup = onAuthStateChanged(auth, (u) => {
-        if (u) {
-          // Start the signed-in dashboard bundle as soon as Auth resolves, before React renders it.
-          void import("./dashboard-signed-in");
-          // Warm Firestore in parallel with the signed-in dashboard chunk.
-          void import("@/lib/firebase-db");
-          setAuthOpen(false);
-        }
+        try {
+          if (u) sessionStorage.setItem(dashboardHint, "1");
+          else sessionStorage.removeItem(dashboardHint);
+        } catch { /* Preloading is optional. */ }
+        if (u) setAuthOpen(false);
         setUser(u);
         setAuthChecked(true);
       });
@@ -73,28 +96,39 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
-    const register = () => {
-      void navigator.serviceWorker
-        .register("/sw.js")
-        .then(async (reg) => {
-          await navigator.serviceWorker.ready;
-          const resources = performance
-            .getEntriesByType("resource")
-            .map((x) => x.name)
-            .filter((x) => x.startsWith(location.origin + "/_next/static/"));
-          (reg.active || reg.waiting)?.postMessage({
-            type: "CACHE_ASSETS",
-            resources,
-          });
-        })
-        .catch(() => {});
+    const firstVisit = !navigator.serviceWorker.controller;
+    let active = true;
+    let observer: PerformanceObserver | undefined;
+    const register = async () => {
+      await navigator.serviceWorker.register("/sw.js");
+      if (!firstVisit) return;
+      const { active: worker } = await navigator.serviceWorker.ready;
+      if (!active || !worker) return;
+
+      // Requests started before the worker took control can finish after it is ready.
+      // The worker already caches later requests through its fetch handler.
+      const cacheAssets = (entries: PerformanceEntry[]) => {
+        const resources = entries
+          .filter((entry) => entry.name.startsWith(location.origin + "/_next/static/") &&
+            !(entry as PerformanceResourceTiming).workerStart)
+          .map((entry) => entry.name);
+        if (resources.length) worker.postMessage({ type: "CACHE_ASSETS", resources });
+      };
+      cacheAssets(performance.getEntriesByType("resource"));
+      if (typeof PerformanceObserver !== "undefined") {
+        observer = new PerformanceObserver((list) => cacheAssets(list.getEntries()));
+        observer.observe({ entryTypes: ["resource"] });
+      }
     };
-    if (typeof window.requestIdleCallback === "function") {
-      const idle = window.requestIdleCallback(register);
-      return () => window.cancelIdleCallback(idle);
-    }
-    const timer = globalThis.setTimeout(register, 1000);
-    return () => clearTimeout(timer);
+    const start = () => { void register().catch(() => {}); };
+    const idle = typeof window.requestIdleCallback === "function";
+    const handle = idle ? window.requestIdleCallback(start) : window.setTimeout(start, 1000);
+    return () => {
+      active = false;
+      observer?.disconnect();
+      if (idle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+    };
   }, []);
 
   function toggleDark() {
