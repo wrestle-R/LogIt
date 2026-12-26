@@ -58,15 +58,32 @@ export const Wrapped = memo(function Wrapped({ activities, today, demo, owner, v
   const key = `logit-wrapped-seen:${owner}:${viewingYear}`;
   const available = useMemo(() => hasWrappedData(activities, year, today), [activities, year, today]);
   const canLaunch = available && (variant === "settings" || (seen?.key === key && !seen.value));
-  useEffect(() => {
+  const warmStory = useCallback(() => {
     // Warm the story only when an entry point is displayed. A failed preload
     // leaves the normal open, error and retry paths available.
     if (!canLaunch || open || readyStory) return;
-    let active = true;
     loadStory().then(module => {
-      if (active) setReadyStory(() => module.default);
+      setReadyStory(() => module.default);
     }, () => {});
-    return () => { active = false; };
+  }, [canLaunch, open, readyStory]);
+  useEffect(() => {
+    if (!canLaunch || open || readyStory) return;
+    let active = true;
+    const start = () => {
+      if (!active) return;
+      loadStory().then(module => {
+        if (active) setReadyStory(() => module.default);
+      }, () => {});
+    };
+    const idle = typeof window.requestIdleCallback === "function";
+    const handle = idle
+      ? window.requestIdleCallback(start, { timeout: 2000 })
+      : window.setTimeout(start, 1500);
+    return () => {
+      active = false;
+      if (idle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+    };
   }, [canLaunch, open, readyStory]);
   useEffect(() => {
     const update = () => {
@@ -101,7 +118,11 @@ export const Wrapped = memo(function Wrapped({ activities, today, demo, owner, v
       onLaunch?.();
     } else close();
   }}>
-    <Dialog.Trigger className={variant === "card" ? styles.launch : styles.settingsReplay}>
+    <Dialog.Trigger
+      className={variant === "card" ? styles.launch : styles.settingsReplay}
+      onPointerEnter={warmStory}
+      onFocus={warmStory}
+    >
       {variant === "card" && <span className={styles.launchMark} aria-hidden>{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</span>}
       <span><strong>{variant === "settings" ? `Replay ${year} Wrapped` : `Your ${year} Wrapped`}</strong>{variant === "card" && <small>Your year. One story.</small>}</span>
       <ArrowRight size={20} aria-hidden />

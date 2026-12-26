@@ -176,47 +176,67 @@ const historyWeekContent = (
 
 const DRAG_HANDLE_STYLE = { touchAction: "none" } as const;
 
-let spanTemplate: HTMLSpanElement | null = null;
-function createSpan() {
-  if (!spanTemplate) spanTemplate = document.createElement("span");
-  return spanTemplate.cloneNode(false) as HTMLSpanElement;
+let spanTemplates: HTMLSpanElement[] | null = null;
+let hiddenSpanTemplate: HTMLSpanElement | null = null;
+function initSpanTemplates() {
+  if (spanTemplates && hiddenSpanTemplate) return;
+  const base = document.createElement("span");
+  spanTemplates = [base];
+  for (let level = 1; level <= 5; level++) {
+    const el = base.cloneNode(false) as HTMLSpanElement;
+    el.setAttribute("data-l", String(level));
+    spanTemplates.push(el);
+  }
+  const hidden = base.cloneNode(false) as HTMLSpanElement;
+  hidden.setAttribute("data-h", "");
+  hiddenSpanTemplate = hidden;
 }
 
-function applyHeatmapSpan(
+function createHeatmapSpan(
+  key: string,
+  hidden: boolean,
+  daily: Record<string, number> | undefined,
+  completionSet: Set<string> | null,
+  binary: boolean,
+): HTMLSpanElement {
+  if (hidden) return hiddenSpanTemplate!.cloneNode(false) as HTMLSpanElement;
+  const n = cellCount(daily, completionSet, key);
+  if (!n) return spanTemplates![0].cloneNode(false) as HTMLSpanElement;
+  const level = binary || n >= 5 ? 5 : Number.isInteger(n) ? n : undefined;
+  const span = spanTemplates![level ?? 5].cloneNode(false) as HTMLSpanElement;
+  if (level === undefined) {
+    span.style.opacity = String(Math.min(1, 0.25 + n * 0.18));
+  }
+  return span;
+}
+
+function updateHeatmapSpan(
   span: HTMLSpanElement,
   key: string,
   hidden: boolean,
   daily: Record<string, number> | undefined,
   completionSet: Set<string> | null,
   binary: boolean,
-  fresh: boolean,
 ) {
   if (hidden) {
-    if (fresh || !span.hasAttribute("data-h")) span.setAttribute("data-h", "");
-    if (!fresh) {
-      if (span.hasAttribute("title")) span.removeAttribute("title");
-      if (span.hasAttribute("data-l")) span.removeAttribute("data-l");
-      if (span.style.opacity) span.style.opacity = "";
-    }
+    if (!span.hasAttribute("data-h")) span.setAttribute("data-h", "");
+    if (span.hasAttribute("data-l")) span.removeAttribute("data-l");
+    if (span.style.opacity) span.style.opacity = "";
     return;
   }
-  if (!fresh && span.hasAttribute("data-h")) span.removeAttribute("data-h");
+  if (span.hasAttribute("data-h")) span.removeAttribute("data-h");
   const n = cellCount(daily, completionSet, key);
-  const title = `${key}: ${n} logs`;
-  if (fresh || span.getAttribute("title") !== title) span.setAttribute("title", title);
   if (!n) {
-    if (!fresh) {
-      if (span.hasAttribute("data-l")) span.removeAttribute("data-l");
-      if (span.style.opacity) span.style.opacity = "";
-    }
+    if (span.hasAttribute("data-l")) span.removeAttribute("data-l");
+    if (span.style.opacity) span.style.opacity = "";
     return;
   }
   const level = binary || n >= 5 ? 5 : Number.isInteger(n) ? n : undefined;
   const levelStr = String(level ?? 5);
-  if (fresh || span.getAttribute("data-l") !== levelStr) span.setAttribute("data-l", levelStr);
+  if (span.getAttribute("data-l") !== levelStr) span.setAttribute("data-l", levelStr);
   if (level === undefined) {
     span.style.opacity = String(Math.min(1, 0.25 + n * 0.18));
-  } else if (!fresh && span.style.opacity) {
+  } else if (span.style.opacity) {
     span.style.opacity = "";
   }
 }
@@ -309,12 +329,12 @@ const Heatmap = memo(function Heatmap({
     const prev = gridStateRef.current;
 
     if (!prev || prev.keys !== keys) {
+      initSpanTemplates();
       const spans = new Array<HTMLSpanElement>(totalLen);
       const startIdx = totalLen - nextShown;
       const frag = document.createDocumentFragment();
       for (let i = 0; i < totalLen; i++) {
-        const span = createSpan();
-        applyHeatmapSpan(span, keys[i], i >= visibleCount, daily, completionSet, binary, true);
+        const span = createHeatmapSpan(keys[i], i >= visibleCount, daily, completionSet, binary);
         spans[i] = span;
         if (i >= startIdx) frag.appendChild(span);
       }
@@ -338,7 +358,7 @@ const Heatmap = memo(function Heatmap({
         const key = keys[i];
         const nextCount = cellCount(daily, completionSet, key);
         if (checkBinary || nextCount !== cellCount(prev.daily, prev.completionSet, key)) {
-          applyHeatmapSpan(spans[i], key, false, daily, completionSet, binary, false);
+          updateHeatmapSpan(spans[i], key, false, daily, completionSet, binary);
         }
       }
       prev.daily = daily;
@@ -412,7 +432,8 @@ const Heatmap = memo(function Heatmap({
       onMouseMove={(event) => {
         const grid = gridRef.current;
         const node = viewport.current;
-        if (!grid || !node) return;
+        const state = gridStateRef.current;
+        if (!grid || !node || !state) return;
         const rect = grid.getBoundingClientRect();
         const dx = event.clientX - rect.left;
         const dy = event.clientY - rect.top;
@@ -425,7 +446,11 @@ const Heatmap = memo(function Heatmap({
           row < 7 &&
           dx - col * 17 < 14 &&
           dy - row * 17 < 14;
-        const title = inCell ? grid.children[col * 7 + row]?.getAttribute("title") || "" : "";
+        const idx = inCell ? state.spans.length - state.shownCount + col * 7 + row : -1;
+        const title =
+          idx >= 0 && idx < state.visibleCount
+            ? `${state.keys[idx]}: ${cellCount(state.daily, state.completionSet, state.keys[idx])} logs`
+            : "";
         if (title) {
           if (node.getAttribute("title") !== title) node.setAttribute("title", title);
         } else if (node.hasAttribute("title")) {
