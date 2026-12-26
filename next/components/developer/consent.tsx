@@ -7,6 +7,7 @@ import { ArrowLeft, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { OAuthScope } from "@/lib/developer/oauth";
 import { ActivityChoices, CheckOption, fetchOwner, useIdentity, useLogItTheme, type Choice } from "./shared";
+import "./developer.css";
 
 const actions: Record<OAuthScope, string> = {
   "activities:read": "Read activity names, counts and streaks",
@@ -74,7 +75,7 @@ function ConsentBody({ user, identityError }: { user?: User | null; identityErro
         <Button disabled={busy} onClick={async () => {
           setBusy(true); setError("");
           try {
-            const [{ auth }, { GoogleAuthProvider, signInWithPopup }] = await Promise.all([import("@/lib/firebase"), import("firebase/auth")]);
+            const [{ auth }, { GoogleAuthProvider, signInWithPopup }] = await Promise.all([import("@/lib/firebase-auth"), import("firebase/auth")]);
             await signInWithPopup(auth, new GoogleAuthProvider());
           } catch { setError("Google sign-in did not complete."); }
           finally { setBusy(false); }

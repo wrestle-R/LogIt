@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { dayKey } from "@/lib/model.mjs";
 import { embedSchema, fields, gallery, publicProjection, renderSvg, sampleActivities, type EmbedConfig, type Template } from "@/lib/developer/embeds";
 import type { Achievement, Activity } from "@/lib/developer/schema";
-import { ActivityChoices, CheckOption, ConfirmAction, CopyValue, Empty, TextField } from "./shared";
+import { ActivityChoices, CheckOption, CopyValue, Empty, TextField } from "./shared";
+import { ConfirmAction } from "./confirm-action";
 import type { Overview } from "./types";
 
 const categories = ["All", ...new Set(gallery.map(item => item[2]))];

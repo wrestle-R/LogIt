@@ -5,7 +5,6 @@ import type { User } from "firebase/auth";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 export type Choice = { id: string; name: string };
 
@@ -28,7 +27,7 @@ export function useIdentity(demo = false) {
     if (demo) return;
     let active = true;
     let cleanup: (() => void) | undefined;
-    void import("@/lib/firebase").then(async ({ auth }) => {
+    void import("@/lib/firebase-auth").then(async ({ auth }) => {
       const { onAuthStateChanged } = await import("firebase/auth");
       if (active) cleanup = onAuthStateChanged(auth, setUser);
     }).catch(() => { if (active) setError("Firebase sign-in is unavailable."); });
@@ -92,19 +91,4 @@ export function CopyValue({ label, value }: { label: string; value: string }) {
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="dev-empty">{children}</p>;
-}
-
-export function ConfirmAction({ label, title, description, onConfirm, disabled }: {
-  label: string; title: string; description: string; onConfirm: () => void; disabled?: boolean;
-}) {
-  return <Dialog>
-    <DialogTrigger asChild><Button type="button" size="sm" variant="outline" disabled={disabled}>{label}</Button></DialogTrigger>
-    <DialogContent>
-      <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-      <DialogFooter>
-        <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-        <DialogClose asChild><Button type="button" variant="destructive" onClick={onConfirm}>{label}</Button></DialogClose>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>;
 }

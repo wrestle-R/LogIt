@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { fixtureEmbedId, fixtureOwner } from "@/lib/developer/fixture-data";
+import "./developer.css";
 
 export function DeveloperFixture() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   async function signIn() {
     try {
-      const [{ auth }, { signInWithEmailAndPassword }] = await Promise.all([import("@/lib/firebase"), import("firebase/auth")]);
+      const [{ auth }, { signInWithEmailAndPassword }] = await Promise.all([import("@/lib/firebase-auth"), import("firebase/auth")]);
       await signInWithEmailAndPassword(auth, fixtureOwner.email, fixtureOwner.password);
       localStorage.setItem("logit-introduction:" + fixtureOwner.uid, "done");
       setReady(true);

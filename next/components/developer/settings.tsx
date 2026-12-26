@@ -6,6 +6,7 @@ import { ChevronRight, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { fetchOwner } from "./shared";
+import "./developer.css";
 
 export function DeveloperSettings({ user, demo, wrappedReplay }: { user: User | null; demo: boolean; wrappedReplay?: ReactNode }) {
   const [open, setOpen] = useState(false);

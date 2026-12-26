@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Download, FileUp } from "lucide-react";
-import { strFromU8, unzipSync } from "fflate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { backupSchema, type Backup, type DeletedMode } from "@/lib/developer/backup";
@@ -62,6 +61,7 @@ export function DataPanel({ demo, download, upload }: {
             if (file.size > 4_000_000) throw new Error("Choose a backup under 4 MB.");
             let content: string;
             if (file.name.toLowerCase().endsWith(".zip")) {
+              const { strFromU8, unzipSync } = await import("fflate");
               const entries = unzipSync(new Uint8Array(await file.arrayBuffer()), {
                 filter: file => file.name === "logit.json" && file.originalSize <= 3_700_000,
               });

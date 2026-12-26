@@ -8,7 +8,8 @@ import { dayKey } from "@/lib/model.mjs";
 import { sampleActivities } from "@/lib/developer/embeds";
 import { batchSchema, increments, retryKey, type Achievement, type Activity } from "@/lib/developer/schema";
 import { Chart } from "./gallery";
-import { ActivityChoices, ConfirmAction, CopyValue, Empty, TextField } from "./shared";
+import { ActivityChoices, CopyValue, Empty, TextField } from "./shared";
+import { ConfirmAction } from "./confirm-action";
 import type { Overview } from "./types";
 
 const metrics = { counts: "Total counts", activeDays: "Active days", streak: "Best streak" };
