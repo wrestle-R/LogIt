@@ -7,6 +7,47 @@ import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
+    @Test fun habitHistoryCountsAndTotalsMatchTheMergeRuleForRandomizedInputs() {
+        val random = java.util.Random(42L)
+        val keys = listOf(
+            "2019-12-31", "2020-02-29", "2020-03-01", "2023-12-31", "2024-01-01",
+            "2024-02-29", "2024-03-01", "2025-12-31", "2026-01-01", "2026-02-29",
+            "2026-12-25", "2026-12-26", "2026-12-27", "2027-01-01", "bad",
+        )
+        val values = longArrayOf(Long.MIN_VALUE, -1L, 0L, 1L, 3L, Long.MAX_VALUE)
+        repeat(500) { trial ->
+            val completions = List(random.nextInt(1, 20)) { keys[random.nextInt(keys.size)] }
+            val counts = LinkedHashMap<String, Long>()
+            repeat(random.nextInt(1, 20)) {
+                counts[keys[random.nextInt(keys.size)]] = values[random.nextInt(values.size)]
+            }
+            val habit = Habit("h", "Habit", completions, counts)
+            for (day in keys + "2021-06-01" + "2024-03-02" + "2026-12-28") {
+                val expected = maxOf(counts[day] ?: 0L, if (day in completions) 1L else 0L)
+                assertEquals("trial=$trial day=$day", expected, habit.count(day))
+            }
+            val expectedTotal = (completions.toSet() + counts.keys).sumOf { day ->
+                maxOf(counts[day] ?: 0L, if (day in completions) 1L else 0L)
+            }
+            assertEquals("trial=$trial total", expectedTotal, habit.total())
+        }
+    }
+
+    @Test fun positiveCountFastPathStillObservesMutableCountsAndLegacyCompletions() {
+        val day = "2026-12-26"
+        val counts = mutableMapOf(day to 4L)
+        val habit = Habit("h", "Habit", List(12) { day }, counts)
+
+        assertEquals(4L, habit.count(day))
+        counts[day] = 0L
+        assertEquals(1L, habit.count(day))
+        assertEquals(1L, habit.total())
+        counts[day] = -2L
+        assertEquals(1L, habit.total())
+        counts[day] = 5L
+        assertEquals(5L, habit.count(day))
+    }
+
     @Test fun peakActivityCountsUseTheSameDayAndCombineToItsTotal() {
         val day = "2025-05-27"
         val story = Wrapped(listOf(

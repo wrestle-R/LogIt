@@ -39,20 +39,28 @@ data class Habit(
     val sleepSummaries: Map<String, SleepSummary> = emptyMap(),
     val skippedAutomaticOps: Set<String> = emptySet(),
 ) {
-    private val completionSet: Set<String>? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    private val completionSet = lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (completions.size > 8) completions.toHashSet() else null
     }
 
     fun count(day: String): Long {
-        val completed = completionSet?.contains(day) ?: completions.contains(day)
-        return maxOf(counts[day] ?: 0L, if (completed) 1L else 0L)
+        val count = counts[day] ?: 0L
+        if (count > 0L) return count
+        val completed = completionSet.value?.contains(day) ?: completions.contains(day)
+        return if (completed) 1L else 0L
     }
 
     fun total(): Long {
         var sum = 0L
         for ((_, value) in counts) if (value > 0L) sum += value
         if (completions.isEmpty()) return sum
-        val cached = completionSet
+        val cached = if (completionSet.isInitialized()) {
+            completionSet.value
+        } else {
+            // Avoid a set when every legacy day is already represented by a positive count.
+            if (counts.size >= completions.size && completions.all { (counts[it] ?: 0L) > 0L }) return sum
+            completionSet.value
+        }
         if (cached != null) {
             for (day in cached) if ((counts[day] ?: 0L) <= 0L) sum += 1L
         } else {
