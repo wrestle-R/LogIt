@@ -1,6 +1,8 @@
 package dev.logit.app
 
 import java.time.LocalDate
+import java.util.HashMap
+import java.util.LinkedHashMap
 
 internal data class WrappedStreak(val start: LocalDate, val end: LocalDate, val days: Int)
 internal data class WrappedLeader(val id: String, val name: String, val logs: Long, val activeDays: Int, val streak: WrappedStreak)
@@ -84,46 +86,78 @@ internal class Wrapped(
     nowMillis: Long = System.currentTimeMillis(),
 ) {
     private data class History(val id: String, val name: String, val days: Map<LocalDate, Long>)
+    private data class HistoryIndex(val entries: List<History>, val firstLog: LocalDate?, val years: Set<Int>)
 
-    private val history = run {
-        val calendarDays = mutableMapOf<String, LocalDate?>()
+    private val historyIndex = run {
+        val calendarDays = HashMap<String, LocalDate?>()
+        val observedYears = HashSet<Int>()
+        var firstLog: LocalDate? = null
         fun observedDay(key: String): LocalDate? {
-            if (key in calendarDays) return calendarDays[key]
+            val cached = calendarDays[key]
+            if (cached != null || key in calendarDays) return cached
             return wrappedRecordDay(key, today).also { calendarDays[key] = it }
         }
-        activities.map { activity ->
-            val days = mutableMapOf<LocalDate, Long>()
+        val history = activities.map { activity ->
+            val expectedEntries = if (activity.counts.isEmpty()) 0
+                else activity.counts.size + minOf(activity.counts.size, activity.completions.size / 4)
+            val days = LinkedHashMap<LocalDate, Long>(
+                if (expectedEntries == 0) 16 else expectedEntries + expectedEntries / 3 + 1,
+            )
             activity.completions.forEach { key ->
-                observedDay(key)?.let { days[it] = 1 }
+                observedDay(key)?.let { day ->
+                    if (days.put(day, 1L) == null) {
+                        observedYears.add(day.year)
+                        val earliest = firstLog
+                        if (earliest == null || day < earliest) firstLog = day
+                    }
+                }
             }
             activity.counts.forEach { (key, count) ->
-                if (count > 0) observedDay(key)?.let { days[it] = count }
+                if (count > 0) observedDay(key)?.let { day ->
+                    if (days.put(day, count) == null) {
+                        observedYears.add(day.year)
+                        val earliest = firstLog
+                        if (earliest == null || day < earliest) firstLog = day
+                    }
+                }
             }
             History(activity.id, activity.name, days)
         }
+        HistoryIndex(history, firstLog, observedYears)
     }
 
-    private val firstLog = history.mapNotNull { it.days.keys.minOrNull() }.minOrNull()
+    private val history = historyIndex.entries
+    private val firstLog = historyIndex.firstLog
     private val nights = wrappedSleepNights(activities, today, nowMillis)
 
-    val years = (history.flatMap { activity -> activity.days.keys.map(LocalDate::getYear) } +
-        nights.map { it.day.year } + today.year)
-        .distinct().sortedDescending()
+    val years = buildSet {
+        addAll(historyIndex.years)
+        for (night in nights) add(night.day.year)
+        add(today.year)
+    }.sortedDescending()
 
     private val recaps = mutableMapOf<Int, WrappedRecap>()
     fun recap(year: Int): WrappedRecap = recaps.getOrPut(year) { buildRecap(year) }
     private fun buildRecap(year: Int): WrappedRecap {
         val totals = mutableMapOf<LocalDate, Long>()
         val months = MutableList(12) { 0L }
-        val leaders = history.mapNotNull { activity ->
-            val days = activity.days.filterKeys { it.year == year }
-            val streak = longest(days.keys) ?: return@mapNotNull null
-            for ((day, count) in days) {
+        val leaders = ArrayList<WrappedLeader>(history.size)
+        for (activity in history) {
+            val days = ArrayList<LocalDate>()
+            var logs = 0L
+            for ((day, count) in activity.days) {
+                if (day.year != year) continue
+                days.add(day)
+                logs += count
                 totals[day] = (totals[day] ?: 0) + count
                 months[day.monthValue - 1] += count
             }
-            WrappedLeader(activity.id, activity.name, days.values.sum(), days.size, streak)
-        }.sortedWith(compareByDescending<WrappedLeader> { it.logs }.thenBy { it.id })
+            if (days.isEmpty()) continue
+            days.sort()
+            val streak = longestSorted(days) ?: continue
+            leaders.add(WrappedLeader(activity.id, activity.name, logs, days.size, streak))
+        }
+        leaders.sortWith(compareByDescending<WrappedLeader> { it.logs }.thenBy { it.id })
         val activityStreak = leaders.minWithOrNull(
             compareByDescending<WrappedLeader> { it.streak.days }.thenBy { it.streak.start }.thenBy { it.id }
         )
@@ -132,24 +166,74 @@ internal class Wrapped(
         )
         val peakMonthLogs = months.max()
         val inYear = nights.filter { it.day.year == year }
-        fun extremeNight(longest: Boolean, stretch: Boolean = false): WrappedSleepNight {
-            fun length(night: WrappedNight) = if (stretch) night.summary.longest else night.duration
-            val sorted = inYear.sortedWith(if (longest) compareByDescending<WrappedNight> { length(it) }.thenBy { it.day }
-                else compareBy<WrappedNight> { length(it) }.thenBy { it.day })
-            val night = sorted.first()
-            return WrappedSleepNight(night.day, ((length(night) + 30_000L) / 60_000L).toInt(), inYear.count { length(it) == length(night) })
-        }
         val sleep = inYear.takeIf { it.isNotEmpty() }?.let {
+            val durations = LongArray(it.size)
+            val uninterrupted = LongArray(it.size)
+            var durationTotal = 0L
+            var estimated = 0
+            var imported = 0
+            var edited = 0
+            var splitNights = 0
+            var shortestIndex = -1
+            var shortestTies = 0
+            var longestIndex = -1
+            var longestTies = 0
+            var uninterruptedIndex = -1
+            var uninterruptedTies = 0
+            for (index in it.indices) {
+                val night = it[index]
+                val duration = night.duration
+                val stretch = night.summary.longest
+                durations[index] = duration
+                uninterrupted[index] = stretch
+                durationTotal += duration
+                when (night.summary.sourcePriority) {
+                    0 -> estimated++
+                    1 -> imported++
+                    2 -> edited++
+                }
+                if (night.summary.breaks.isNotEmpty()) splitNights++
+                if (shortestIndex < 0 || duration < durations[shortestIndex]) {
+                    shortestIndex = index
+                    shortestTies = 1
+                } else if (duration == durations[shortestIndex]) {
+                    shortestTies++
+                    if (night.day < it[shortestIndex].day) shortestIndex = index
+                }
+                if (longestIndex < 0 || duration > durations[longestIndex]) {
+                    longestIndex = index
+                    longestTies = 1
+                } else if (duration == durations[longestIndex]) {
+                    longestTies++
+                    if (night.day < it[longestIndex].day) longestIndex = index
+                }
+                if (uninterruptedIndex < 0 || stretch > uninterrupted[uninterruptedIndex]) {
+                    uninterruptedIndex = index
+                    uninterruptedTies = 1
+                } else if (stretch == uninterrupted[uninterruptedIndex]) {
+                    uninterruptedTies++
+                    if (night.day < it[uninterruptedIndex].day) uninterruptedIndex = index
+                }
+            }
+            fun extremeNight(index: Int, minutes: Long, ties: Int) = WrappedSleepNight(
+                it[index].day,
+                ((minutes + 30_000L) / 60_000L).toInt(),
+                ties,
+            )
             WrappedSleep(
                 nights = it.size,
-                averageMinutes = ((it.sumOf(WrappedNight::duration) + it.size * 30_000L) / (it.size * 60_000L)).toInt(),
-                estimated = it.count { night -> night.summary.sourcePriority == 0 },
-                imported = it.count { night -> night.summary.sourcePriority == 1 },
-                edited = it.count { night -> night.summary.sourcePriority == 2 },
-                shortest = extremeNight(false),
-                longest = extremeNight(true),
-                uninterrupted = extremeNight(true, stretch = true),
-                splitNights = it.count { night -> night.summary.breaks.isNotEmpty() },
+                averageMinutes = ((durationTotal + it.size * 30_000L) / (it.size * 60_000L)).toInt(),
+                estimated = estimated,
+                imported = imported,
+                edited = edited,
+                shortest = extremeNight(shortestIndex, durations[shortestIndex], shortestTies),
+                longest = extremeNight(longestIndex, durations[longestIndex], longestTies),
+                uninterrupted = extremeNight(
+                    uninterruptedIndex,
+                    uninterrupted[uninterruptedIndex],
+                    uninterruptedTies,
+                ),
+                splitNights = splitNights,
                 chart = it.sortedBy(WrappedNight::day).takeLast(30).map { night -> WrappedChartNight(night.day, night.duration, night.summary.longest) },
             )
         }
@@ -170,8 +254,10 @@ internal class Wrapped(
         val distinctTopTwo = topTwo.size == 2 && topTwo[0].logs > topTwo[1].logs && topTwo[1].logs != leaders.getOrNull(2)?.logs
         val doubleAct = if (distinctTopTwo && together >= 3) WrappedDoubleAct(topTwo.map { it.name }, together) else null
         var comeback: WrappedComeback? = null
-        orderedDays.zipWithNext().forEach { (before, after) ->
-            val gap = java.time.temporal.ChronoUnit.DAYS.between(before, after).toInt() - 1
+        for (index in 1 until orderedDays.size) {
+            val before = orderedDays[index - 1]
+            val after = orderedDays[index]
+            val gap = (after.toEpochDay() - before.toEpochDay() - 1).toInt()
             val best = comeback
             if (gap >= 7 && (best == null || gap > best.days)) comeback = WrappedComeback(before, after, gap, totals.getValue(after), 1)
             else if (best != null && gap == best.days) comeback = best.copy(ties = best.ties + 1)
@@ -183,12 +269,12 @@ internal class Wrapped(
             year = year,
             logs = months.sum(),
             days = totals.size,
-            dailyTotals = totals.toMap(),
+            dailyTotals = totals,
             activities = leaders.size,
             leaders = leaders.take(4),
             leadersTied = leaders.count { it.logs == leaders.firstOrNull()?.logs },
             activityStreak = activityStreak,
-            streak = longest(totals.keys),
+            streak = longestSorted(orderedDays),
             months = months,
             busiestMonths = months.indices.filter { months[it] > 0 && months[it] == peakMonthLogs },
             busiestDay = busiestDay,
@@ -224,18 +310,39 @@ internal class Wrapped(
         return WrappedWeekdays(start, end, count, rows, quietest)
     }
 
-    private fun longest(days: Set<LocalDate>): WrappedStreak? {
-        var best: WrappedStreak? = null
-        var run: WrappedStreak? = null
-        for (day in days.sorted()) {
-            val previous = run
-            run = if (previous != null && previous.end.plusDays(1) == day) {
-                WrappedStreak(previous.start, day, previous.days + 1)
+    private fun longestSorted(days: List<LocalDate>): WrappedStreak? {
+        if (days.isEmpty()) return null
+        val first = days.first()
+        var runStart = first
+        var runEnd = first
+        var runLength = 1
+        var bestStart = first
+        var bestEnd = first
+        var bestLength = 0
+        var previousEpochDay = first.toEpochDay()
+        for (index in 1 until days.size) {
+            val day = days[index]
+            val epochDay = day.toEpochDay()
+            if (epochDay == previousEpochDay + 1) {
+                runEnd = day
+                runLength++
             } else {
-                WrappedStreak(day, day, 1)
+                if (runLength > bestLength) {
+                    bestStart = runStart
+                    bestEnd = runEnd
+                    bestLength = runLength
+                }
+                runStart = day
+                runEnd = day
+                runLength = 1
             }
-            if (run.days > (best?.days ?: 0)) best = run
+            previousEpochDay = epochDay
         }
-        return best
+        if (runLength > bestLength) {
+            bestStart = runStart
+            bestEnd = runEnd
+            bestLength = runLength
+        }
+        return WrappedStreak(bestStart, bestEnd, bestLength)
     }
 }

@@ -180,6 +180,18 @@ class WrappedTest {
         assertEquals(2, recap.activities)
     }
 
+    @Test fun equalStreaksKeepTheEarliestRunAcrossLeapDayAndUnorderedDuplicates() {
+        val recap = Wrapped(listOf(Habit("read", "Read", listOf(
+            "2024-03-11", "2024-02-29", "2024-03-09", "2024-02-28",
+            "2024-03-10", "2024-03-02", "2024-03-08", "2024-03-01",
+            "2024-02-29",
+        ))), LocalDate.parse("2024-03-11")).recap(2024)
+
+        val earliest = WrappedStreak(LocalDate.parse("2024-02-28"), LocalDate.parse("2024-03-02"), 4)
+        assertEquals(earliest, recap.activityStreak?.streak)
+        assertEquals(earliest, recap.streak)
+    }
+
     @Test fun preservesEmptyCurrentYearAndReportsJointWinners() {
         val wrapped = Wrapped(listOf(
             Habit("walk", "Walk", listOf("2024-01-01")),
