@@ -323,6 +323,7 @@ const Heatmap = memo(function Heatmap({
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
+    if (viewport.current?.hasAttribute("title")) viewport.current.removeAttribute("title");
     const { keys, visibleCount } = fullDayInfo;
     const totalLen = keys.length;
     const nextShown = visibleWeeks * 7;
@@ -420,9 +421,13 @@ const Heatmap = memo(function Heatmap({
         if (event.pointerType !== "touch") return;
         const time = Date.now();
         const previous = lastTouch.current;
-        lastTouch.current = { time, x: event.clientX, y: event.clientY };
         if (previous && time - previous.time < 350 &&
-            Math.hypot(previous.x - event.clientX, previous.y - event.clientY) <= 24) onLog(habit);
+            Math.hypot(previous.x - event.clientX, previous.y - event.clientY) <= 24) {
+          lastTouch.current = null;
+          onLog(habit);
+        } else {
+          lastTouch.current = { time, x: event.clientX, y: event.clientY };
+        }
       }}
       onPointerLeave={() => {
         cancelPress();
@@ -706,6 +711,7 @@ export function SignedInDashboard({
   const [deleteTarget, setDeleteTarget] = useState<Habit | null>(null);
   const activityEditorTrigger = useRef<HTMLButtonElement | null>(null);
   const addActivityTrigger = useRef<HTMLButtonElement>(null);
+  const statsTrigger = useRef<HTMLButtonElement>(null);
   const deleting = useRef(new Map<string, Set<string>>());
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState<Habit | null>(null);
@@ -1177,7 +1183,16 @@ export function SignedInDashboard({
 
   return (
     <TooltipProvider>
-      {statsOpen && <Statistics habits={habits} palette={palette} onBack={() => setStatsOpen(false)} />}
+      {statsOpen && (
+        <Statistics
+          habits={habits}
+          palette={palette}
+          onBack={() => {
+            setStatsOpen(false);
+            requestAnimationFrame(() => statsTrigger.current?.focus());
+          }}
+        />
+      )}
       <main className="shell" hidden={statsOpen}>
         <header>
           <a className="wordmark" href="/">
@@ -1255,6 +1270,7 @@ export function SignedInDashboard({
           )}
           <div className="filters">
             <Button
+              ref={statsTrigger}
               variant="outline"
               onMouseEnter={() => void loadStatistics().catch(() => {})}
               onFocus={() => void loadStatistics().catch(() => {})}

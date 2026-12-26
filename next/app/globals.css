@@ -447,11 +447,11 @@ h3 {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--foreground) 5%, transparent),
     0 2px 4px #0000000d;
   content-visibility: auto;
-  contain-intrinsic-size: auto 375px;
+  contain-intrinsic-size: auto 333px;
 }
 @media (max-width: 540px) {
   .activity {
-    contain-intrinsic-size: auto 445px;
+    contain-intrinsic-size: auto 412px;
   }
 }
 .graph-viewport {
