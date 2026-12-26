@@ -24,12 +24,15 @@ export function count(habit, day) {
   );
 }
 export function total(habit) {
-  return [
-    ...new Set([
-      ...(habit.completions || []),
-      ...Object.keys(habit.dailyCounts || {}),
-    ]),
-  ].reduce((sum, day) => sum + count(habit, day), 0);
+  const daily = habit.dailyCounts;
+  const completions = habit.completions?.length ? new Set(habit.completions) : null;
+  const days = new Set(completions || []);
+  if (daily) for (const day of Object.keys(daily)) days.add(day);
+  let sum = 0;
+  for (const day of days) {
+    sum += Math.max(Number(daily?.[day] || 0), completions?.has(day) ? 1 : 0);
+  }
+  return sum;
 }
 export function change(habit, day, delta) {
   const next = Math.max(0, count(habit, day) + delta);
@@ -42,9 +45,13 @@ export function change(habit, day, delta) {
   };
 }
 export function streak(habit, today = dayKey()) {
+  const daily = habit.dailyCounts;
+  const completions = habit.completions?.length ? new Set(habit.completions) : null;
   let n = 0;
   const cursor = new Date(`${today}T00:00:00Z`);
-  while (count(habit, cursor.toISOString().slice(0, 10)) > 0) {
+  while (true) {
+    const day = cursor.toISOString().slice(0, 10);
+    if (!(Math.max(Number(daily?.[day] || 0), completions?.has(day) ? 1 : 0) > 0)) break;
     n++;
     cursor.setUTCDate(cursor.getUTCDate() - 1);
   }
@@ -76,18 +83,22 @@ export function goalProgress(habit, day) {
 
 export function activityStats(habit, today) {
   const first = shiftDay(today, -27);
-  const days = [...new Set([...(habit.completions || []), ...Object.keys(habit.dailyCounts || {})])]
-    .filter(day => day <= today && count(habit, day) > 0).sort();
+  const daily = habit.dailyCounts;
+  const completions = habit.completions?.length ? new Set(habit.completions) : null;
+  const dayCount = (day) => Math.max(Number(daily?.[day] || 0), completions?.has(day) ? 1 : 0);
+  const allDays = new Set(completions || []);
+  if (daily) for (const day of Object.keys(daily)) allDays.add(day);
+  const days = [...allDays].filter(day => day <= today && dayCount(day) > 0).sort();
   const recent = days.filter(day => day >= first);
   return {
     first: days[0],
     activeDays: days.length,
     recentDays: recent.length,
-    recentLogs: recent.reduce((sum, day) => sum + count(habit, day), 0),
+    recentLogs: recent.reduce((sum, day) => sum + dayCount(day), 0),
     weeks: Array.from({length: 4}, (_, i) => {
       const start = shiftDay(today, -27 + i * 7);
       const end = shiftDay(start, 6);
-      return recent.filter(day => day >= start && day <= end).reduce((sum, day) => sum + count(habit, day), 0);
+      return recent.filter(day => day >= start && day <= end).reduce((sum, day) => sum + dayCount(day), 0);
     }),
   };
 }

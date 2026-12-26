@@ -60,3 +60,13 @@ test("day keys follow the local calendar and can be evaluated in a subscriber's 
   assert.equal(dayKey(instant, "Asia/Tokyo"), "2026-11-25");
   assert.equal(dayKey(new Date(2026, 10, 24, 23, 30)), "2026-11-24");
 });
+
+test("streak stops on NaN counts and total/activityStats ignore inherited keys", () => {
+  const inherited = Object.create({ "2026-11-12": 5 });
+  inherited["2026-11-14"] = 2;
+  const h = { completions: ["2026-11-13"], dailyCounts: inherited };
+  assert.equal(total(h), 3);
+  assert.equal(activityStats(h, "2026-11-14").activeDays, 2);
+  assert.equal(streak({ completions: ["2026-11-13"], dailyCounts: { "2026-11-14": "invalid" } }, "2026-11-14"), 0);
+  assert.equal(streak({ completions: ["2026-11-13", "2026-11-14"], dailyCounts: { "2026-11-14": "invalid" } }, "2026-11-14"), 0);
+});
