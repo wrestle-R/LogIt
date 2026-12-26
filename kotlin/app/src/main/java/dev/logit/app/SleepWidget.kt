@@ -74,10 +74,8 @@ class SleepWidget : BaseWidget() {
             val habit = (habits ?: owner?.let(Store::habitsFor).orEmpty()).find { it.id == sleep?.activityId }
             val today = Dates.todayDate()
             val dates = (6L downTo 0L).map(today::minusDays)
-            val records = dates.map { date ->
-                if (owner == null || habit == null) null
-                else PhoneTracking.summary(owner, habit, date.toString())
-            }
+            val night = if (owner != null && habit != null) PhoneTracking.sleepSnapshot(owner, habit) else null
+            val records = dates.map { date -> night?.invoke(date.toString()) }
             val nights = records.map { if (longest) it?.uninterruptedMinutes else it?.minutes }
             val latest = nights.indexOfLast { it != null }
             val recordedMinutes = nights.getOrNull(latest)

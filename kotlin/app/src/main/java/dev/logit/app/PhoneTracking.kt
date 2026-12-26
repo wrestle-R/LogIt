@@ -367,9 +367,18 @@ internal object PhoneTracking {
 
     private fun pending(owner: String, id: String) = json(owner, "pending-sleep:$id")
     private fun pendingSummary(owner: String, id: String, day: String): SleepSummary? =
-        pending(owner, id).optJSONObject(day)?.let {
+        pending(owner, id).night(day)
+
+    private fun JSONObject.night(day: String): SleepSummary? =
+        optJSONObject(day)?.let {
             SleepSummary.parse(it.opt("bed"), it.opt("wake"), it.opt("edited"), it.opt("healthConnect"), it.opt("breaks"))
         }
+
+    // Keep a single view of unsynced edits for this render, even as sync finishes.
+    fun sleepSnapshot(owner: String, habit: Habit): (String) -> SleepSummary? {
+        val edits = pending(owner, habit.id)
+        return { day -> habit.sleepSummaries[day].withPendingNight(edits.night(day)) }
+    }
 
     fun summary(owner: String, habit: Habit?, day: String): SleepSummary? {
         if (habit == null) return null

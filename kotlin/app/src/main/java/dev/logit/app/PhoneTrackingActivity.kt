@@ -557,12 +557,13 @@ class PhoneTrackingActivity : ComponentActivity() {
         val today = LocalDate.parse(Dates.today())
         val importEnabled = HealthTracking.rule(owner, HealthMetric.Sleep)?.activityId == habit.id
         val canEstimate = settings.estimateFromPhone && PhoneTracking.automaticEnabled(owner) && AndroidUsage.allowed(this)
+        val night = PhoneTracking.sleepSnapshot(owner, habit)
         val history = (0L..6L).map { offset ->
             val date = today.minusDays(offset)
-            date to PhoneTracking.summary(owner, habit, date.toString())
+            date to night(date.toString())
         }
         val day = selectedDay ?: today
-        val record = PhoneTracking.summary(owner, habit, day.toString())
+        val record = night(day.toString())
         fun editNight(date: LocalDate) {
             editSleepNight(owner, habit.id, date) {
                 selectedDay = date

@@ -146,13 +146,23 @@ object Widgets {
                 return
             }
         }
+        val views = fallbackViews(options, isSleep) { width, height ->
+            create(c, info, id, width, height, owner, config, data, sleepHabits)
+        }
+        if (Store.trackingOwner() == owner) m.updateAppWidget(id, views)
+    }
+
+    internal inline fun fallbackViews(
+        options: Bundle, isSleep: Boolean, render: (Int, Int) -> RemoteViews,
+    ): RemoteViews {
         val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, if (isSleep) 144 else 300)
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, if (isSleep) 72 else 180)
-        val portrait = create(c, info, id, width,
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height), owner, config, data, sleepHabits)
-        val views = if (!isSleep) portrait else RemoteViews(create(c, info, id,
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width), height, owner, config, data, sleepHabits), portrait)
-        if (Store.trackingOwner() == owner) m.updateAppWidget(id, views)
+        val portraitHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height)
+        val portrait = render(width, portraitHeight)
+        if (!isSleep) return portrait
+        val landscapeWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width)
+        if (landscapeWidth == width && height == portraitHeight) return portrait
+        return RemoteViews(render(landscapeWidth, height), portrait)
     }
 
     private fun create(
