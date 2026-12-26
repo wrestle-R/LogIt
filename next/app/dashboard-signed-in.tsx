@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { signOut, type User } from "firebase/auth";
 import {
   addDoc,
@@ -20,7 +20,7 @@ import { Plus, GripVertical, Moon, Sun } from "lucide-react";
 import { checkOpenTabReminders, setBrowserReminders, watchPushReminderTimeZone } from "@/lib/reminder-browser";
 import { auth } from "@/lib/firebase-auth";
 import { db } from "@/lib/firebase-db";
-import { count, total, dayKey, change, streak, shiftDay, monday, goalProgress, leastUsedColour } from "@/lib/model.mjs";
+import { count, total, dayKey, change, streak, shiftDay, monday, goalProgress, leastUsedColour, getCompletionSet } from "@/lib/model.mjs";
 import { Button } from "@/components/ui/button";
 import { SkeuoButton } from "@/components/ui/skeuo-button";
 import { DeveloperSettings } from "@/components/developer/settings";
@@ -82,6 +82,99 @@ function msUntilNextMinuteOrMidnight() {
   return Math.max(1_000, Math.min(60_000, midnight.getTime() - now.getTime() + 50));
 }
 
+type HeatmapDayInfo = {
+  keys: string[];
+  visibleCount: number;
+  yesterday: string;
+};
+
+const heatmapDayCache = new Map<string, HeatmapDayInfo>();
+function getHeatmapDays(today: string, visibleWeeks: number): HeatmapDayInfo {
+  const cacheKey = `${today}:${visibleWeeks}`;
+  const cached = heatmapDayCache.get(cacheKey);
+  if (cached) return cached;
+  const start = shiftDay(monday(today), -(visibleWeeks - 1) * 7);
+  const len = visibleWeeks * 7;
+  const keys = new Array<string>(len);
+  let visibleCount = len;
+  for (let i = 0; i < len; i++) {
+    const k = shiftDay(start, i);
+    keys[i] = k;
+    if (visibleCount === len && k > today) visibleCount = i;
+  }
+  const info: HeatmapDayInfo = { keys, visibleCount, yesterday: shiftDay(today, -1) };
+  if (heatmapDayCache.size >= 32) heatmapDayCache.clear();
+  heatmapDayCache.set(cacheKey, info);
+  return info;
+}
+
+const resizeCallbacks = new WeakMap<Element, (width: number) => void>();
+let sharedResizeObserver: ResizeObserver | null = null;
+function observeResize(el: Element, cb: (width: number) => void) {
+  resizeCallbacks.set(el, cb);
+  if (!sharedResizeObserver) {
+    sharedResizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        resizeCallbacks.get(entry.target)?.(entry.contentRect.width);
+      }
+    });
+  }
+  sharedResizeObserver.observe(el);
+  return () => {
+    resizeCallbacks.delete(el);
+    sharedResizeObserver?.unobserve(el);
+  };
+}
+
+let lastMeasuredCapacity: { vw: number; cap: number } | null = null;
+function estimateHeatmapCapacity() {
+  if (typeof document === "undefined") return 19;
+  const vw = document.documentElement.clientWidth;
+  if (lastMeasuredCapacity && lastMeasuredCapacity.vw === vw) return lastMeasuredCapacity.cap;
+  const contentWidth = vw <= 540 ? vw - 66 : Math.min(vw, 880) - 102;
+  return Math.max(1, Math.floor((contentWidth + 3) / 17));
+}
+
+function cellCount(
+  daily: Record<string, number> | undefined,
+  completionSet: Set<string> | null,
+  key: string,
+) {
+  const n = daily && Object.hasOwn(daily, key) ? Number(daily[key] || 0) : 0;
+  if (n >= 1 || Number.isNaN(n)) return n;
+  return Math.max(0, n, completionSet?.has(key) ? 1 : 0);
+}
+
+const colorSelectContent = (
+  <SelectContent>
+    <SelectGroup>
+      {names.map((n, i) => (
+        <SelectItem key={n} value={String(i)}>
+          <span
+            className="swatch"
+            style={{ background: palette[i] }}
+          />
+          {n}
+        </SelectItem>
+      ))}
+    </SelectGroup>
+  </SelectContent>
+);
+
+const historyWeekContent = (
+  <SelectContent>
+    <SelectGroup>
+      {[4, 8, 16, 19, 26, 52].map((n) => (
+        <SelectItem key={n} value={String(n)}>
+          {n} weeks
+        </SelectItem>
+      ))}
+    </SelectGroup>
+  </SelectContent>
+);
+
+const DRAG_HANDLE_STYLE = { touchAction: "none" } as const;
+
 const Heatmap = memo(function Heatmap({
   habit,
   weeks,
@@ -102,48 +195,69 @@ const Heatmap = memo(function Heatmap({
     if (press.current) window.clearTimeout(press.current.timer);
     press.current = null;
   }
-  const [capacity, setCapacity] = useState(19);
-  useLayoutEffect(() => {
-    const node = viewport.current;
-    if (!node) return;
-    const width = node.getBoundingClientRect().width;
-    if (width > 0) setCapacity(Math.max(1, Math.floor((width + 3) / 17)));
-  }, []);
+  const [capacity, setCapacity] = useState(estimateHeatmapCapacity);
   useEffect(() => {
     const node = viewport.current;
     if (!node) return;
-    const observer = new ResizeObserver(([entry]) => setCapacity(Math.max(1, Math.floor((entry.contentRect.width + 3) / 17))));
-    observer.observe(node);
-    return () => { observer.disconnect(); cancelPress(); };
+    const unobserve = observeResize(node, (width) => {
+      if (width <= 0) return;
+      const cap = Math.max(1, Math.floor((width + 3) / 17));
+      lastMeasuredCapacity = { vw: document.documentElement.clientWidth, cap };
+      setCapacity((prev) => (prev === cap ? prev : cap));
+    });
+    return () => { unobserve(); cancelPress(); };
   }, []);
 
   const visibleWeeks = Math.min(weeks, capacity);
   const completionSet = useMemo(
-    () => (habit.completions?.length ? new Set(habit.completions) : null),
+    () => getCompletionSet(habit.completions),
     [habit.completions],
   );
-  const binary = useMemo(
-    () => Object.keys(habit.logOps ?? {}).some((id) => id.startsWith("auto-")),
-    [habit.logOps],
-  );
-  const dayKeys = useMemo(() => {
-    const start = shiftDay(monday(today), -(visibleWeeks - 1) * 7);
-    const cursor = new Date(`${start}T00:00:00Z`);
-    const keys = new Array<string>(visibleWeeks * 7);
-    for (let i = 0; i < keys.length; i++) {
-      keys[i] = cursor.toISOString().slice(0, 10);
-      cursor.setUTCDate(cursor.getUTCDate() + 1);
+  const binary = useMemo(() => {
+    const ops = habit.logOps;
+    if (!ops) return false;
+    for (const id in ops) {
+      if (Object.hasOwn(ops, id) && id.startsWith("auto-")) return true;
     }
-    return keys;
-  }, [today, visibleWeeks]);
+    return false;
+  }, [habit.logOps]);
+  const dayInfo = useMemo(
+    () => getHeatmapDays(today, visibleWeeks),
+    [today, visibleWeeks],
+  );
 
-  const columns = `repeat(${visibleWeeks},14px)`;
   const daily = habit.dailyCounts;
   const colorIndex = habit.color || 0;
-  const color = palette[colorIndex];
-  const gradientBg = `linear-gradient(135deg, ${color},${palette[(colorIndex + 1) % 10]})`;
-  const cellCount = (key: string) => Math.max(Number(daily?.[key] || 0), completionSet?.has(key) ? 1 : 0);
-  const yesterday = shiftDay(today, -1);
+  const color = palette[colorIndex] || palette[0];
+  const heatmapStyle = useMemo(
+    () =>
+      ({
+        gridTemplateColumns: `repeat(${visibleWeeks},14px)`,
+        "--hm-bg":
+          gradient && !binary
+            ? `linear-gradient(135deg, ${color},${palette[(colorIndex + 1) % 10]})`
+            : color,
+      }) as CSSProperties,
+    [visibleWeeks, gradient, binary, color, colorIndex],
+  );
+
+  const cells = useMemo(() => {
+    const { keys, visibleCount } = dayInfo;
+    return keys.map((key, idx) => {
+      if (idx >= visibleCount) return <span key={key} data-h="" />;
+      const n = cellCount(daily, completionSet, key);
+      if (!n) return <span key={key} title={`${key}: 0 logs`} />;
+      const level = binary || n >= 5 ? 5 : Number.isInteger(n) ? n : undefined;
+      return (
+        <span
+          key={key}
+          title={`${key}: ${n} logs`}
+          data-l={level ?? 5}
+          style={level === undefined ? { opacity: Math.min(1, 0.25 + n * 0.18) } : undefined}
+        />
+      );
+    });
+  }, [dayInfo, daily, completionSet, binary]);
 
   return (
     <div
@@ -153,6 +267,10 @@ const Heatmap = memo(function Heatmap({
       tabIndex={0}
       onDoubleClick={() => {
         if (Date.now() - (lastTouch.current?.time ?? 0) > 500) onLog(habit);
+      }}
+      onClick={(event) => {
+        // Assistive technology activates role="button" with a detail=0 click.
+        if (event.detail === 0) onLog(habit);
       }}
       onPointerDown={(event) => {
         if (!event.isPrimary || event.button !== 0) return;
@@ -189,27 +307,123 @@ const Heatmap = memo(function Heatmap({
         event.preventDefault();
         onLog(habit);
       }}
-      aria-label={`Log ${habit.name}. ${habit.name}, ${visibleWeeks} weeks of history. ${cellCount(today)} today, ${cellCount(yesterday)} yesterday.`}
+      aria-label={`Log ${habit.name}. ${habit.name}, ${visibleWeeks} weeks of history. ${cellCount(daily, completionSet, today)} today, ${cellCount(daily, completionSet, dayInfo.yesterday)} yesterday.`}
+      aria-description="Double-click or double-tap to log. Press Enter or Space to log."
     >
-      <div className="heatmap" style={{ gridTemplateColumns: columns }}>
-        {dayKeys.map((key) => {
-          if (key > today) return <span key={key} style={{ visibility: "hidden" }} />;
-          const n = cellCount(key);
-          return (
-            <span
-              key={key}
-              title={`${key}: ${n} logs`}
-              style={
-                n
-                  ? {
-                      background: gradient && !binary ? gradientBg : color,
-                      opacity: binary ? 1 : Math.min(1, 0.25 + n * 0.18),
-                    }
-                  : undefined
-              }
-            />
-          );
-        })}
+      <div className="heatmap" style={heatmapStyle}>
+        {cells}
+      </div>
+    </div>
+  );
+}, (prev, next) =>
+  prev.weeks === next.weeks &&
+  prev.today === next.today &&
+  prev.gradient === next.gradient &&
+  prev.onLog === next.onLog &&
+  prev.habit.id === next.habit.id &&
+  prev.habit.name === next.habit.name &&
+  prev.habit.color === next.habit.color &&
+  prev.habit.completions === next.habit.completions &&
+  prev.habit.dailyCounts === next.habit.dailyCounts &&
+  prev.habit.logOps === next.habit.logOps
+);
+
+const ActivityFooter = memo(function ActivityFooter({
+  habit,
+  todayCount,
+  currentStreak,
+  bestStreak,
+  totalLogs,
+  undoDisabled,
+  hasRedo,
+  onOpenLog,
+  onMoveHistory,
+  onColor,
+}: {
+  habit: Habit;
+  todayCount: number;
+  currentStreak: number;
+  bestStreak: number;
+  totalLogs: number;
+  undoDisabled: boolean;
+  hasRedo: boolean;
+  onOpenLog: (habit: Habit, past: boolean) => void;
+  onMoveHistory: (habit: Habit, direction: "undo" | "redo") => void;
+  onColor: (habit: Habit, value: string) => void;
+}) {
+  return (
+    <footer>
+      <div className="toolbar">
+        <Button variant="outline" size="sm" onClick={() => onOpenLog(habit, true)}>Add for yesterday</Button>
+        <div className="log-history" data-intro="log-history">
+          <Button variant="outline" disabled={undoDisabled}
+            onClick={() => onMoveHistory(habit, "undo")}>Undo</Button>
+          <Button variant="outline" disabled={!hasRedo}
+            onClick={() => onMoveHistory(habit, "redo")}>Redo</Button>
+        </div>
+        <SkeuoButton className={`log-action ${todayCount > 0 ? "is-logged" : ""}`} onClick={() => onOpenLog(habit, false)}><Plus /> {todayCount > 0 ? "Log again" : "Log today"}</SkeuoButton>
+      </div>
+      <div className="activity-details">
+        <p className="activity-stats"><span>Current: {currentStreak} days</span><span>Best: {bestStreak} days</span><span>Total: {totalLogs} logs</span></p>
+        <Select
+          value={String(habit.color || 0)}
+          onValueChange={(v) => onColor(habit, v)}
+        >
+          <SelectTrigger
+            aria-label={`Colour for ${habit.name}`}
+            className="w-32"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          {colorSelectContent}
+        </Select>
+      </div>
+    </footer>
+  );
+});
+
+const ActivityHeading = memo(function ActivityHeading({
+  habit,
+  progress,
+  todayCount,
+  onEdit,
+  dragAttributes,
+  dragListeners,
+}: {
+  habit: Habit;
+  progress: ReturnType<typeof goalProgress>;
+  todayCount: number;
+  onEdit: (habit: Habit, trigger: HTMLButtonElement) => void;
+  dragAttributes: ReturnType<typeof useSortable>["attributes"];
+  dragListeners: ReturnType<typeof useSortable>["listeners"];
+}) {
+  return (
+    <div className="activity-heading">
+      <div>
+        <h3>{habit.name}</h3>
+        {progress && <p>{progress.logged} of {progress.target} {progress.period === "daily" ? "today" : "this week"}</p>}
+        <Button data-intro="goal" variant="outline" size="sm" className="px-2" onClick={(event) => {
+          onEdit(habit, event.currentTarget);
+        }} aria-label={`Edit ${habit.name}`}>
+          Edit
+        </Button>
+      </div>
+      <div className="toolbar">
+        <Badge variant="secondary">
+          {todayCount} today
+        </Badge>
+        <Hint label="Drag to reorder">
+          <Button
+            variant="ghost"
+            size="icon"
+            {...dragAttributes}
+            {...dragListeners}
+            style={DRAG_HANDLE_STYLE}
+            aria-label={`Drag ${habit.name} to reorder`}
+          >
+            <GripVertical />
+          </Button>
+        </Hint>
       </div>
     </div>
   );
@@ -220,7 +434,6 @@ const SortableActivity = memo(function SortableActivity({
   today,
   weeks,
   gradient,
-  busy,
   undoDay,
   hasRedo,
   onEdit,
@@ -233,7 +446,6 @@ const SortableActivity = memo(function SortableActivity({
   today: string;
   weeks: number;
   gradient: boolean;
-  busy: boolean;
   undoDay: string;
   hasRedo: boolean;
   onEdit: (habit: Habit, trigger: HTMLButtonElement) => void;
@@ -254,46 +466,31 @@ const SortableActivity = memo(function SortableActivity({
       progress: goalProgress(habit, today),
     };
   }, [habit, today]);
-  const undoDisabled = busy || count(habit, undoDay) < 1;
+  const undoDisabled = !undoDay || count(habit, undoDay) < 1;
+  const transform = CSS.Transform.toString(sort.transform);
+  const articleStyle = useMemo(
+    () => ({
+      transform,
+      transition: sort.transition,
+      opacity: sort.isDragging ? 0.7 : 1,
+    }),
+    [transform, sort.transition, sort.isDragging],
+  );
 
   return (
     <article
       ref={sort.setNodeRef}
       className="activity"
-      style={{
-        transform: CSS.Transform.toString(sort.transform),
-        transition: sort.transition,
-        opacity: sort.isDragging ? 0.7 : 1,
-      }}
+      style={articleStyle}
     >
-      <div className="activity-heading">
-        <div>
-          <h3>{habit.name}</h3>
-          {stats.progress && <p>{stats.progress.logged} of {stats.progress.target} {stats.progress.period === "daily" ? "today" : "this week"}</p>}
-          <Button data-intro="goal" variant="outline" size="sm" className="px-2" onClick={(event) => {
-            onEdit(habit, event.currentTarget);
-          }} aria-label={`Edit ${habit.name}`}>
-            Edit
-          </Button>
-        </div>
-        <div className="toolbar">
-          <Badge variant="secondary">
-            {stats.todayCount} today
-          </Badge>
-          <Hint label="Drag to reorder">
-            <Button
-              variant="ghost"
-              size="icon"
-              {...sort.attributes}
-              {...sort.listeners}
-              style={{ touchAction: "none" }}
-              aria-label={`Drag ${habit.name} to reorder`}
-            >
-              <GripVertical />
-            </Button>
-          </Hint>
-        </div>
-      </div>
+      <ActivityHeading
+        habit={habit}
+        progress={stats.progress}
+        todayCount={stats.todayCount}
+        onEdit={onEdit}
+        dragAttributes={sort.attributes}
+        dragListeners={sort.listeners}
+      />
       <div className="graph-area">
         <div className="graph-viewport">
           <Heatmap
@@ -305,45 +502,18 @@ const SortableActivity = memo(function SortableActivity({
           />
         </div>
       </div>
-      <footer>
-        <div className="toolbar">
-          <Button variant="outline" size="sm" onClick={() => onOpenLog(habit, true)}>Add for yesterday</Button>
-          <div className="log-history" data-intro="log-history">
-            <Button variant="outline" disabled={undoDisabled}
-              onClick={() => onMoveHistory(habit, "undo")}>Undo</Button>
-            <Button variant="outline" disabled={busy || !hasRedo}
-              onClick={() => onMoveHistory(habit, "redo")}>Redo</Button>
-          </div>
-          <SkeuoButton className={`log-action ${stats.todayCount > 0 ? "is-logged" : ""}`} onClick={() => onOpenLog(habit, false)}><Plus /> {stats.todayCount > 0 ? "Log again" : "Log today"}</SkeuoButton>
-        </div>
-        <div className="activity-details">
-          <p className="activity-stats"><span>Current: {stats.currentStreak} days</span><span>Best: {stats.bestStreak} days</span><span>Total: {stats.totalLogs} logs</span></p>
-          <Select
-            value={String(habit.color || 0)}
-            onValueChange={(v) => onColor(habit, v)}
-          >
-            <SelectTrigger
-              aria-label={`Colour for ${habit.name}`}
-              className="w-32"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {names.map((n, i) => (
-                  <SelectItem key={n} value={String(i)}>
-                    <span
-                      className="swatch"
-                      style={{ background: palette[i] }}
-                    />
-                    {n}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
-      </footer>
+      <ActivityFooter
+        habit={habit}
+        todayCount={stats.todayCount}
+        currentStreak={stats.currentStreak}
+        bestStreak={stats.bestStreak}
+        totalLogs={stats.totalLogs}
+        undoDisabled={undoDisabled}
+        hasRedo={hasRedo}
+        onOpenLog={onOpenLog}
+        onMoveHistory={onMoveHistory}
+        onColor={onColor}
+      />
     </article>
   );
 });
@@ -447,9 +617,24 @@ export function SignedInDashboard({
   }, []);
 
   const [pending, setPending] = useState<PendingLog[]>([]);
-  const habits = useMemo(
-    () => (demo ? baseHabits : project(baseHabits, pending)).filter((habit) => !hidden.has(habit.id)),
-    [baseHabits, pending, demo, hidden],
+  const actionLock = useRef(false);
+  const habits = useMemo(() => {
+    const projected = demo ? baseHabits : project(baseHabits, pending);
+    return hidden.size === 0 ? projected : projected.filter((habit) => !hidden.has(habit.id));
+  }, [baseHabits, pending, demo, hidden]);
+  const prevHabitIds = useRef<string[]>([]);
+  const habitIds = useMemo(() => {
+    const next = habits.map((h) => h.id);
+    const prev = prevHabitIds.current;
+    if (prev.length === next.length && next.every((id, i) => id === prev[i])) {
+      return prev;
+    }
+    prevHabitIds.current = next;
+    return next;
+  }, [habits]);
+  const todayTotal = useMemo(
+    () => habits.reduce((s, h) => s + count(h, today), 0),
+    [habits, today],
   );
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -540,11 +725,35 @@ export function SignedInDashboard({
     return onSnapshot(
       query(collection(db, "habits"), where("userId", "==", user.uid)),
       (snapshot) => {
-        setHabits(
-          snapshot.docs
-            .map((d) => ({ ...d.data(), id: d.id }) as Habit)
-            .sort((a, b) => (a.order || 0) - (b.order || 0)),
-        );
+        setHabits((prev) => {
+          if (prev.length === 0) {
+            return snapshot.docs
+              .map((d) => ({ ...d.data(), id: d.id }) as Habit)
+              .sort((a, b) => (a.order || 0) - (b.order || 0));
+          }
+          const changes = snapshot.docChanges();
+          if (changes.length === 0 && snapshot.docs.length === prev.length) {
+            return prev;
+          }
+          const changedIds = new Set<string>();
+          for (const c of changes) {
+            if (c.type === "added" || c.type === "modified") changedIds.add(c.doc.id);
+          }
+          const prevById = new Map(prev.map((h) => [h.id, h]));
+          const next = snapshot.docs
+            .map((d) => {
+              if (!changedIds.has(d.id)) {
+                const existing = prevById.get(d.id);
+                if (existing) return existing;
+              }
+              return { ...d.data(), id: d.id } as Habit;
+            })
+            .sort((a, b) => (a.order || 0) - (b.order || 0));
+          if (next.length === prev.length && next.every((h, i) => h === prev[i])) {
+            return prev;
+          }
+          return next;
+        });
         setLoaded(true);
         setSyncError("");
       },
@@ -561,7 +770,7 @@ export function SignedInDashboard({
     toast.error(
       e instanceof Error ? e.message : "Something went wrong. Please retry.",
     );
-  async function log(h: Habit, delta: number, day = dayKey(), operationId?: string) {
+  function logSync(h: Habit, delta: number, day = dayKey(), operationId?: string) {
     if (demo) {
       setHabits((old) =>
         old.map((item) => (item.id === h.id ? change(item, day, delta) : item)),
@@ -600,14 +809,14 @@ export function SignedInDashboard({
       });
     });
   }
-  async function saveLog() {
-    if (!confirm || busy) return;
-    setBusy(true);
+  function saveLog() {
+    if (!confirm || busy || actionLock.current) return;
     const h = confirm;
     const day = logDay;
-    if (!day || day > dayKey()) { setBusy(false); return; }
+    if (!day || day > dayKey()) return;
+    actionLock.current = true;
     try {
-      await log(h, 1, day);
+      logSync(h, 1, day);
       rememberHistory({
         undo: { ...history.undo, [h.id]: [...(history.undo[h.id] || []), day] },
         redo: { ...history.redo, [h.id]: [] },
@@ -617,20 +826,20 @@ export function SignedInDashboard({
     } catch (e) {
       error(e);
     } finally {
-      setBusy(false);
+      actionLock.current = false;
     }
   }
-  async function moveLogHistory(habit: Habit, direction: "undo" | "redo") {
-    if (busy) return;
+  function moveLogHistory(habit: Habit, direction: "undo" | "redo") {
+    if (busy || actionLock.current) return;
     const undo = history.undo[habit.id] || [];
     const redo = history.redo[habit.id] || [];
     const reapply = redo.at(-1);
     const day = direction === "undo" ? undo.at(-1) : reapply?.day;
     if (!day || (direction === "undo" && count(habit, day) < 1)) return;
-    setBusy(true);
+    actionLock.current = true;
     try {
       const isUndo = direction === "undo";
-      await log(habit, isUndo ? -1 : 1, day, isUndo ? undefined : reapply?.id);
+      logSync(habit, isUndo ? -1 : 1, day, isUndo ? undefined : reapply?.id);
       rememberHistory({
         undo: { ...history.undo, [habit.id]: isUndo ? undo.slice(0, -1) : [...undo, day] },
         redo: { ...history.redo, [habit.id]: isUndo ? [...redo, { day, id: crypto.randomUUID() }] : redo.slice(0, -1) },
@@ -639,13 +848,13 @@ export function SignedInDashboard({
     } catch (e) {
       error(e);
     } finally {
-      setBusy(false);
+      actionLock.current = false;
     }
   }
   const moveHistoryRef = useRef(moveLogHistory);
   moveHistoryRef.current = moveLogHistory;
   const handleMoveHistory = useCallback((habit: Habit, direction: "undo" | "redo") => {
-    void moveHistoryRef.current(habit, direction);
+    moveHistoryRef.current(habit, direction);
   }, []);
   async function add() {
     if (!name.trim() || !validTarget || busy) return;
@@ -747,21 +956,32 @@ export function SignedInDashboard({
     const target = next.findIndex((h) => h.id === to);
     if (at < 0 || target < 0) return;
     next.splice(target, 0, next.splice(at, 1)[0]);
-    const ordered = next.map((h, i) => ({ ...h, order: i }));
+    const changed: { id: string; order: number }[] = [];
+    const ordered = next.map((h, i) => {
+      if (h.order === i) return h;
+      changed.push({ id: h.id, order: i });
+      return { ...h, order: i };
+    });
     if (demo) {
       setHabits(ordered);
       return;
     }
+    if (changed.length === 0) return;
     try {
       const batch = writeBatch(db);
-      ordered.forEach((h) =>
-        batch.update(doc(db, "habits", h.id), { order: h.order }),
-      );
+      for (const item of changed) {
+        batch.update(doc(db, "habits", item.id), { order: item.order });
+      }
       await batch.commit();
     } catch (e) {
       error(e);
     }
   }
+  const reorderRef = useRef(reorder);
+  reorderRef.current = reorder;
+  const handleDragEnd = useCallback(({ active, over }: { active: { id: string | number }; over: { id: string | number } | null }) => {
+    if (over) void reorderRef.current(String(active.id), String(over.id));
+  }, []);
   const colorRef = useRef<(h: Habit, value: string) => Promise<void>>(async () => {});
   colorRef.current = async (h: Habit, value: string) => {
     const n = Number(value);
@@ -783,8 +1003,6 @@ export function SignedInDashboard({
 
   if (statsOpen) return <Statistics habits={habits} palette={palette} onBack={() => setStatsOpen(false)} />;
   const weeksNumber = Number(weeks);
-  const habitIds = habits.map((h) => h.id);
-  const todayTotal = habits.reduce((s, h) => s + count(h, today), 0);
 
   return (
     <TooltipProvider>
@@ -873,15 +1091,7 @@ export function SignedInDashboard({
                 <SelectTrigger id="timeframe" className="w-36">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {[4, 8, 16, 19, 26, 52].map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n} weeks
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
+                {historyWeekContent}
               </Select>
             </div>
             <Button
@@ -902,9 +1112,7 @@ export function SignedInDashboard({
             <DndContext
               sensors={sensors}
               collisionDetection={closestCenter}
-              onDragEnd={({ active, over }) => {
-                if (over) void reorder(String(active.id), String(over.id));
-              }}
+              onDragEnd={handleDragEnd}
             >
               <SortableContext
                 items={habitIds}
@@ -918,7 +1126,6 @@ export function SignedInDashboard({
                       today={today}
                       weeks={weeksNumber}
                       gradient={gradient}
-                      busy={busy}
                       undoDay={history.undo[h.id]?.at(-1) || ""}
                       hasRedo={Boolean(history.redo[h.id]?.length)}
                       onEdit={handleEdit}

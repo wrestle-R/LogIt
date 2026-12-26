@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { count, dayKey, goalProgress, shiftDay, total } from "@/lib/model.mjs";
@@ -12,12 +12,27 @@ const dateLabel = (day: string) => formatDate.format(new Date(day + "T00:00:00Z"
 export function Statistics({ habits, palette, onBack }: { habits: Activity[]; palette: string[]; onBack: () => void }) {
   const [range, setRange] = useState(28);
   const [activity, setActivity] = useState("");
-  const selected = activity ? habits.filter(item => item.id === activity) : habits;
+  const selected = useMemo(
+    () => (activity ? habits.filter(item => item.id === activity) : habits),
+    [activity, habits],
+  );
   const today = dayKey();
   const start = shiftDay(today, 1 - range);
-  const counts = Array.from({ length: range }, (_, i) =>
-    selected.reduce((sum, item) => sum + count(item, shiftDay(start, i)), 0),
-  );
+  const { counts, perActivityInRange } = useMemo(() => {
+    const days = Array.from({ length: range }, (_, i) => shiftDay(start, i));
+    const totals = new Array<number>(range).fill(0);
+    const byId = new Map<string, number>();
+    for (const item of selected) {
+      let itemTotal = 0;
+      for (let i = 0; i < range; i++) {
+        const c = count(item, days[i]);
+        totals[i] += c;
+        itemTotal += c;
+      }
+      byId.set(item.id, itemTotal);
+    }
+    return { counts: totals, perActivityInRange: byId };
+  }, [range, selected, start]);
   const step = range === 7 ? 1 : 7;
   const bars = Array.from({ length: range / step }, (_, i) =>
     counts.slice(i * step, (i + 1) * step).reduce((sum, value) => sum + value, 0),
@@ -61,7 +76,7 @@ export function Statistics({ habits, palette, onBack }: { habits: Activity[]; pa
       <section className="stats-breakdown">
         <h2>By activity</h2>
         {selected.map(item => {
-          const inRange = counts.length && Array.from({ length: range }, (_, i) => count(item, shiftDay(start, i))).reduce((a, b) => a + b, 0);
+          const inRange = perActivityInRange.get(item.id) || 0;
           const goal = goalProgress(item, today);
           return <div key={item.id} className="stats-activity">
             <i style={{background: palette[item.color || 0]}} aria-hidden />

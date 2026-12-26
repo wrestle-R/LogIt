@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { ArrowRight } from "lucide-react";
 import type { WrappedStory } from "./wrapped";
@@ -44,7 +44,7 @@ class LoadBoundary extends Component<{ children: ReactNode; retry: () => void },
   }
 }
 
-export function Wrapped({ activities, today, demo, owner, variant = "card", onLaunch }: Omit<Props, "onDone" | "recapYear" | "onReady"> & { owner: string; variant?: "card" | "settings"; onLaunch?: () => void }) {
+export const Wrapped = memo(function Wrapped({ activities, today, demo, owner, variant = "card", onLaunch }: Omit<Props, "onDone" | "recapYear" | "onReady"> & { owner: string; variant?: "card" | "settings"; onLaunch?: () => void }) {
   const [open, setOpen] = useState(false);
   const [openedYear, setOpenedYear] = useState<number>();
   const [attempt, setAttempt] = useState(0);
@@ -110,4 +110,4 @@ export function Wrapped({ activities, today, demo, owner, variant = "card", onLa
       <Story activities={activities} today={today} demo={demo} recapYear={viewingYear} onDone={close} onReady={markViewed} />
     </Suspense></LoadBoundary>}
   </Dialog.Root>;
-}
+});

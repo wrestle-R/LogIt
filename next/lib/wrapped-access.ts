@@ -11,9 +11,14 @@ type Data = {
 };
 
 function* logDays(activity: Data) {
-  yield* activity.completions ?? [];
-  for (const [day, count] of Object.entries(activity.dailyCounts ?? {})) {
-    if (Number.isSafeInteger(count) && count > 0) yield day;
+  if (activity.completions) yield* activity.completions;
+  const daily = activity.dailyCounts;
+  if (daily) {
+    for (const day in daily) {
+      if (!Object.hasOwn(daily, day)) continue;
+      const count = daily[day];
+      if (Number.isSafeInteger(count) && count > 0) yield day;
+    }
   }
 }
 

@@ -98,6 +98,14 @@ test("projection skips server-acknowledged operations", () => {
   };
   assert.equal(project([h], queued("a"))[0].dailyCounts["2026-11-14"], 2);
 });
+test("projection keeps the base references when no operation needs applying", () => {
+  const op = enqueue("a", "h", "2026-11-14", 1);
+  const h = { id: "h", logOps: { [op.id]: true } };
+  const other = { id: "other" };
+  const base = [h, other];
+  assert.equal(project(base, []), base);
+  assert.equal(project(base, queued("a")), base);
+});
 test("projection applies queued completion and undo without duplicates", () => {
   enqueue("a", "h", "2026-11-14", 1);
   enqueue("a", "h", "2026-11-14", -1);

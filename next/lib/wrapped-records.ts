@@ -7,12 +7,17 @@ export type WrappedSleepSummary = {
 };
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const monthDays = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const compareText = (left: string, right: string) => left < right ? -1 : Number(left > right);
 
 export function isCalendarDay(day: string) {
   if (!datePattern.test(day)) return false;
-  const date = new Date(day + "T00:00:00Z");
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+  const year = Number(day.slice(0, 4));
+  const month = Number(day.slice(5, 7));
+  const date = Number(day.slice(8, 10));
+  if (month < 1 || month > 12 || date < 1) return false;
+  const maxDay = month === 2 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : monthDays[month];
+  return date <= maxDay;
 }
 
 export function sleepNights(activities: readonly { sleepSummaries?: Readonly<Record<string, unknown>> }[], today: string, now: number) {

@@ -52,11 +52,40 @@ export function enqueue(
 export function project<
   T extends { id: string; logOps?: Record<string, boolean> },
 >(base: T[], ops: PendingLog[]): T[] {
-  return base.map((h) =>
-    ops
-      .filter((op) => op.habit === h.id && !h.logOps?.[op.id])
-      .reduce((current, op) => change(current, op.day, op.delta), h),
-  );
+  if (ops.length === 0) return base;
+  if (ops.length === 1) {
+    const single = ops[0];
+    let changed = false;
+    const next = base.map((h) => {
+      if (h.id !== single.habit || h.logOps?.[single.id]) return h;
+      changed = true;
+      return change(h, single.day, single.delta) as T;
+    });
+    return changed ? next : base;
+  }
+  const byHabit = new Map<string, PendingLog[]>();
+  for (const op of ops) {
+    let list = byHabit.get(op.habit);
+    if (!list) {
+      list = [];
+      byHabit.set(op.habit, list);
+    }
+    list.push(op);
+  }
+  let changed = false;
+  const next = base.map((h) => {
+    const list = byHabit.get(h.id);
+    if (!list) return h;
+    let current = h;
+    for (const op of list) {
+      if (!current.logOps?.[op.id]) {
+        current = change(current, op.day, op.delta) as T;
+        changed = true;
+      }
+    }
+    return current;
+  });
+  return changed ? next : base;
 }
 const running = new Map<string, Promise<void>>();
 export function flush(

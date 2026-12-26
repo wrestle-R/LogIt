@@ -25,6 +25,12 @@ test("legacy dates stay unique", () => {
   assert.equal(total({ completions: ["2026-11-14", "2026-11-14"] }), 1);
 });
 
+test("negative daily counts stay clamped to zero", () => {
+  const habit = { dailyCounts: { "2026-11-14": -3 }, completions: [] };
+  assert.equal(count(habit, "2026-11-14"), 0);
+  assert.equal(count(change(habit, "2026-11-14", -1), "2026-11-14"), 0);
+});
+
 test("three logs in a Monday to Sunday week count even on the same day", () => {
   const habit = { goal: { period: "weekly", target: 3 }, dailyCounts: { "2026-11-22": 4, "2026-11-23": 3 } };
   assert.deepEqual(goalProgress(habit, "2026-11-29"), { start: "2026-11-23", logged: 3, target: 3, period: "weekly" });
