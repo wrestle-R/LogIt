@@ -71,10 +71,22 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Definition, Hint, names, palette, type Goal, type Habit } from "./dashboard-shared";
-import { StatisticsRequestTracker } from "@/lib/statistics-request";
+import { StatisticsRequestTracker, createCachedLoader } from "@/lib/statistics-request";
 
-const loadStatistics = () => import("@/components/statistics");
 type StatisticsViewComponent = typeof import("@/components/statistics").Statistics;
+const statisticsLoader = createCachedLoader<StatisticsViewComponent>(() =>
+  import("@/components/statistics").then((m) => m.Statistics),
+);
+const loadStatistics = () => statisticsLoader.load();
+type TotalableHabit = { completions: string[]; dailyCounts?: Record<string, number> };
+const habitTotalCache = new WeakMap<TotalableHabit, number>();
+const getCachedTotal = (habit: TotalableHabit): number => {
+  const cached = habitTotalCache.get(habit);
+  if (cached !== undefined) return cached;
+  const value = total(habit);
+  habitTotalCache.set(habit, value);
+  return value;
+};
 const Introduction = dynamic(() => import("@/components/introduction").then((m) => ({ default: m.Introduction })), { ssr: false });
 const Wrapped = dynamic(() => import("@/components/wrapped-entry").then((m) => ({ default: m.Wrapped })), { ssr: false });
 
@@ -622,7 +634,7 @@ const SortableActivity = memo(function SortableActivity({
       todayCount,
       currentStreak,
       bestStreak: Math.max(habit.longestStreak || 0, currentStreak),
-      totalLogs: total(habit),
+      totalLogs: getCachedTotal(habit),
       progress: goalProgress(habit, today),
     };
   }, [habit, today]);
@@ -741,15 +753,21 @@ export function SignedInDashboard({
   }, [statisticsIdentity, statisticsRequest]);
 
   function requestStatistics() {
-    setStatsOpen(true);
     setStatsLoadError(false);
-    if (StatisticsView) return;
+    const ready = StatisticsView ?? statisticsLoader.get();
+    if (ready) {
+      if (!StatisticsView) setStatisticsView(() => ready);
+      setStatsLoading(false);
+      setStatsOpen(true);
+      return;
+    }
+    setStatsOpen(true);
     const requestId = statisticsRequest.begin();
     setStatsLoading(true);
     void loadStatistics().then(
-      (module) => {
+      (component) => {
         if (!statisticsRequest.isCurrent(requestId)) return;
-        setStatisticsView(() => module.Statistics);
+        setStatisticsView(() => component);
         setStatsLoading(false);
       },
       () => {
@@ -1232,7 +1250,7 @@ export function SignedInDashboard({
     <TooltipProvider>
       {statsOpen && (
         StatisticsView ? (
-          <StatisticsView habits={habits} palette={palette} onBack={closeStatistics} />
+          <StatisticsView key={statisticsIdentity} habits={habits} palette={palette} getTotal={getCachedTotal} onBack={closeStatistics} />
         ) : (
           <main className="shell stats-page" aria-busy={statsLoading}>
             <Button size="sm" variant="ghost" onClick={closeStatistics}>Activities</Button>
@@ -1322,6 +1340,7 @@ export function SignedInDashboard({
             <Button
               ref={statsTrigger}
               variant="outline"
+              onPointerDown={() => void loadStatistics().catch(() => {})}
               onMouseEnter={() => void loadStatistics().catch(() => {})}
               onFocus={() => void loadStatistics().catch(() => {})}
               onClick={requestStatistics}

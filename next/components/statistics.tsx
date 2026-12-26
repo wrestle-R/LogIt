@@ -9,7 +9,17 @@ type Activity = { id: string; name: string; color?: number; completions: string[
 const formatDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const dateLabel = (day: string) => formatDate.format(new Date(day + "T00:00:00Z"));
 
-export function Statistics({ habits, palette, onBack }: { habits: Activity[]; palette: string[]; onBack: () => void }) {
+export function Statistics({
+  habits,
+  palette,
+  onBack,
+  getTotal = total,
+}: {
+  habits: Activity[];
+  palette: string[];
+  onBack: () => void;
+  getTotal?: (habit: Activity) => number;
+}) {
   const [range, setRange] = useState(28);
   const [activity, setActivity] = useState("");
   const selected = useMemo(
@@ -33,10 +43,37 @@ export function Statistics({ habits, palette, onBack }: { habits: Activity[]; pa
     }
     return { counts: totals, perActivityInRange: byId };
   }, [range, selected, start]);
+  const totalById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of habits) map.set(item.id, getTotal(item));
+    return map;
+  }, [habits, getTotal]);
   const step = range === 7 ? 1 : 7;
-  const bars = Array.from({ length: range / step }, (_, i) =>
-    counts.slice(i * step, (i + 1) * step).reduce((sum, value) => sum + value, 0),
-  );
+  const { bars, barLabels, maxBar, chartAriaLabel, startLabel, todayLabel } = useMemo(() => {
+    const barCount = range / step;
+    const values = new Array<number>(barCount);
+    const labels = new Array<string>(barCount);
+    const ariaParts = new Array<string>(barCount);
+    let max = 0;
+    for (let i = 0; i < barCount; i++) {
+      let sum = 0;
+      const offset = i * step;
+      for (let j = 0; j < step; j++) sum += counts[offset + j];
+      values[i] = sum;
+      if (sum > max) max = sum;
+      const label = `${dateLabel(shiftDay(start, offset))}: ${sum} logs`;
+      labels[i] = label;
+      ariaParts[i] = label;
+    }
+    return {
+      bars: values,
+      barLabels: labels,
+      maxBar: max,
+      chartAriaLabel: ariaParts.join(", "),
+      startLabel: dateLabel(start),
+      todayLabel: dateLabel(today),
+    };
+  }, [counts, range, start, step, today]);
   const logs = counts.reduce((sum, value) => sum + value, 0);
   const activeDays = counts.filter(Boolean).length;
   const best = Math.max(0, ...counts);
@@ -64,13 +101,13 @@ export function Statistics({ habits, palette, onBack }: { habits: Activity[]; pa
         <h2>Activity over time</h2>
         <p>{step === 1 ? "Logs by day" : "Logs by week"}</p>
         {logs ? <>
-          <div className="stats-columns" role="img" aria-label={bars.map((value, i) => `${dateLabel(shiftDay(start, i * step))}: ${value} logs`).join(", ")}
+          <div className="stats-columns" role="img" aria-label={chartAriaLabel}
             style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))` }}>
-            {bars.map((value, i) => <div key={i} title={`${dateLabel(shiftDay(start, i * step))}: ${value} logs`}>
-              <span>{value}</span><i style={{ height: Math.max(2, value * 112 / Math.max(...bars)), background: value ? color : "var(--border)" }} />
+            {bars.map((value, i) => <div key={i} title={barLabels[i]}>
+              <span>{value}</span><i style={{ height: Math.max(2, value * 112 / (maxBar || 1)), background: value ? color : "var(--border)" }} />
             </div>)}
           </div>
-          <p className="logit-chart-range"><span>{dateLabel(start)}</span><span>{dateLabel(today)}</span></p>
+          <p className="logit-chart-range"><span>{startLabel}</span><span>{todayLabel}</span></p>
         </> : <p className="stats-empty">Your next log will show up here.</p>}
       </section>
       <section className="stats-breakdown">
@@ -80,7 +117,7 @@ export function Statistics({ habits, palette, onBack }: { habits: Activity[]; pa
           const goal = goalProgress(item, today);
           return <div key={item.id} className="stats-activity">
             <i style={{background: palette[item.color || 0]}} aria-hidden />
-            <div><h3>{item.name}</h3><p>{total(item)} all time{goal && ` · ${goal.logged} of ${goal.target} ${goal.period === "weekly" ? "this week" : "today"}`}</p></div>
+            <div><h3>{item.name}</h3><p>{totalById.get(item.id) ?? 0} all time{goal && ` · ${goal.logged} of ${goal.target} ${goal.period === "weekly" ? "this week" : "today"}`}</p></div>
             <strong>{inRange}<small> logs</small></strong>
           </div>;
         })}
