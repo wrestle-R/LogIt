@@ -53,6 +53,8 @@ export default function Dashboard() {
       if (!active) return;
       cleanup = onAuthStateChanged(auth, (u) => {
         if (u) {
+          // Start the signed-in dashboard bundle as soon as Auth resolves, before React renders it.
+          void import("./dashboard-signed-in");
           // Warm Firestore in parallel with the signed-in dashboard chunk.
           void import("@/lib/firebase-db");
           setAuthOpen(false);
