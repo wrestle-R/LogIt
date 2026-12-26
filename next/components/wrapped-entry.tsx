@@ -5,7 +5,7 @@ import { Dialog } from "radix-ui";
 import { ArrowRight } from "lucide-react";
 import type { WrappedStory } from "./wrapped";
 import { hasWrappedData, releasedWrappedYear, wrappedReplayYear } from "@/lib/wrapped-access";
-import styles from "./wrapped.module.css";
+import styles from "./wrapped-entry.module.css";
 
 type Props = Parameters<typeof WrappedStory>[0];
 const viewedInSession = new Set<string>();
