@@ -71,6 +71,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Definition, Hint, names, palette, type Goal, type Habit } from "./dashboard-shared";
+import { StatisticsRequestTracker } from "@/lib/statistics-request";
 
 const loadStatistics = () => import("@/components/statistics");
 type StatisticsViewComponent = typeof import("@/components/statistics").Statistics;
@@ -721,29 +722,38 @@ export function SignedInDashboard({
   const [StatisticsView, setStatisticsView] = useState<StatisticsViewComponent | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsLoadError, setStatsLoadError] = useState(false);
-  const statisticsRequest = useRef(0);
+  const [statisticsRequest] = useState(() => new StatisticsRequestTracker());
+  const statisticsIdentity = `${demo ? "demo" : user?.uid ?? "guest"}`;
+  const previousStatisticsIdentity = useRef(statisticsIdentity);
   const [introductionOwner, setIntroductionOwner] = useState<string | null>(null);
   const introductionKey = user ? "logit-introduction:" + user.uid : null;
   useLayoutEffect(() => {
+    if (previousStatisticsIdentity.current !== statisticsIdentity) {
+      previousStatisticsIdentity.current = statisticsIdentity;
+      statisticsRequest.invalidate();
+      setStatsOpen(false);
+      setStatsLoading(false);
+      setStatsLoadError(false);
+    }
     return () => {
-      statisticsRequest.current++;
+      statisticsRequest.invalidate();
     };
-  }, [user?.uid, demo]);
+  }, [statisticsIdentity, statisticsRequest]);
 
   function requestStatistics() {
     setStatsOpen(true);
     setStatsLoadError(false);
     if (StatisticsView) return;
-    const requestId = ++statisticsRequest.current;
+    const requestId = statisticsRequest.begin();
     setStatsLoading(true);
     void loadStatistics().then(
       (module) => {
-        if (statisticsRequest.current !== requestId) return;
+        if (!statisticsRequest.isCurrent(requestId)) return;
         setStatisticsView(() => module.Statistics);
         setStatsLoading(false);
       },
       () => {
-        if (statisticsRequest.current !== requestId) return;
+        if (!statisticsRequest.isCurrent(requestId)) return;
         setStatsLoading(false);
         setStatsLoadError(true);
       },
@@ -751,7 +761,7 @@ export function SignedInDashboard({
   }
 
   function closeStatistics() {
-    statisticsRequest.current++;
+    statisticsRequest.invalidate();
     setStatsLoading(false);
     setStatsOpen(false);
     requestAnimationFrame(() => statsTrigger.current?.focus());

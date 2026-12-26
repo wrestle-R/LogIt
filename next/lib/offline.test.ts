@@ -107,8 +107,10 @@ test("projection keeps the base references when no operation needs applying", ()
   assert.equal(project(base, queued("a")), base);
 });
 test("projection applies queued completion and undo without duplicates", () => {
-  enqueue("a", "h", "2026-11-14", 1);
-  enqueue("a", "h", "2026-11-14", -1);
+  const completion = enqueue("a", "h", "2026-11-14", 1, "completion");
+  const undo = enqueue("a", "h", "2026-11-14", -1, "undo");
+  localStorage.setItem(`logit-op:a:${completion.id}`, JSON.stringify({ ...completion, createdAt: 1 }));
+  localStorage.setItem(`logit-op:a:${undo.id}`, JSON.stringify({ ...undo, createdAt: 2 }));
   const h = {
     id: "h",
     completions: [] as string[],
