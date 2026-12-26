@@ -8,18 +8,23 @@ import { Plus, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AndroidDownload } from "@/components/android-download";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Definition, Hint } from "./dashboard-shared";
+import { Definition, Hint, type Habit } from "./dashboard-shared";
 
 const SignInDialog = dynamic(
   () => import("./sign-in-dialog").then((m) => ({ default: m.SignInDialog })),
   { ssr: false },
 );
 
+// Start restoring auth while the guest shell hydrates.
+const loadAuth = () => Promise.all([import("@/lib/firebase-auth"), import("firebase/auth")]);
+if (typeof window !== "undefined") void loadAuth().catch(() => {});
+
 // This tab's previous session can warm the code, but only Firebase can show it.
 const dashboardHint = "logit-warm-dashboard";
 if (typeof window !== "undefined") {
   try {
     if (sessionStorage.getItem(dashboardHint)) {
+      void import("./watch-habits").catch(() => {});
       void import("./dashboard-signed-in").catch(() => {});
     }
   } catch { /* Storage may be disabled. */ }
@@ -27,20 +32,54 @@ if (typeof window !== "undefined") {
 
 type DashboardModule = typeof import("./dashboard-signed-in");
 
-function SignedInDashboard(props: React.ComponentProps<DashboardModule["SignedInDashboard"]>) {
+type DashboardProps = Pick<React.ComponentProps<DashboardModule["SignedInDashboard"]>,
+  "user" | "demo" | "dark" | "onToggleDark" | "onLeaveDemo">;
+
+function SignedInDashboard(props: DashboardProps) {
   const [dashboard, setDashboard] = useState<DashboardModule | null>(null);
   const [failed, setFailed] = useState(false);
+  const [baseHabits, setHabits] = useState<Habit[]>([]);
+  const [loaded, setLoaded] = useState(props.demo);
+  const [syncError, setSyncError] = useState("");
+  const uid = props.demo ? undefined : props.user?.uid;
 
   useEffect(() => {
     let active = true;
-    void import("./dashboard-signed-in").then(
-      (loaded) => { if (active) setDashboard(loaded); },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, []);
+    let unsubscribe: (() => void) | undefined;
+    async function start() {
+      // Start the only live query before downloading and mounting the controls.
+      if (uid) {
+        const { watchHabits } = await import("./watch-habits");
+        if (!active) return;
+        unsubscribe = watchHabits(uid, setHabits, setLoaded, setSyncError);
+      }
+      const view = await import("./dashboard-signed-in");
+      if (active) setDashboard(view);
+    }
+    void start().catch(() => {
+      if (!active) return;
+      unsubscribe?.();
+      unsubscribe = undefined;
+      setFailed(true);
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [uid]);
 
-  if (dashboard) return <dashboard.SignedInDashboard {...props} />;
+  if (dashboard) {
+    return (
+      <dashboard.SignedInDashboard
+        {...props}
+        baseHabits={baseHabits}
+        setHabits={setHabits}
+        loaded={loaded}
+        syncError={syncError}
+        setSyncError={setSyncError}
+      />
+    );
+  }
   return (
     <main className="shell">
       {failed ? (
@@ -71,10 +110,7 @@ export default function Dashboard() {
   useEffect(() => {
     let active = true;
     let cleanup: (() => void) | undefined;
-    void Promise.all([
-      import("@/lib/firebase-auth"),
-      import("firebase/auth"),
-    ]).then(([{ auth }, { onAuthStateChanged }]) => {
+    void loadAuth().then(([{ auth }, { onAuthStateChanged }]) => {
       if (!active) return;
       cleanup = onAuthStateChanged(auth, (u) => {
         try {
@@ -140,6 +176,7 @@ export default function Dashboard() {
   if (user || demo) {
     return (
       <SignedInDashboard
+        key={demo ? "demo" : `user:${user?.uid}`}
         user={user}
         demo={demo}
         dark={dark}

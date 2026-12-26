@@ -8,12 +8,9 @@ import {
   addDoc,
   collection,
   doc,
-  onSnapshot,
-  query,
   runTransaction,
   serverTimestamp,
   updateDoc,
-  where,
   writeBatch,
 } from "firebase/firestore";
 import { Plus, GripVertical, Moon, Sun } from "lucide-react";
@@ -696,12 +693,22 @@ export function SignedInDashboard({
   dark,
   onToggleDark,
   onLeaveDemo,
+  baseHabits,
+  setHabits,
+  loaded,
+  syncError,
+  setSyncError,
 }: {
   user: User | null;
   demo: boolean;
   dark: boolean;
   onToggleDark: () => void;
   onLeaveDemo: () => void;
+  baseHabits: Habit[];
+  setHabits: React.Dispatch<React.SetStateAction<Habit[]>>;
+  loaded: boolean;
+  syncError: string;
+  setSyncError: (message: string) => void;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 7 } }),
@@ -709,15 +716,12 @@ export function SignedInDashboard({
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
-  const [baseHabits, setHabits] = useState<Habit[]>([]),
-    [loaded, setLoaded] = useState(false),
-    [weeks, setWeeks] = useState("52"),
+  const [weeks, setWeeks] = useState("52"),
     [gradient, setGradient] = useState(false),
     [adding, setAdding] = useState(false),
     [name, setName] = useState(""),
     [confirm, setConfirm] = useState<Habit | null>(null),
-    [busy, setBusy] = useState(false),
-    [syncError, setSyncError] = useState("");
+    [busy, setBusy] = useState(false);
 
   const [logDay, setLogDay] = useState("");
   const [today, setToday] = useState(() => dayKey());
@@ -846,7 +850,11 @@ export function SignedInDashboard({
     openGoal(habit);
   }, []);
 
-  const [pending, setPending] = useState<PendingLog[]>([]);
+  // A persistent snapshot can arrive before this view mounts. Project queued edits
+  // on that first render as well as on later snapshots.
+  const [pending, setPending] = useState<PendingLog[]>(() =>
+    loaded && user && !demo ? queued(user.uid) : [],
+  );
   const actionLock = useRef(false);
   const habits = useMemo(() => {
     const projected = demo ? baseHabits : project(baseHabits, pending);
@@ -884,7 +892,6 @@ export function SignedInDashboard({
     };
   }, []);
   useEffect(() => {
-    setHabits([]);
     setPending([]);
     setHistory({ undo: {}, redo: {} });
     setHidden(new Set(user ? deleting.current.get(user.uid) : undefined));
@@ -942,58 +949,6 @@ export function SignedInDashboard({
       window.removeEventListener("storage", run);
     };
   }, [user]);
-  useEffect(() => {
-    if (demo) {
-      setLoaded(true);
-      return;
-    }
-    if (!user) {
-      setHabits([]);
-      setLoaded(true);
-      return;
-    }
-    setLoaded(false);
-    return onSnapshot(
-      query(collection(db, "habits"), where("userId", "==", user.uid)),
-      (snapshot) => {
-        setHabits((prev) => {
-          if (prev.length === 0) {
-            return snapshot.docs
-              .map((d) => ({ ...d.data(), id: d.id }) as Habit)
-              .sort((a, b) => (a.order || 0) - (b.order || 0));
-          }
-          const changes = snapshot.docChanges();
-          if (changes.length === 0 && snapshot.docs.length === prev.length) {
-            return prev;
-          }
-          const changedIds = new Set<string>();
-          for (const c of changes) {
-            if (c.type === "added" || c.type === "modified") changedIds.add(c.doc.id);
-          }
-          const prevById = new Map(prev.map((h) => [h.id, h]));
-          const next = snapshot.docs
-            .map((d) => {
-              if (!changedIds.has(d.id)) {
-                const existing = prevById.get(d.id);
-                if (existing) return existing;
-              }
-              return { ...d.data(), id: d.id } as Habit;
-            })
-            .sort((a, b) => (a.order || 0) - (b.order || 0));
-          if (next.length === prev.length && next.every((h, i) => h === prev[i])) {
-            return prev;
-          }
-          return next;
-        });
-        setLoaded(true);
-        setSyncError("");
-      },
-      (error) => {
-        setLoaded(true);
-        setSyncError(error.message);
-      },
-    );
-  }, [user, demo]);
   useEffect(() => {
     if (demo) localStorage.setItem("logit-demo", JSON.stringify(baseHabits));
   }, [baseHabits, demo]);
