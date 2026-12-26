@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import { Plus, Moon, Sun } from "lucide-react";
@@ -10,10 +9,7 @@ import { AndroidDownload } from "@/components/android-download";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Definition, Hint, type Habit } from "./dashboard-shared";
 
-const SignInDialog = dynamic(
-  () => import("./sign-in-dialog").then((m) => ({ default: m.SignInDialog })),
-  { ssr: false },
-);
+type SignInDialogComponent = typeof import("./sign-in-dialog").SignInDialog;
 
 // Start restoring auth while the guest shell hydrates.
 const loadAuth = () => Promise.all([import("@/lib/firebase-auth"), import("firebase/auth")]);
@@ -97,6 +93,17 @@ export default function Dashboard() {
   const [authChecked, setAuthChecked] = useState(false);
   const [dark, setDark] = useState(true);
   const [authOpen, setAuthOpen] = useState(false);
+  const [SignInDialog, setSignInDialog] = useState<SignInDialogComponent | null>(null);
+  const [dialogFailed, setDialogFailed] = useState(false);
+
+  function prepareSignIn() {
+    if (SignInDialog) return;
+    setDialogFailed(false);
+    void import("./sign-in-dialog").then(
+      (module) => setSignInDialog(() => module.SignInDialog),
+      () => setDialogFailed(true),
+    );
+  }
 
   useEffect(() => {
     const theme = localStorage.getItem("logit-theme");
@@ -217,7 +224,9 @@ export default function Dashboard() {
           </div>
           <Button
             data-intro="add"
-            onClick={() => setAuthOpen(true)}
+            onPointerEnter={prepareSignIn}
+            onFocus={prepareSignIn}
+            onClick={() => { prepareSignIn(); setAuthOpen(true); }}
           >
             <Plus data-icon="inline-start" />
             Add activity
@@ -230,7 +239,13 @@ export default function Dashboard() {
             <p>No activities yet. Add an activity to get started.</p>
           </section>
         )}
-        {authOpen && <SignInDialog open={authOpen} onOpenChange={setAuthOpen} />}
+        {authOpen && (SignInDialog ? (
+          <SignInDialog open onOpenChange={setAuthOpen} />
+        ) : dialogFailed ? (
+          <p role="alert">Couldn’t load sign-in. <button onClick={prepareSignIn}>Try again</button></p>
+        ) : (
+          <p role="status">Loading sign-in…</p>
+        ))}
         <p className="bottom-note">One day at a time.</p>
       </main>
     </TooltipProvider>
