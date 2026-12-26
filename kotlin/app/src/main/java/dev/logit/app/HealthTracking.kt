@@ -129,23 +129,40 @@ internal object HealthTracking {
         else -> "${key(owner, metric)}:reading"
     }
 
+    private data class RawEntry<T>(val raw: String?, val value: T)
+    private data class ReadingEntry(val raw: String?, val day: String, val zoneId: String, val amount: Long)
+    private val ruleCache = java.util.concurrent.ConcurrentHashMap<String, RawEntry<HealthRule?>>()
+    private val readingCache = java.util.concurrent.ConcurrentHashMap<String, ReadingEntry?>()
+
     fun todayValue(owner: String, metric: HealthMetric): Long? {
         if (lastGrants?.let { metric.permission !in it } == true) return null
-        val raw = Store.prefs.getString(readingKey(owner, metric), null) ?: return null
-        return runCatching {
+        val pref = readingKey(owner, metric)
+        val raw = Store.prefs.getString(pref, null) ?: return null
+        val today = Dates.today()
+        val zoneId = Dates.zone.id
+        val cached = readingCache[pref]
+        if (cached != null && (cached.raw === raw || cached.raw == raw)) {
+            return cached.amount.takeIf { cached.day == today && cached.zoneId == zoneId }
+        }
+        val parsed = runCatching {
             val value = JSONObject(raw)
-            value.getLong("amount").takeIf {
-                value.getString("day") == Dates.today() && value.getString("zone") == Dates.zone.id
-            }
+            ReadingEntry(raw, value.getString("day"), value.getString("zone"), value.getLong("amount"))
         }.getOrNull()
+        if (parsed != null) readingCache[pref] = parsed else readingCache.remove(pref)
+        return parsed?.amount?.takeIf { parsed.day == today && parsed.zoneId == zoneId }
     }
 
     fun rule(owner: String, metric: HealthMetric): HealthRule? {
-        val raw = Store.prefs.getString(key(owner, metric), null) ?: return null
-        return runCatching {
-            val value = JSONObject(raw)
-            HealthRule(value.getString("activity"), value.getInt("target"), LocalDate.parse(value.getString("since")))
+        val pref = key(owner, metric)
+        val raw = Store.prefs.getString(pref, null)
+        val cached = ruleCache[pref]
+        if (cached != null && (cached.raw === raw || cached.raw == raw)) return cached.value
+        val value = if (raw == null) null else runCatching {
+            val obj = JSONObject(raw)
+            HealthRule(obj.getString("activity"), obj.getInt("target"), LocalDate.parse(obj.getString("since")))
         }.getOrNull()
+        ruleCache[pref] = RawEntry(raw, value)
+        return value
     }
 
     fun saveRule(owner: String, metric: HealthMetric, rule: HealthRule?) {

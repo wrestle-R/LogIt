@@ -82,10 +82,30 @@ internal object PhoneTracking {
         JSONArray(Store.prefs.getString(key(owner, suffix), "[]").orEmpty())
     }.getOrDefault(JSONArray())
 
-    fun sleep(owner: String): SleepTracking? {
-        val value = json(owner, "sleep")
+    private data class RawEntry<T>(val raw: String?, val value: T)
+    private val sleepCache = java.util.concurrent.ConcurrentHashMap<String, RawEntry<SleepTracking?>>()
+    private val appRulesCache = java.util.concurrent.ConcurrentHashMap<String, RawEntry<List<AppLogRule>>>()
+    private val limitsCache = java.util.concurrent.ConcurrentHashMap<String, RawEntry<List<ScreenLimit>>>()
+
+    private fun <T> cachedJson(
+        cache: java.util.concurrent.ConcurrentHashMap<String, RawEntry<T>>,
+        owner: String,
+        suffix: String,
+        parse: (String?) -> T,
+    ): T {
+        val prefKey = key(owner, suffix)
+        val raw = Store.prefs.getString(prefKey, null)
+        val entry = cache[prefKey]
+        if (entry != null && (entry.raw === raw || entry.raw == raw)) return entry.value
+        val value = parse(raw)
+        cache[prefKey] = RawEntry(raw, value)
+        return value
+    }
+
+    fun sleep(owner: String): SleepTracking? = cachedJson(sleepCache, owner, "sleep") { raw ->
+        val value = runCatching { JSONObject(raw.orEmpty()) }.getOrDefault(JSONObject())
         val habit = value.optString("activity")
-        return habit.takeIf(String::isNotBlank)?.let {
+        habit.takeIf(String::isNotBlank)?.let {
             SleepTracking(
                 it, SleepSchedule(
                     runCatching { LocalTime.parse(value.optString("bedtime")) }.getOrDefault(LocalTime.of(23, 0)),
@@ -124,9 +144,9 @@ internal object PhoneTracking {
         Widgets.refresh(Store.context)
     }
 
-    fun appRules(owner: String): List<AppLogRule> {
-        val array = array(owner, "app-rules")
-        return (0 until array.length()).mapNotNull { index ->
+    fun appRules(owner: String): List<AppLogRule> = cachedJson(appRulesCache, owner, "app-rules") { raw ->
+        val array = runCatching { JSONArray(raw.orEmpty()) }.getOrDefault(JSONArray())
+        (0 until array.length()).mapNotNull { index ->
             val value = array.optJSONObject(index) ?: return@mapNotNull null
             AppLogRule(value.getString("activity"), UsageApp(value.getString("app"), value.getString("label")),
                 value.getInt("minutes"), value.getLong("since"))
@@ -144,9 +164,9 @@ internal object PhoneTracking {
         Widgets.refresh(Store.context)
     }
 
-    fun limits(owner: String): List<ScreenLimit> {
-        val array = array(owner, "limits")
-        return (0 until array.length()).mapNotNull { index ->
+    fun limits(owner: String): List<ScreenLimit> = cachedJson(limitsCache, owner, "limits") { raw ->
+        val array = runCatching { JSONArray(raw.orEmpty()) }.getOrDefault(JSONArray())
+        (0 until array.length()).mapNotNull { index ->
             val value = array.optJSONObject(index) ?: return@mapNotNull null
             val apps = value.getJSONArray("apps")
             ScreenLimit(value.getString("id"), value.getString("name"),

@@ -32,6 +32,11 @@ class MainActivity : Activity() {
     private var resumed = false
     private var healthJob: Job? = null
 
+    private companion object {
+        val headerDateFormat: java.time.format.DateTimeFormatter =
+            java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM")
+    }
+
     override fun onCreate(state: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(state)
@@ -44,7 +49,7 @@ class MainActivity : Activity() {
             if (resumed) checkHealth()
         } }
         Store.error = { message -> runOnUiThread { toast(message) } }
-        Store.listen()
+        Store.listen(notify = false)
         render()
         routeLog()
     }
@@ -65,7 +70,6 @@ class MainActivity : Activity() {
                 checkHealth()
             }
         }
-        render()
     }
 
     override fun onPause() {
@@ -209,6 +213,9 @@ class MainActivity : Activity() {
             root.addView(loginView(authBusy, authError) { signIn() })
             return
         }
+        val today = Dates.todayDate()
+        val todayKey = today.toString()
+        val habits = Store.habits
         val section = row()
         section.setPadding(0, dp(10), 0, dp(8))
         val heading =
@@ -217,9 +224,8 @@ class MainActivity : Activity() {
                 addView(label("Your activities", 21f).apply { typeface = Theme.semibold })
                 addView(
                     label(
-                        java.time.LocalDate.parse(Dates.today())
-                            .format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM")) +
-                            " · ${Store.habits.size} ${if(Store.habits.size==1)"activity"else"activities"}",
+                        today.format(headerDateFormat) +
+                            " · ${habits.size} ${if (habits.size == 1) "activity" else "activities"}",
                         12f,
                         Theme.muted,
                     )
@@ -235,10 +241,10 @@ class MainActivity : Activity() {
         addButton.contentDescription = "Add activity"
         section.addView(addButton, LinearLayout.LayoutParams(-2, -2))
         root.addView(section)
-        val wrappedYear = releasedWrappedYear(java.time.LocalDate.parse(Dates.today()))
+        val wrappedYear = releasedWrappedYear(today)
         val wrappedOwner = Store.trackingOwner() ?: "demo"
         val wrappedSeen = getSharedPreferences("wrapped", MODE_PRIVATE).getBoolean("seen:$wrappedOwner:$wrappedYear", false)
-        if (!wrappedSeen && hasWrappedData(Store.habits, wrappedYear)) root.addView(row().apply {
+        if (!wrappedSeen && hasWrappedData(habits, wrappedYear, today)) root.addView(row().apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = Theme.shape(WrappedPrint.orange, dp(12).toFloat())
             isFocusable = true
@@ -304,16 +310,17 @@ class MainActivity : Activity() {
             marginEnd = dp(8)
         })
         tools.addView(historyAction("Redo", redo, Store::redoLast), LinearLayout.LayoutParams(dp(64), dp(44)))
-        if (Store.habits.isNotEmpty()) root.addView(tools)
-        if (OfflineLogQueue.pendingCount() > 0)
+        val pendingCount = OfflineLogQueue.pendingCount()
+        if (habits.isNotEmpty()) root.addView(tools)
+        if (pendingCount > 0)
             root.addView(
                 label(
-                    "${OfflineLogQueue.pendingCount()} logs saved on this device · waiting to sync",
+                    "$pendingCount logs saved on this device · waiting to sync",
                     12f,
                     Theme.muted,
                 )
             )
-        if (Store.habits.isEmpty()) {
+        if (habits.isEmpty()) {
             addButton.visibility = View.GONE
             val emptyCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -333,9 +340,10 @@ class MainActivity : Activity() {
         var firstActivityOptions: View? = null
         var firstGraph: View? = null
         val owner = Store.trackingOwner()
-        val habits = Store.habits
+        val habitIds = habits.map(Habit::id)
+        val habitIdSet = habitIds.toSet()
         val order = pendingOrder?.takeIf { (account, ids) ->
-            account == owner && ids.toSet() == habits.mapTo(mutableSetOf(), Habit::id) && ids != habits.map(Habit::id)
+            account == owner && ids.toSet() == habitIdSet && ids != habitIds
         }?.second
         if (order == null) pendingOrder = null
         val byId = habits.associateBy(Habit::id)
@@ -367,13 +375,14 @@ class MainActivity : Activity() {
         val usageAllowed = if (appRules.isNotEmpty() || limits.isNotEmpty()) AndroidUsage.allowed(this) else false
         val usageEnabled = owner?.let(PhoneTracking::automaticEnabled) == true
         val sleepId = owner?.let(PhoneTracking::sleep)?.activityId
+        val yesterdayKey = today.minusDays(1).toString()
         (order?.map(byId::getValue) ?: habits).forEach { h ->
             val automated = h.id in automatedActivities
             val rules = appRules[h.id].orEmpty()
             val openedOnly = h.id in openOnlyActivities
-            val today = LocalDate.parse(Dates.today())
-            val completedToday = h.count(today.toString()) > 0
-            val goals = owner?.let { h.healthGoals(it, today.toString()) }.orEmpty()
+            val todayCount = h.count(todayKey)
+            val completedToday = todayCount > 0
+            val goals = owner?.let { h.healthGoals(it, todayKey) }.orEmpty()
             val needsUsage = rules.isNotEmpty() || h.id in limits
             val appRule = rules.singleOrNull()
             val status = when {
@@ -390,7 +399,7 @@ class MainActivity : Activity() {
                 else -> null
             }
             val subtitle = when {
-                !automated -> h.goalLabel(today) ?: "${h.count(today.toString())} today"
+                !automated -> h.goalLabel(today) ?: "$todayCount today"
                 openedOnly && completedToday -> "Opened today"
                 else -> null
             }
@@ -416,7 +425,7 @@ class MainActivity : Activity() {
                 )
                 card.setOnClickListener { openTracking("sleep", h.id) }
                 card.setOnLongClickListener {
-                    editSleepNight(owner, h.id, LocalDate.parse(Dates.today()))
+                    editSleepNight(owner, h.id, Dates.todayDate())
                     true
                 }
                 card.accessibilityDelegate = object : View.AccessibilityDelegate() {
@@ -480,7 +489,7 @@ class MainActivity : Activity() {
                 HeatmapView(this, h, historyWeeks, binary = automated).apply {
                     if (firstGraph == null) firstGraph = this
                     contentDescription = if (automated) "${h.name} history"
-                    else "${h.name} history, ${h.count(today.toString())} today, ${h.count(today.minusDays(1).toString())} yesterday"
+                    else "${h.name} history, $todayCount today, ${h.count(yesterdayKey)} yesterday"
                     if (isSleep) {
                         // Let the card handle taps and holds over the entire graph.
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -797,7 +806,7 @@ class MainActivity : Activity() {
                 add("Tracking" to { openTracking("tracking") })
                 add("Widgets" to { openDetails("widgets") })
                 add("Statistics" to { openDetails("statistics") })
-                val replayYear = wrappedReplayYear(Store.habits, LocalDate.parse(Dates.today()))
+                val replayYear = wrappedReplayYear(Store.habits, Dates.todayDate())
                 if (replayYear != null) add("Replay $replayYear Wrapped" to {
                     startActivity(Intent(this@MainActivity, WrappedActivity::class.java).putExtra("wrappedYear", replayYear))
                 })

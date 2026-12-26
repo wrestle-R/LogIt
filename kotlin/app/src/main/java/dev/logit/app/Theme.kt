@@ -81,18 +81,19 @@ object Theme {
     private val texture by lazy {
         BitmapFactory.decodeResource(Store.context.resources, R.drawable.t3_background)
     }
+    private val lightTextureFilter = ColorMatrixColorFilter(floatArrayOf(
+        -.8f, 0f, 0f, 0f, 254f,
+        0f, -.8f, 0f, 0f, 253f,
+        0f, 0f, -.8f, 0f, 251f,
+        0f, 0f, 0f, 1f, 0f,
+    ))
 
     fun dashboardBackground() = BitmapDrawable(Store.context.resources, texture).apply {
         setTileModeXY(Shader.TileMode.MIRROR, Shader.TileMode.MIRROR)
         isFilterBitmap = true
         if (light()) {
             // Use the charcoal texture's grain to shade a warm paper surface.
-            colorFilter = ColorMatrixColorFilter(floatArrayOf(
-                -.8f, 0f, 0f, 0f, 254f,
-                0f, -.8f, 0f, 0f, 253f,
-                0f, 0f, -.8f, 0f, 251f,
-                0f, 0f, 0f, 1f, 0f,
-            ))
+            colorFilter = lightTextureFilter
         }
     }
 
@@ -132,27 +133,37 @@ object Theme {
         val radius = 2f * density
         val layout = HeatmapLayout.fit(w, density, weeks)
         val visibleWeeks = layout.weeks
-        val today = LocalDate.parse(Dates.today())
+        val today = Dates.todayDate()
+        val startDay = today.monday().minusWeeks((visibleWeeks - 1).toLong())
+        val base = if (light) Color.rgb(228, 228, 231) else Color.rgb(39, 39, 42)
+        val baseR = Color.red(base)
+        val baseG = Color.green(base)
+        val baseB = Color.blue(base)
         val accent = colors[h.color.coerceIn(colors.indices)]
-        for (i in 0 until visibleWeeks * 7) {
-            val day = today.monday().minusWeeks((visibleWeeks - 1).toLong()).plusDays(i.toLong())
-            if (day > today) continue
+        val accentR = Color.red(accent)
+        val accentG = Color.green(accent)
+        val accentB = Color.blue(accent)
+        val step = cell + gap
+        val inset = if (center) layout.leftInset else 0f
+        var day = startDay
+        val totalDays = visibleWeeks * 7
+        for (i in 0 until totalDays) {
+            if (day > today) break
             val n = h.count(day.toString())
-            val base = if (light) Color.rgb(228, 228, 231) else Color.rgb(39, 39, 42)
-            val f = when {
-                n == 0L -> 0f
-                binary -> 1f
-                else -> minOf(1f, .25f + n * .18f)
-            }
-            paint.color =
+            paint.color = if (n == 0L) {
+                base
+            } else {
+                val f = if (binary) 1f else minOf(1f, .25f + n * .18f)
                 Color.rgb(
-                    (Color.red(base) * (1 - f) + Color.red(accent) * f).toInt(),
-                    (Color.green(base) * (1 - f) + Color.green(accent) * f).toInt(),
-                    (Color.blue(base) * (1 - f) + Color.blue(accent) * f).toInt(),
+                    (baseR * (1 - f) + accentR * f).toInt(),
+                    (baseG * (1 - f) + accentG * f).toInt(),
+                    (baseB * (1 - f) + accentB * f).toInt(),
                 )
-            val x = i / 7 * (cell + gap) + if (center) layout.leftInset else 0f
-            val y = i % 7 * (cell + gap)
+            }
+            val x = i / 7 * step + inset
+            val y = i % 7 * step
             canvas.drawRoundRect(x, y, x + cell, y + cell, radius, radius, paint)
+            day = day.plusDays(1)
         }
         return bitmap
     }

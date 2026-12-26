@@ -118,8 +118,11 @@ object AppUpdates {
         return Lookup(Release(tag, json.optString("body").take(1600), expected, bytes, digest))
     }
 
-    private fun installedVersion(context: Context): String =
+    @Volatile private var cachedInstalledVersion: String? = null
+
+    private fun installedVersion(context: Context): String = cachedInstalledVersion ?:
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+            .also { cachedInstalledVersion = it }
 
     internal fun checkForNotification(context: Context): Boolean = try {
         val installed = installedVersion(context)

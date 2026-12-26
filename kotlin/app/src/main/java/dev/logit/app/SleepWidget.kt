@@ -17,6 +17,9 @@ import java.time.format.DateTimeFormatter
 
 class SleepWidget : BaseWidget() {
     companion object {
+        private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
+        private val baseTimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
+
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             manager.getAppWidgetIds(ComponentName(context, SleepWidget::class.java))
@@ -54,14 +57,22 @@ class SleepWidget : BaseWidget() {
             return bitmap
         }
 
-        fun render(context: Context, id: Int, width: Int, height: Int, owner: String?, config: org.json.JSONObject): RemoteViews {
+        fun render(
+            context: Context,
+            id: Int,
+            width: Int,
+            height: Int,
+            owner: String?,
+            config: org.json.JSONObject,
+            habits: List<Habit>? = null,
+        ): RemoteViews {
             val longest = config.optBoolean("longest")
             val light = config.optString("theme").let { if (it.isEmpty() || it == "app") Theme.light() else it == "light" }
             val muted = if (light) 0xff52525b.toInt() else 0xffb5b6be.toInt()
             val foreground = if (light) 0xff18181b.toInt() else 0xfffafafa.toInt()
             val sleep = owner?.let(PhoneTracking::sleep)
-            val habit = owner?.let(Store::habitsFor)?.find { it.id == sleep?.activityId }
-            val today = LocalDate.parse(Dates.today())
+            val habit = (habits ?: owner?.let(Store::habitsFor).orEmpty()).find { it.id == sleep?.activityId }
+            val today = Dates.todayDate()
             val dates = (6L downTo 0L).map(today::minusDays)
             val records = dates.map { date ->
                 if (owner == null || habit == null) null
@@ -84,7 +95,6 @@ class SleepWidget : BaseWidget() {
             // Launchers have different row heights. Reserve details for a wider widget
             // or a height that uses more than a typical single row of this screen.
             val detailHeight = maxOf(86 * fontScale, configuration.screenHeightDp * 0.17f)
-            val dateFormat = DateTimeFormatter.ofPattern("d MMM")
             val goal = if (longest) sleep?.uninterruptedGoal else sleep?.goalMinutes
             val date = dates.getOrNull(latest)
             val metric = if (longest) "Longest stretch" else "Sleep"
@@ -95,7 +105,7 @@ class SleepWidget : BaseWidget() {
                 recordedMinutes == null -> "No entry yet"
                 else -> formatUsageMinutes(recordedMinutes)
             }
-            val timeFormat = DateTimeFormatter.ofPattern("h:mm a").withZone(Dates.zone)
+            val timeFormat = baseTimeFormat.withZone(Dates.zone)
             val goalLabel = goal?.let { "${formatUsageMinutes(it)} goal" }
             val interval = records.getOrNull(latest)?.let { night ->
                 when {

@@ -30,6 +30,25 @@ sealed interface LogSyncResult {
 }
 
 object OfflineLogQueue {
+    private data class RawEntry<T>(val raw: String?, val value: T)
+
+    private val pendingCache = HashMap<String, RawEntry<List<LogOp>>>()
+    private val undoCache = HashMap<String, RawEntry<List<LogOp>>>()
+    private val redoCache = HashMap<String, RawEntry<List<LogOp>>>()
+
+    private fun readCached(
+        cache: HashMap<String, RawEntry<List<LogOp>>>,
+        key: String,
+        raw: String?,
+        parse: (String?) -> List<LogOp>,
+    ): List<LogOp> {
+        val cached = cache[key]
+        if (cached != null && (cached.raw === raw || cached.raw == raw)) return cached.value
+        val parsed = parse(raw)
+        cache[key] = RawEntry(raw, parsed)
+        return parsed
+    }
+
     fun withCount(h: Habit, day: String, count: Long): Habit = h.copy(
         counts = h.counts + (day to count),
         completions = if (count > 0) (h.completions + day).distinct() else h.completions - day,
@@ -57,8 +76,12 @@ object OfflineLogQueue {
         )
     }
 
-    fun project(base: List<Habit>, ops: List<LogOp>): List<Habit> = base.map { h ->
-        ops.filter { it.habit == h.id }.fold(h, ::applyToHabit)
+    fun project(base: List<Habit>, ops: List<LogOp>): List<Habit> {
+        if (ops.isEmpty()) return base
+        val byHabit = ops.groupBy(LogOp::habit)
+        return base.map { h ->
+            byHabit[h.id]?.fold(h, ::applyToHabit) ?: h
+        }
     }
 
     fun reversal(history: List<LogOp>, expectedId: String): LogOp {
@@ -72,18 +95,22 @@ object OfflineLogQueue {
 
     @Synchronized
     fun operations(owner: String): List<LogOp> {
-        val a = JSONArray(Store.prefs.getString("pending_$owner", "[]") ?: "[]")
-        return (0 until a.length()).map {
-            val o = a.getJSONObject(it)
-            LogOp(
-                o.getString("id"),
-                owner,
-                o.getString("habit"),
-                o.getString("day"),
-                o.getInt("delta"),
-                o.optBoolean("automatic"),
-                if (o.has("reversesAutomatic")) o.getString("reversesAutomatic") else null,
-            )
+        val key = "pending_$owner"
+        val raw = Store.prefs.getString(key, "[]")
+        return readCached(pendingCache, key, raw) { text ->
+            val a = JSONArray(text ?: "[]")
+            (0 until a.length()).map {
+                val o = a.getJSONObject(it)
+                LogOp(
+                    o.getString("id"),
+                    owner,
+                    o.getString("habit"),
+                    o.getString("day"),
+                    o.getInt("delta"),
+                    o.optBoolean("automatic"),
+                    if (o.has("reversesAutomatic")) o.getString("reversesAutomatic") else null,
+                )
+            }
         }
     }
 
@@ -104,14 +131,20 @@ object OfflineLogQueue {
                 .put("day", it.day)
                 .put("automatic", it.automatic)
         })
+        val pendingRaw = pending.toString()
+        val historyRaw = encodeHistory(history).toString()
+        val redoRaw = encodeHistory(redo).toString()
         check(
             Store.prefs.edit()
-                .putString("pending_$owner", pending.toString())
-                .putString("undo_history_$owner", encodeHistory(history).toString())
-                .putString("redo_history_$owner", encodeHistory(redo).toString())
+                .putString("pending_$owner", pendingRaw)
+                .putString("undo_history_$owner", historyRaw)
+                .putString("redo_history_$owner", redoRaw)
                 .remove("last_log_$owner")
                 .commit()
         ) { "Local storage unavailable" }
+        pendingCache["pending_$owner"] = RawEntry(pendingRaw, ops)
+        undoCache["undo_history_$owner"] = RawEntry(historyRaw, history)
+        redoCache["redo_history_$owner"] = RawEntry(redoRaw, redo)
     }
 
     @Synchronized
@@ -152,16 +185,22 @@ object OfflineLogQueue {
 
     @Synchronized
     fun undoHistory(owner: String): List<LogOp> {
-        val stored = Store.prefs.getString("undo_history_$owner", null)
+        val key = "undo_history_$owner"
+        val stored = Store.prefs.getString(key, null)
+        if (stored != null) {
+            return readCached(undoCache, key, stored) { decodeHistory(owner, JSONArray(it ?: "[]")) }
+        }
         val legacy = Store.prefs.getString("last_log_$owner", null)
-        val a = if (stored != null) JSONArray(stored)
-                else if (legacy != null) JSONArray().put(JSONObject(legacy)) else JSONArray()
+        val a = if (legacy != null) JSONArray().put(JSONObject(legacy)) else JSONArray()
         return decodeHistory(owner, a)
     }
 
     @Synchronized
-    fun redoHistory(owner: String): List<LogOp> =
-        decodeHistory(owner, JSONArray(Store.prefs.getString("redo_history_$owner", "[]") ?: "[]"))
+    fun redoHistory(owner: String): List<LogOp> {
+        val key = "redo_history_$owner"
+        val raw = Store.prefs.getString(key, "[]")
+        return readCached(redoCache, key, raw) { decodeHistory(owner, JSONArray(it ?: "[]")) }
+    }
 
     private fun decodeHistory(owner: String, a: JSONArray) = (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)

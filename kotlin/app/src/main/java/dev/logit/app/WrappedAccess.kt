@@ -4,13 +4,25 @@ import java.time.LocalDate
 
 internal fun releasedWrappedYear(today: LocalDate) = today.year - if (today < LocalDate.of(today.year, 12, 25)) 1 else 0
 
+private fun yearPrefix(key: String): Int? {
+    if (key.length != 10 || key[4] != '-') return null
+    var year = 0
+    for (i in 0 until 4) {
+        val digit = key[i] - '0'
+        if (digit !in 0..9) return null
+        year = year * 10 + digit
+    }
+    return year
+}
+
 internal fun hasWrappedData(
     habits: List<Habit>,
     year: Int,
     today: LocalDate = LocalDate.now(),
     now: Long = System.currentTimeMillis(),
 ): Boolean {
-    fun valid(day: String) = day.startsWith("$year-") && wrappedRecordDay(day, today) != null
+    val prefix = "$year-"
+    fun valid(day: String) = day.startsWith(prefix) && wrappedRecordDay(day, today) != null
     if (habits.any { habit -> habit.completions.any(::valid) || habit.counts.any { (day, count) -> count > 0 && valid(day) } }) return true
     return wrappedSleepNights(habits, today, now).any { it.day.year == year }
 }
@@ -18,24 +30,32 @@ internal fun hasWrappedData(
 internal fun wrappedReplayYear(habits: List<Habit>, today: LocalDate, now: Long = System.currentTimeMillis()): Int? {
     val released = releasedWrappedYear(today)
     var newest: Int? = null
-    fun consider(year: Int) {
+    fun considerKey(key: String) {
+        val prefix = yearPrefix(key) ?: return
+        if (prefix <= (newest ?: 0) || prefix > released) return
+        val year = wrappedRecordDay(key, today)?.year ?: return
         if (year > (newest ?: 0) && year <= released) newest = year
     }
     for (habit in habits) {
-        habit.completions.forEach { wrappedRecordDay(it, today)?.year?.let(::consider) }
+        habit.completions.forEach(::considerKey)
         habit.counts.forEach { (day, count) ->
-            if (count > 0) wrappedRecordDay(day, today)?.year?.let(::consider)
+            if (count > 0) considerKey(day)
         }
     }
     if (newest == released) return newest
-    wrappedSleepNights(habits, today, now).forEach { consider(it.day.year) }
+    wrappedSleepNights(habits, today, now).forEach { night ->
+        val year = night.day.year
+        if (year > (newest ?: 0) && year <= released) newest = year
+    }
     return newest
 }
 
-internal fun wrappedRecordDay(key: String, today: LocalDate): LocalDate? =
-    runCatching { LocalDate.parse(key) }.getOrNull()?.takeIf {
-        key.length == 10 && it.toString() == key && it <= today
+internal fun wrappedRecordDay(key: String, today: LocalDate): LocalDate? {
+    if (key.length != 10) return null
+    return runCatching { LocalDate.parse(key) }.getOrNull()?.takeIf {
+        it.toString() == key && it <= today
     }
+}
 
 internal data class WrappedNight(val day: LocalDate, val summary: SleepSummary) {
     val duration get() = summary.duration

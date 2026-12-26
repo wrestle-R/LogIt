@@ -103,10 +103,32 @@ object Widgets {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
+    private class RenderData(
+        val activities: Map<String, Habit>,
+        val automated: Set<String>,
+        val openOnly: Set<String>,
+        val healthAccessNeeded: Set<String>,
+        val today: String,
+    ) {
+        companion object {
+            fun load(owner: String?): RenderData = RenderData(
+                activities = owner?.let(Store::habitsFor).orEmpty().associateBy { it.id },
+                automated = owner?.let(PhoneTracking::automatedActivities).orEmpty(),
+                openOnly = owner?.let(PhoneTracking::openOnlyActivities).orEmpty(),
+                healthAccessNeeded = owner?.let(HealthTracking::activitiesNeedingAccess).orEmpty(),
+                today = Dates.today(),
+            )
+        }
+    }
+
     @Synchronized fun update(c: Context, m: AppWidgetManager, id: Int) {
         val info = m.getAppWidgetInfo(id) ?: return
         val owner = Store.trackingOwner()
         val options = m.getAppWidgetOptions(id)
+        val config = configFor(id, owner)
+        val isSleep = info.provider.className == SleepWidget::class.java.name
+        val data = if (isSleep) null else RenderData.load(owner)
+        val sleepHabits = if (isSleep) owner?.let(Store::habitsFor).orEmpty() else emptyList()
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             val sizes =
                 options
@@ -118,19 +140,18 @@ object Widgets {
                     ?.take(4)
             if (!sizes.isNullOrEmpty()) {
                 val views = RemoteViews(sizes.associateWith { size ->
-                    create(c, info, id, size.width.toInt(), size.height.toInt(), owner)
+                    create(c, info, id, size.width.toInt(), size.height.toInt(), owner, config, data, sleepHabits)
                 })
                 if (Store.trackingOwner() == owner) m.updateAppWidget(id, views)
                 return
             }
         }
-        val sleep = info.provider.className == SleepWidget::class.java.name
-        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, if (sleep) 144 else 300)
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, if (sleep) 72 else 180)
+        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, if (isSleep) 144 else 300)
+        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, if (isSleep) 72 else 180)
         val portrait = create(c, info, id, width,
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height), owner)
-        val views = if (!sleep) portrait else RemoteViews(create(c, info, id,
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width), height, owner), portrait)
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height), owner, config, data, sleepHabits)
+        val views = if (!isSleep) portrait else RemoteViews(create(c, info, id,
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width), height, owner, config, data, sleepHabits), portrait)
         if (Store.trackingOwner() == owner) m.updateAppWidget(id, views)
     }
 
@@ -141,6 +162,9 @@ object Widgets {
         requestedWidth: Int,
         requestedHeight: Int,
         owner: String?,
+        config: org.json.JSONObject,
+        data: RenderData?,
+        sleepHabits: List<Habit>,
     ): RemoteViews {
         val provider = info.provider.shortClassName
         val kind = when {
@@ -149,7 +173,7 @@ object Widgets {
             provider.endsWith("LogGraphWidget") -> "log"
             else -> "graph"
         }
-        return render(c, kind, id, requestedWidth, requestedHeight, owner, configFor(id, owner))
+        return render(c, kind, id, requestedWidth, requestedHeight, owner, config, data, sleepHabits)
     }
 
     fun preview(
@@ -162,15 +186,19 @@ object Widgets {
     private fun render(
         c: Context, kind: String, id: Int, requestedWidth: Int, requestedHeight: Int,
         owner: String?, config: org.json.JSONObject,
+        preloaded: RenderData? = null,
+        sleepHabits: List<Habit>? = null,
     ): RemoteViews {
-        if (kind == "sleep") return SleepWidget.render(c, id, requestedWidth, requestedHeight, owner, config)
+        if (kind == "sleep") return SleepWidget.render(c, id, requestedWidth, requestedHeight, owner, config, sleepHabits)
         val quick = kind == "quick"
         val log = kind == "log"
         val interactive = id != AppWidgetManager.INVALID_APPWIDGET_ID
-        val activities = owner?.let(Store::habitsFor).orEmpty().associateBy { it.id }
-        val automated = owner?.let(PhoneTracking::automatedActivities).orEmpty()
-        val openOnly = owner?.let(PhoneTracking::openOnlyActivities).orEmpty()
-        val healthAccessNeeded = owner?.let(HealthTracking::activitiesNeedingAccess).orEmpty()
+        val data = preloaded ?: RenderData.load(owner)
+        val activities = data.activities
+        val automated = data.automated
+        val openOnly = data.openOnly
+        val healthAccessNeeded = data.healthAccessNeeded
+        val today = data.today
         val hs = selectedIds(config).distinct().mapNotNull(activities::get)
         val light = if (config.optString("theme") == "app") Theme.light() else config.optString("theme") == "light"
         val fg = if (light) 0xff18181b.toInt() else 0xfffafafa.toInt()
@@ -268,11 +296,11 @@ object Widgets {
                     needsHealthAccess -> "Access needed"
                     automatic -> owner?.let { h.trackedTodayLabels(it, compact = true) }?.firstOrNull()
                         ?: when {
-                            h.count(Dates.today()) == 0L -> "Auto tracking"
+                            h.count(today) == 0L -> "Auto tracking"
                             h.id in openOnly -> "Opened today"
                             else -> "Done today"
                         }
-                    else -> "${h.count(Dates.today())} today"
+                    else -> "${h.count(today)} today"
                 })
                 row.setTextColor(R.id.title, fg)
                 row.setTextColor(R.id.count, muted)

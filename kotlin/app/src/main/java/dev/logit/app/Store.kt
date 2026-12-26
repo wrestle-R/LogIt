@@ -39,14 +39,36 @@ data class Habit(
     val sleepSummaries: Map<String, SleepSummary> = emptyMap(),
     val skippedAutomaticOps: Set<String> = emptySet(),
 ) {
-    fun count(day: String) = maxOf(counts[day] ?: 0, if (completions.contains(day)) 1L else 0L)
+    private val completionSet: Set<String>? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (completions.size > 8) completions.toHashSet() else null
+    }
 
-    fun total() = (completions.toSet() + counts.keys).sumOf { count(it) }
+    fun count(day: String): Long {
+        val completed = completionSet?.contains(day) ?: completions.contains(day)
+        return maxOf(counts[day] ?: 0L, if (completed) 1L else 0L)
+    }
+
+    fun total(): Long {
+        var sum = 0L
+        for ((_, value) in counts) if (value > 0L) sum += value
+        if (completions.isEmpty()) return sum
+        val cached = completionSet
+        if (cached != null) {
+            for (day in cached) if ((counts[day] ?: 0L) <= 0L) sum += 1L
+        } else {
+            val seen = HashSet<String>(completions.size * 2)
+            for (day in completions) {
+                if (seen.add(day) && (counts[day] ?: 0L) <= 0L) sum += 1L
+            }
+        }
+        return sum
+    }
 }
 
 object Dates {
     val zone: ZoneId get() = ZoneId.systemDefault()
-    fun today(): String = LocalDate.now(zone).toString()
+    fun todayDate(): LocalDate = LocalDate.now(zone)
+    fun today(): String = todayDate().toString()
 
     fun startOfDay(day: LocalDate, zone: ZoneId): Instant = day.atStartOfDay(zone).toInstant()
 
@@ -279,12 +301,12 @@ object Store {
         listen()
     }
 
-    fun listen() {
+    fun listen(notify: Boolean = true) {
         listener?.remove()
         val generation = ++listenerGeneration
         val owner = trackingOwner()
-        loadCache(owner)
-        notifyChanged()
+        if (cache.owner != owner) loadCache(owner)
+        if (notify) notifyChanged()
         if (owner != null && owner != DEMO) {
             listener = FirebaseFirestore.getInstance().collection("habits")
                 .whereEqualTo("userId", owner)
