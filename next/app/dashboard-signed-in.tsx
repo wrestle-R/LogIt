@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { signOut, type User } from "firebase/auth";
 import {
   addDoc,
@@ -156,16 +156,19 @@ function cellCount(
   return Math.max(0, n, completionSet?.has(key) ? 1 : 0);
 }
 
+const colorLabels = names.map((name, i) => (
+  <Fragment key={name}>
+    <span className="swatch" style={{ background: palette[i] }} />
+    {name}
+  </Fragment>
+));
+
 const colorSelectContent = (
   <SelectContent>
     <SelectGroup>
-      {names.map((n, i) => (
-        <SelectItem key={n} value={String(i)}>
-          <span
-            className="swatch"
-            style={{ background: palette[i] }}
-          />
-          {n}
+      {colorLabels.map((label, i) => (
+        <SelectItem key={names[i]} value={String(i)}>
+          {label}
         </SelectItem>
       ))}
     </SelectGroup>
@@ -520,6 +523,9 @@ const ActivityFooter = memo(function ActivityFooter({
   onMoveHistory: (habit: Habit, direction: "undo" | "redo") => void;
   onColor: (habit: Habit, value: string) => void;
 }) {
+  // Radix mounts closed options in a fragment. Focus prepares them for typeahead.
+  const [colorOptionsReady, setColorOptionsReady] = useState(false);
+  const color = habit.color || 0;
   return (
     <footer>
       <div className="toolbar">
@@ -535,16 +541,18 @@ const ActivityFooter = memo(function ActivityFooter({
       <div className="activity-details">
         <p className="activity-stats"><span>Current: {currentStreak} days</span><span>Best: {bestStreak} days</span><span>Total: {totalLogs} logs</span></p>
         <Select
-          value={String(habit.color || 0)}
+          value={String(color)}
+          onOpenChange={() => setColorOptionsReady(true)}
           onValueChange={(v) => onColor(habit, v)}
         >
           <SelectTrigger
+            onFocus={() => setColorOptionsReady(true)}
             aria-label={`Colour for ${habit.name}`}
             className="w-32"
           >
-            <SelectValue />
+            <SelectValue>{colorLabels[color]}</SelectValue>
           </SelectTrigger>
-          {colorSelectContent}
+          {colorOptionsReady && colorSelectContent}
         </Select>
       </div>
     </footer>
