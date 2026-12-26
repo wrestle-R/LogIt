@@ -73,8 +73,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { Definition, Hint, names, palette, type Goal, type Habit } from "./dashboard-shared";
 
 const loadStatistics = () => import("@/components/statistics");
+type StatisticsViewComponent = typeof import("@/components/statistics").Statistics;
 const Introduction = dynamic(() => import("@/components/introduction").then((m) => ({ default: m.Introduction })), { ssr: false });
-const Statistics = dynamic(() => loadStatistics().then((m) => ({ default: m.Statistics })), { ssr: false });
 const Wrapped = dynamic(() => import("@/components/wrapped-entry").then((m) => ({ default: m.Wrapped })), { ssr: false });
 
 function msUntilNextMinuteOrMidnight() {
@@ -718,8 +718,45 @@ export function SignedInDashboard({
   const [period, setPeriod] = useState<"none" | Goal["period"]>("none");
   const [target, setTarget] = useState("1");
   const [statsOpen, setStatsOpen] = useState(false);
+  const [StatisticsView, setStatisticsView] = useState<StatisticsViewComponent | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsLoadError, setStatsLoadError] = useState(false);
+  const statisticsRequest = useRef(0);
   const [introductionOwner, setIntroductionOwner] = useState<string | null>(null);
   const introductionKey = user ? "logit-introduction:" + user.uid : null;
+  useLayoutEffect(() => {
+    return () => {
+      statisticsRequest.current++;
+    };
+  }, [user?.uid, demo]);
+
+  function requestStatistics() {
+    setStatsOpen(true);
+    setStatsLoadError(false);
+    if (StatisticsView) return;
+    const requestId = ++statisticsRequest.current;
+    setStatsLoading(true);
+    void loadStatistics().then(
+      (module) => {
+        if (statisticsRequest.current !== requestId) return;
+        setStatisticsView(() => module.Statistics);
+        setStatsLoading(false);
+      },
+      () => {
+        if (statisticsRequest.current !== requestId) return;
+        setStatsLoading(false);
+        setStatsLoadError(true);
+      },
+    );
+  }
+
+  function closeStatistics() {
+    statisticsRequest.current++;
+    setStatsLoading(false);
+    setStatsOpen(false);
+    requestAnimationFrame(() => statsTrigger.current?.focus());
+  }
+
   useEffect(() => {
     if (!loaded) return;
     const id = window.setTimeout(() => void loadStatistics().catch(() => {}), 1500);
@@ -1184,14 +1221,17 @@ export function SignedInDashboard({
   return (
     <TooltipProvider>
       {statsOpen && (
-        <Statistics
-          habits={habits}
-          palette={palette}
-          onBack={() => {
-            setStatsOpen(false);
-            requestAnimationFrame(() => statsTrigger.current?.focus());
-          }}
-        />
+        StatisticsView ? (
+          <StatisticsView habits={habits} palette={palette} onBack={closeStatistics} />
+        ) : (
+          <main className="shell stats-page" aria-busy={statsLoading}>
+            <Button size="sm" variant="ghost" onClick={closeStatistics}>Activities</Button>
+            <p role={statsLoadError ? "alert" : "status"}>
+              {statsLoadError ? "Couldn’t load statistics." : "Loading statistics…"}
+            </p>
+            {statsLoadError && <Button variant="outline" onClick={requestStatistics}>Try again</Button>}
+          </main>
+        )
       )}
       <main className="shell" hidden={statsOpen}>
         <header>
@@ -1274,7 +1314,7 @@ export function SignedInDashboard({
               variant="outline"
               onMouseEnter={() => void loadStatistics().catch(() => {})}
               onFocus={() => void loadStatistics().catch(() => {})}
-              onClick={() => setStatsOpen(true)}
+              onClick={requestStatistics}
             >
               View statistics
             </Button>
