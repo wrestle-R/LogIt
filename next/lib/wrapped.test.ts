@@ -302,3 +302,42 @@ test("recaps share leap days across activities but keep streaks within their yea
   assert.equal(wrapped.recap(2025).logs, 1);
   assert.deepEqual(wrapped.recap(2024), recap);
 });
+
+test("single-pass Wrapped summaries ignore inherited keys and keep earliest ties across sources", () => {
+  const dailyCounts = Object.create({ "2025-01-05": 99 }) as Record<string, number>;
+  dailyCounts["2025-01-02"] = 2;
+  dailyCounts["2025-01-03"] = 2;
+  const night = (day: string, hours: number, extra?: { edited?: boolean; healthConnect?: boolean; breaks?: number[] }) => {
+    const wakeTime = Date.parse(`${day}T07:00:00Z`);
+    return { bedtime: wakeTime - hours * 3_600_000, wakeTime, ...extra };
+  };
+  const recap = prepareWrapped([
+    { id: "b", name: "Beta", dailyCounts },
+    { id: "a", name: "Alpha", dailyCounts: { "2025-01-02": 1, "2025-01-03": 1 } },
+    { id: "c", name: "Gamma", sleepSummaries: {
+      "2025-01-04": night("2025-01-04", 9, { edited: true }),
+      "2025-01-03": night("2025-01-03", 5, { healthConnect: true }),
+      "2025-01-02": night("2025-01-02", 9),
+      "2025-01-01": night("2025-01-01", 5),
+    } },
+  ], "2026-01-02").recap(2025);
+  assert.equal(recap.logs, 6);
+  assert.deepEqual(recap.busiestDay, { day: "2025-01-02", logs: 3, ties: 2 });
+  assert.deepEqual(recap.activityStreak, { name: "Alpha", start: "2025-01-02", end: "2025-01-03", days: 2 });
+  assert.equal(recap.leadersTied, 1);
+  assert.deepEqual(recap.sleep?.longest, { day: "2025-01-02", minutes: 540, ties: 2 });
+  assert.deepEqual(recap.sleep?.shortest, { day: "2025-01-01", minutes: 300, ties: 2 });
+  assert.deepEqual(recap.sleep?.uninterrupted, { day: "2025-01-02", minutes: 540, ties: 2 });
+  assert.equal(recap.sleep?.estimated, 2);
+  assert.equal(recap.sleep?.imported, 1);
+  assert.equal(recap.sleep?.edited, 1);
+});
+
+test("weekday totals include leap day and omit today from a partial week", () => {
+  const activity = { id: "a", name: "Walk", completions: ["2024-02-26", "2024-02-29", "2024-03-05"] };
+  const report = prepareWrapped([activity], "2024-03-05").recap(2024).weekdays!;
+  assert.equal(report.days, 8);
+  assert.equal(report.quiet, 6);
+  assert.deepEqual(report.weekdays.map(row => row.dates), [2, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(report.weekdays.map(row => row.quiet), [1, 1, 1, 0, 1, 1, 1]);
+});

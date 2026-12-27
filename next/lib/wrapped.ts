@@ -28,12 +28,75 @@ function activityDays(activity: Pick<Activity, "completions" | "dailyCounts">, i
   return days;
 }
 
-function longestStreak(days: Iterable<string>, dayNumber: (day: string) => number) {
+type SleepNight = ReturnType<typeof sleepNights>[number];
+
+function summarizeSleep(inYear: readonly SleepNight[]) {
+  if (inYear.length === 0) return null;
+  // The chart needs chronological order. It also gives the earliest night
+  // precedence whenever two nights tie for a record.
+  const sorted = [...inYear].sort((a, b) => compareText(a.day, b.day));
+  let shortest = sorted[0];
+  let shortestTies = 0;
+  let longest = sorted[0];
+  let longestTies = 0;
+  let uninterrupted = sorted[0];
+  let uninterruptedTies = 0;
+  let splitNights = 0;
+  let durationSum = 0;
+  let estimated = 0;
+  let imported = 0;
+  let edited = 0;
+
+  for (const night of sorted) {
+    if (night.duration < shortest.duration) {
+      shortest = night;
+      shortestTies = 1;
+    } else if (night.duration === shortest.duration) {
+      shortestTies++;
+    }
+
+    if (night.duration > longest.duration) {
+      longest = night;
+      longestTies = 1;
+    } else if (night.duration === longest.duration) {
+      longestTies++;
+    }
+
+    if (night.uninterrupted > uninterrupted.uninterrupted) {
+      uninterrupted = night;
+      uninterruptedTies = 1;
+    } else if (night.uninterrupted === uninterrupted.uninterrupted) {
+      uninterruptedTies++;
+    }
+
+    if (night.duration > night.uninterrupted) splitNights++;
+    durationSum += night.duration;
+    if (night.source === 0) estimated++;
+    else if (night.source === 1) imported++;
+    else if (night.source === 2) edited++;
+  }
+
+  return {
+    nights: inYear.length,
+    shortest: { day: shortest.day, minutes: Math.round(shortest.duration / 60_000), ties: shortestTies },
+    longest: { day: longest.day, minutes: Math.round(longest.duration / 60_000), ties: longestTies },
+    uninterrupted: { day: uninterrupted.day, minutes: Math.round(uninterrupted.uninterrupted / 60_000), ties: uninterruptedTies },
+    splitNights,
+    chart: sorted.slice(-30)
+      .map(({ day, duration, uninterrupted }) => ({ day, duration, uninterrupted })),
+    averageMinutes: Math.round(durationSum / inYear.length / 60_000),
+    estimated,
+    imported,
+    edited,
+  };
+}
+
+function longestStreak(orderedDays: readonly string[], dayNumber: (day: string) => number) {
   let best: Streak | null = null;
   let start = "";
   let previous = -Infinity;
   let length = 0;
-  for (const day of [...days].sort()) {
+  for (const day of orderedDays) {
     const current = dayNumber(day);
     if (current !== previous + 1) {
       start = day;
@@ -46,19 +109,30 @@ function longestStreak(days: Iterable<string>, dayNumber: (day: string) => numbe
   return best;
 }
 
-function quietWeekdays(first: string | undefined, year: number, today: string, totals: ReadonlyMap<string, number>) {
+function quietWeekdays(
+  first: string | undefined,
+  year: number,
+  today: string,
+  totals: ReadonlyMap<string, number>,
+  dayNumber: (day: string) => number,
+) {
   if (!first) return null;
   const start = first > `${year}-01-01` ? first : `${year}-01-01`;
   const end = year < Number(today.slice(0, 4)) ? `${year}-12-31` : shiftDay(today, -1);
   if (start > end) return null;
   const weekdays = Array.from({ length: 7 }, (_, weekday) => ({ weekday, dates: 0, quiet: 0 }));
-  let days = 0;
+  // Count complete weeks and the trailing days, then subtract logged dates.
+  const firstDay = dayNumber(start);
+  const days = dayNumber(end) - firstDay + 1;
   const firstWeekday = (new Date(start + "T00:00:00Z").getUTCDay() + 6) % 7;
-  for (let day = start; day <= end; day = shiftDay(day, 1)) {
-    const weekday = weekdays[(firstWeekday + days) % 7];
-    weekday.dates++;
-    if (!totals.has(day)) weekday.quiet++;
-    days++;
+  for (let offset = 0; offset < 7; offset++) {
+    const row = weekdays[(firstWeekday + offset) % 7];
+    row.dates = Math.floor(days / 7) + Number(offset < days % 7);
+    row.quiet = row.dates;
+  }
+  for (const day of totals.keys()) {
+    if (day < start || day > end) continue;
+    weekdays[(firstWeekday + dayNumber(day) - firstDay) % 7].quiet--;
   }
   const compareRate = (a: typeof weekdays[number], b: typeof weekdays[number]) =>
     a.quiet * b.dates - b.quiet * a.dates;
@@ -124,45 +198,40 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
           totals.set(day, (totals.get(day) ?? 0) + count);
           months[Number(day.slice(5, 7)) - 1] += count;
         }
-        return [{ id, name, logs, activeDays: inYear.length, streak: longestStreak(inYear, dayNumber)! }];
+        return [{ id, name, logs, activeDays: inYear.length, streak: longestStreak([...inYear].sort(), dayNumber)! }];
       }).sort((a, b) => b.logs - a.logs || compareText(a.id, b.id));
 
-      const busiestDay = [...totals].sort(([a, aLogs], [b, bLogs]) => bLogs - aLogs || compareText(a, b))[0];
-      const activityStreak = [...leaders].sort((a, b) =>
-        b.streak.days - a.streak.days ||
-        compareText(a.streak.start, b.streak.start) ||
-        compareText(a.id, b.id)
-      )[0];
+      const orderedDays = [...totals.keys()].sort();
+      let peak: { day: string; logs: number; ties: number } | null = null;
+      for (const day of orderedDays) {
+        const logs = totals.get(day)!;
+        if (!peak || logs > peak.logs) {
+          peak = { day, logs, ties: 1 };
+        } else if (logs === peak.logs) {
+          peak.ties++;
+        }
+      }
+      const activityStreak = leaders.reduce<typeof leaders[number] | undefined>((best, leader) => {
+        if (!best) return leader;
+        const order = best.streak.days - leader.streak.days ||
+          compareText(leader.streak.start, best.streak.start) || compareText(leader.id, best.id);
+        return order < 0 ? leader : best;
+      }, undefined);
 
       const peakMonthLogs = Math.max(...months);
       const story = totals.size >= 2;
-      const streak = longestStreak(totals.keys(), dayNumber);
-      const leadersTied = leaders.filter(leader => leader.logs === leaders[0]?.logs).length;
+      const streak = longestStreak(orderedDays, dayNumber);
+      let leadersTied = 0;
+      for (const leader of leaders) {
+        if (leader.logs !== leaders[0].logs) break;
+        leadersTied++;
+      }
       const inYear = nights.filter(({ day }) => Number(day.slice(0, 4)) === year);
-      const extremeNight = (longest: boolean, key: "duration" | "uninterrupted" = "duration") => {
-        const sorted = [...inYear].sort((a, b) => (longest ? b[key] - a[key] : a[key] - b[key]) || compareText(a.day, b.day));
-        const night = sorted[0];
-        return { day: night.day, minutes: Math.round(night[key] / 60_000), ties: inYear.filter(item => item[key] === night[key]).length };
-      };
-      const sleep = inYear.length ? {
-        nights: inYear.length,
-        shortest: extremeNight(false),
-        longest: extremeNight(true),
-        uninterrupted: extremeNight(true, "uninterrupted"),
-        splitNights: inYear.filter(night => night.duration > night.uninterrupted).length,
-        chart: [...inYear].sort((a, b) => compareText(a.day, b.day)).slice(-30)
-          .map(({ day, duration, uninterrupted }) => ({ day, duration, uninterrupted })),
-        averageMinutes: Math.round(inYear.reduce((sum, night) => sum + night.duration, 0) / inYear.length / 60_000),
-        estimated: inYear.filter(night => night.source === 0).length,
-        imported: inYear.filter(night => night.source === 1).length,
-        edited: inYear.filter(night => night.source === 2).length,
-      } : null;
-      const orderedDays = [...totals.keys()].sort();
+      const sleep = summarizeSleep(inYear);
       const rows = history;
       const daysById = new Map(rows.map(row => [row.id, row.days]));
       const firstDay = orderedDays[0];
       const firstMark = story && firstDay ? { day: firstDay, names: rows.filter(row => row.days.has(firstDay)).map(row => row.name) } : null;
-      const peak = busiestDay ? { day: busiestDay[0], logs: busiestDay[1], ties: [...totals.values()].filter(logs => logs === busiestDay[1]).length } : null;
       const peakDay = peak && peak.logs > 1 && story ? {
         ...peak,
         activities: rows.flatMap(row => {
@@ -180,7 +249,7 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
         if (gap >= 7 && (!comeback || gap > comeback.days)) comeback = { start: orderedDays[i - 1], end: orderedDays[i], days: gap, logs: totals.get(orderedDays[i])!, ties: 1 };
         else if (comeback && gap === comeback.days) comeback.ties++;
       }
-      const weekdays = year <= currentYear ? quietWeekdays(first, year, today, totals) : null;
+      const weekdays = year <= currentYear ? quietWeekdays(first, year, today, totals, dayNumber) : null;
       const completedLogDays = weekdays ? weekdays.days - weekdays.quiet : 0;
       const rhythm = weekdays && weekdays.days >= 28 && completedLogDays >= 5
         ? compareRhythm(weekdays.weekdays) : null;
