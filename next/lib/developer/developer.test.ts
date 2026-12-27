@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { strFromU8, unzipSync } from "fflate";
-import { backupSchema, backupZip, planHistory } from "./backup";
+import { backupSchema, backupZip, planHistory, type HistoryRow } from "./backup";
 import { embedSchema, gallery, nextDayBoundary, publicProjection, renderSvg, sampleActivities } from "./embeds";
-import { achievementProgress, activeDates, activityStats, batchSchema, countActiveDates, increments, zone, type Activity } from "./schema";
+import { achievementProgress, activeDateCounts, activeDates, activityStats, batchSchema, countActiveDates, increments, zone, type Activity } from "./schema";
 
 test("default count and batch stay positive and only target the canonical date", () => {
   const batch = batchSchema.parse({ entries: [{ activityId: "one" }, { activityId: "one", count: 2 }] });
@@ -205,4 +205,117 @@ test("windowed embed projections match weekday, weekly, moving, running, and act
   assert.equal(stack.series.length, 2);
   assert.deepEqual(stack.series[0].points?.at(-1), { date: "2024-03-03", value: 4 });
   assert.deepEqual(stack.series[1].points?.at(-1), { date: "2024-03-03", value: 2 });
+});
+
+test("planHistory ignores object key order and undefined optionals, and flags value or archive conflicts", () => {
+  const imported = backupSchema.parse({
+    format: "logit.backup.v1",
+    history: [
+      {
+        id: "same",
+        activity: {
+          name: "Read",
+          completions: ["2026-12-01", "2026-12-02"],
+          dailyCounts: { "2026-12-01": 2, "2026-12-02": 3 },
+          goal: { period: "daily", target: 2, since: "2026-12-01" },
+          sleepSummaries: {
+            "2026-12-01": { bedtime: 1000, wakeTime: 5000, breaks: [2000, 3000], edited: true },
+          },
+        },
+      },
+      {
+        id: "changed",
+        activity: {
+          name: "Walk",
+          completions: ["2026-12-01", "2026-12-02"],
+          dailyCounts: { "2026-12-01": 1, "2026-12-02": 2 },
+        },
+      },
+      {
+        id: "archived-mismatch",
+        deletedAt: "2026-12-03T00:00:00.000Z",
+        activity: { name: "Stretch" },
+      },
+    ],
+  });
+
+  const occupied = new Map<string, { deleted: boolean; row: HistoryRow }>([
+    ["same", {
+      deleted: false,
+      row: {
+        id: "same",
+        activity: {
+          description: undefined,
+          sleepSummaries: {
+            "2026-12-01": { edited: true, breaks: [2000, 3000], wakeTime: 5000, bedtime: 1000 },
+          },
+          goal: { since: "2026-12-01", target: 2, period: "daily" },
+          dailyCounts: { "2026-12-02": 3, "2026-12-01": 2 },
+          completions: ["2026-12-01", "2026-12-02"],
+          name: "Read",
+        },
+      },
+    }],
+    ["changed", {
+      deleted: false,
+      row: {
+        id: "changed",
+        activity: {
+          name: "Walk",
+          completions: ["2026-12-01", "2026-12-02"],
+          dailyCounts: { "2026-12-01": 1, "2026-12-02": 3 },
+        },
+      },
+    }],
+    ["archived-mismatch", {
+      deleted: false,
+      row: { id: "archived-mismatch", activity: { name: "Stretch" } },
+    }],
+  ]);
+
+  assert.deepEqual(
+    planHistory(imported, occupied, "archive").map(row => row.status),
+    ["already present", "conflict", "conflict"],
+  );
+  assert.deepEqual(
+    planHistory(imported, occupied, "active").map(row => row.status),
+    ["already present", "conflict", "already present"],
+  );
+});
+
+test("backupZip exports sorted active date counts and escapes quoted CSV fields", () => {
+  const mixed = {
+    id: "mixed-1",
+    activity: {
+      name: 'Read "Deep" + Notes',
+      completions: ["2024-02-29", "2024-02-29", "2024-02-28"],
+      dailyCounts: { "2024-02-29": 4, "2024-03-01": 2, "2024-03-02": 0 },
+    },
+  };
+  const archived = {
+    id: "arch-2",
+    deletedAt: "2024-03-05T10:00:00.000Z",
+    activity: {
+      name: "Walk",
+      completions: ["2024-03-01"],
+    },
+  };
+  assert.deepEqual(activeDateCounts(mixed.activity), [
+    ["2024-02-28", 1],
+    ["2024-02-29", 4],
+    ["2024-03-01", 2],
+  ]);
+  const backup = backupSchema.parse({ format: "logit.backup.v1", history: [mixed, archived] });
+  const files = unzipSync(backupZip(backup));
+  assert.match(strFromU8(files["activities.csv"]), /"mixed-1","Read ""Deep"" \+ Notes","active"/);
+  assert.equal(
+    strFromU8(files["counts.csv"]),
+    [
+      '"activity_id","date","count","activity_status"',
+      '"mixed-1","2024-02-28","1","active"',
+      '"mixed-1","2024-02-29","4","active"',
+      '"mixed-1","2024-03-01","2","active"',
+      '"arch-2","2024-03-01","1","deleted"',
+    ].join("\r\n") + "\r\n",
+  );
 });

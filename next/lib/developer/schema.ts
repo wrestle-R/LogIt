@@ -28,17 +28,18 @@ export type Activity = {
   goal?: { period: "daily" | "weekly"; target: number; since: string } | null;
 };
 
-function forEachActiveDate(activity: Activity, visit: (day: string) => void) {
+function forEachActiveDate(activity: Activity, visit: (day: string, value: number) => void) {
   const completions = getCompletionSet(activity.completions);
-  const active = (day: string) => typeof day === "string" && z.regexes.date.test(day)
-    && countWithDates(activity, day, completions) > 0;
+  function check(day: string) {
+    if (typeof day !== "string" || !z.regexes.date.test(day)) return;
+    const value = countWithDates(activity, day, completions);
+    if (value > 0) visit(day, value);
+  }
 
   // The same date can appear in both legacy completions and daily counts.
-  if (completions) {
-    for (const day of completions) if (active(day)) visit(day);
-  }
+  if (completions) for (const day of completions) check(day);
   for (const day of Object.keys(activity.dailyCounts ?? {})) {
-    if (!completions?.has(day) && active(day)) visit(day);
+    if (!completions?.has(day)) check(day);
   }
 }
 
@@ -46,6 +47,12 @@ export function activeDates(activity: Activity) {
   const days: string[] = [];
   forEachActiveDate(activity, day => days.push(day));
   return days.sort();
+}
+
+export function activeDateCounts(activity: Activity): [string, number][] {
+  const entries: [string, number][] = [];
+  forEachActiveDate(activity, (day, value) => entries.push([day, value]));
+  return entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 export function countActiveDates(activity: Activity) {
