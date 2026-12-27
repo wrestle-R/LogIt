@@ -1006,11 +1006,12 @@ export function SignedInDashboard({
         throw new Error("Activity belongs to another account");
       if (current.logOps?.[op.id]) return;
       const next = change(current, op.day, op.delta);
+      const currentStreak = streak(next);
       tx.update(ref, {
         [`dailyCounts.${op.day}`]: count(next, op.day),
         completions: next.completions,
-        currentStreak: streak(next),
-        longestStreak: Math.max(current.longestStreak || 0, streak(next)),
+        currentStreak,
+        longestStreak: Math.max(current.longestStreak || 0, currentStreak),
         [`logOps.${op.id}`]: true,
       });
     });

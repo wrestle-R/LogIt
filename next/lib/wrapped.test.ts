@@ -288,3 +288,17 @@ test("split sleep excludes breaks, rejects invalid nights and retains the longes
   assert.equal(sleep.averageMinutes, 405);
   assert.equal(sleep.uninterrupted.minutes, 225);
 });
+
+test("recaps share leap days across activities but keep streaks within their year", () => {
+  const wrapped = prepareWrapped([
+    { id: "a", name: "Walk", completions: ["2024-03-01", "2024-02-29", "2023-12-31", "2024-01-01"] },
+    { id: "b", name: "Read", dailyCounts: { "2024-02-28": 1, "2024-02-29": 2, "2025-01-01": 1 } },
+  ], "2025-01-02");
+  const recap = wrapped.recap(2024);
+  assert.deepEqual(recap.streak, { start: "2024-02-28", end: "2024-03-01", days: 3 });
+  assert.equal(recap.dailyTotals.get("2024-02-29"), 3);
+  assert.equal(recap.weekdays?.days, 366);
+  assert.equal(wrapped.recap(2023).logs, 1);
+  assert.equal(wrapped.recap(2025).logs, 1);
+  assert.deepEqual(wrapped.recap(2024), recap);
+});

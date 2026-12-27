@@ -28,14 +28,20 @@ function activityDays(activity: Pick<Activity, "completions" | "dailyCounts">, i
   return days;
 }
 
-function longestStreak(days: Iterable<string>) {
+function longestStreak(days: Iterable<string>, dayNumber: (day: string) => number) {
   let best: Streak | null = null;
-  let run: Streak | null = null;
+  let start = "";
+  let previous = -Infinity;
+  let length = 0;
   for (const day of [...days].sort()) {
-    run = run && shiftDay(run.end, 1) === day
-      ? { start: run.start, end: day, days: run.days + 1 }
-      : { start: day, end: day, days: 1 };
-    if (!best || run.days > best.days) best = run;
+    const current = dayNumber(day);
+    if (current !== previous + 1) {
+      start = day;
+      length = 0;
+    }
+    length++;
+    if (!best || length > best.days) best = { start, end: day, days: length };
+    previous = current;
   }
   return best;
 }
@@ -47,8 +53,9 @@ function quietWeekdays(first: string | undefined, year: number, today: string, t
   if (start > end) return null;
   const weekdays = Array.from({ length: 7 }, (_, weekday) => ({ weekday, dates: 0, quiet: 0 }));
   let days = 0;
+  const firstWeekday = (new Date(start + "T00:00:00Z").getUTCDay() + 6) % 7;
   for (let day = start; day <= end; day = shiftDay(day, 1)) {
-    const weekday = weekdays[(new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7];
+    const weekday = weekdays[(firstWeekday + days) % 7];
     weekday.dates++;
     if (!totals.has(day)) weekday.quiet++;
     days++;
@@ -80,28 +87,44 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
   }
   const history = activities.map(({ id, name, ...activity }) => {
     const days = activityDays(activity, isObservedDay);
+    const byYear = new Map<number, string[]>();
     for (const day of days.keys()) {
-      years.add(Number(day.slice(0, 4)));
+      const year = Number(day.slice(0, 4));
+      const dates = byYear.get(year);
+      if (dates) dates.push(day);
+      else byYear.set(year, [day]);
+      years.add(year);
       if (!first || day < first) first = day;
     }
-    return { id, name, days };
+    return { id, name, days, byYear };
   });
 
   return {
     years: [...years].sort((a, b) => b - a),
     recap(year: number) {
+      // Activity dates are validated ISO days. Share each UTC day number
+      // across the activity streaks, the overall streak and the comeback.
+      const dayNumbers = new Map<string, number>();
+      function dayNumber(day: string) {
+        const cached = dayNumbers.get(day);
+        if (cached !== undefined) return cached;
+        const value = Date.parse(day) / 86_400_000;
+        dayNumbers.set(day, value);
+        return value;
+      }
       const totals = new Map<string, number>();
       const months = Array<number>(12).fill(0);
-      const leaders = history.flatMap(({ id, name, days }) => {
-        const inYear = [...days].filter(([day]) => Number(day.slice(0, 4)) === year);
-        if (inYear.length === 0) return [];
+      const leaders = history.flatMap(({ id, name, days, byYear }) => {
+        const inYear = byYear.get(year);
+        if (!inYear) return [];
         let logs = 0;
-        for (const [day, count] of inYear) {
+        for (const day of inYear) {
+          const count = days.get(day)!;
           logs += count;
           totals.set(day, (totals.get(day) ?? 0) + count);
           months[Number(day.slice(5, 7)) - 1] += count;
         }
-        return [{ id, name, logs, activeDays: inYear.length, streak: longestStreak(inYear.map(([day]) => day))! }];
+        return [{ id, name, logs, activeDays: inYear.length, streak: longestStreak(inYear, dayNumber)! }];
       }).sort((a, b) => b.logs - a.logs || compareText(a.id, b.id));
 
       const busiestDay = [...totals].sort(([a, aLogs], [b, bLogs]) => bLogs - aLogs || compareText(a, b))[0];
@@ -113,7 +136,7 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
 
       const peakMonthLogs = Math.max(...months);
       const story = totals.size >= 2;
-      const streak = longestStreak(totals.keys());
+      const streak = longestStreak(totals.keys(), dayNumber);
       const leadersTied = leaders.filter(leader => leader.logs === leaders[0]?.logs).length;
       const inYear = nights.filter(({ day }) => Number(day.slice(0, 4)) === year);
       const extremeNight = (longest: boolean, key: "duration" | "uninterrupted" = "duration") => {
@@ -153,7 +176,7 @@ export function prepareWrapped(activities: readonly Activity[], today: string, n
       const doubleAct = distinctTopTwo && together >= 3 ? { names: topTwo.map(item => item.name), days: together } : null;
       let comeback: { start: string; end: string; days: number; logs: number; ties: number } | null = null;
       for (let i = 1; i < orderedDays.length; i++) {
-        const gap = Math.round((Date.parse(orderedDays[i]) - Date.parse(orderedDays[i - 1])) / 86400000) - 1;
+        const gap = dayNumber(orderedDays[i]) - dayNumber(orderedDays[i - 1]) - 1;
         if (gap >= 7 && (!comeback || gap > comeback.days)) comeback = { start: orderedDays[i - 1], end: orderedDays[i], days: gap, logs: totals.get(orderedDays[i])!, ties: 1 };
         else if (comeback && gap === comeback.days) comeback.ties++;
       }
