@@ -51,6 +51,11 @@ function civilFromDays(z) {
   return [y0 + (m <= 2 ? 1 : 0), m, d];
 }
 
+function cacheCompletionSet(completions, set) {
+  const len = completions.length;
+  completionSetCache.set(completions, { len, first: completions[0], last: completions[len - 1], set });
+}
+
 export function getCompletionSet(completions) {
   if (!completions?.length) return null;
   const cached = completionSetCache.get(completions);
@@ -61,7 +66,7 @@ export function getCompletionSet(completions) {
     return cached.set;
   }
   const set = new Set(completions);
-  completionSetCache.set(completions, { len, first, last, set });
+  cacheCompletionSet(completions, set);
   return set;
 }
 
@@ -82,10 +87,14 @@ export function dayKey(date = new Date(), timeZone) {
 }
 
 export function count(habit, day) {
+  return countWithDates(habit, day);
+}
+
+function countWithDates(habit, day, dates) {
   const daily = habit.dailyCounts;
   const n = daily && Object.hasOwn(daily, day) ? Number(daily[day] || 0) : 0;
   if (n >= 1 || Number.isNaN(n)) return n;
-  const set = getCompletionSet(habit.completions);
+  const set = dates ?? getCompletionSet(habit.completions);
   return Math.max(0, n, set?.has(day) ? 1 : 0);
 }
 
@@ -110,45 +119,51 @@ export function total(habit) {
   return sum;
 }
 
-function applyChangeInPlace(habit, day, delta) {
-  const next = Math.max(0, count(habit, day) + delta);
-  const existing = habit.completions || [];
-  let completions;
-  if (next) {
-    const set = getCompletionSet(existing);
-    if (set && set.has(day) && set.size === existing.length) {
-      completions = existing;
-    } else {
-      completions = [...new Set([...existing, day])];
-    }
-  } else {
-    const set = getCompletionSet(existing);
-    if (!set || !set.has(day)) {
-      completions = existing;
-    } else {
-      completions = existing.filter((d) => d !== day);
-    }
-  }
+function applyChangeInPlace(habit, day, delta, draft) {
+  const next = Math.max(0, countWithDates(habit, day, draft) + delta);
   habit.dailyCounts[day] = next;
-  habit.completions = completions;
+  const existing = (habit.completions ??= []);
+  const dates = draft ?? getCompletionSet(existing);
+  if (next) {
+    if (!draft && dates?.has(day) && dates.size === existing.length) return;
+    draft ??= new Set(dates);
+    draft.add(day);
+  } else if (dates?.has(day)) {
+    // Undo alone must preserve duplicate legacy entries for unrelated days.
+    if (!draft && dates.size !== existing.length) {
+      habit.completions = existing.filter(d => d !== day);
+      return;
+    }
+    draft ??= new Set(dates);
+    draft.delete(day);
+  }
+  return draft;
+}
+
+function finishChanges(result, dates) {
+  if (dates) {
+    result.completions = [...dates];
+    cacheCompletionSet(result.completions, dates);
+  }
+  return result;
 }
 
 export function change(habit, day, delta) {
   const result = { ...habit, dailyCounts: { ...habit.dailyCounts } };
-  applyChangeInPlace(result, day, delta);
-  return result;
+  const dates = applyChangeInPlace(result, day, delta);
+  return finishChanges(result, dates);
 }
 
 export function projectLogs(habit, ops) {
-  // Copy the history only on the first unapplied edit. Apply the rest in
-  // order because undo stops at zero and can remove a completion.
+  // Replay in order, copying the snapshot's dates only on a membership change.
   let result = habit;
+  let dates;
   for (const op of ops) {
     if (habit.logOps?.[op.id]) continue;
-    if (result === habit) result = change(habit, op.day, op.delta);
-    else applyChangeInPlace(result, op.day, op.delta);
+    if (result === habit) result = { ...habit, dailyCounts: { ...habit.dailyCounts } };
+    dates = applyChangeInPlace(result, op.day, op.delta, dates);
   }
-  return result;
+  return finishChanges(result, dates);
 }
 
 export function streak(habit, today = dayKey()) {

@@ -191,3 +191,25 @@ test("queued edits preserve the snapshot and apply in order across days", () => 
   assert.deepEqual(habit.dailyCounts, { [day]: 2 });
   assert.deepEqual(habit.completions, [past, day]);
 });
+
+test("replaying offline edits keeps legacy dates and independent projections intact", () => {
+  const first = "2026-11-14";
+  const second = "2026-11-15";
+  const third = "2026-11-16";
+  const habit = { id: "h", completions: [first, first, second], dailyCounts: {} };
+  const edit = (day: string, delta: number) => enqueue("a", "h", day, delta);
+
+  const removed = project([habit], [edit(second, -1), edit(second, -1)])[0];
+  assert.deepEqual(removed.completions, [first, first]);
+
+  const replayed = project([habit], [
+    edit(third, 1), edit(first, -1), edit(first, -1), edit(first, 1), edit(third, -1),
+  ])[0];
+  assert.deepEqual(replayed.completions, [second, first]);
+  assert.deepEqual(replayed.dailyCounts, { [first]: 1, [third]: 0 });
+
+  const again = project([habit], [edit(second, 1), edit(first, 1)])[0];
+  assert.deepEqual(again.dailyCounts, { [first]: 2, [second]: 2 });
+  assert.deepEqual(habit.completions, [first, first, second]);
+  assert.deepEqual(removed.completions, [first, first]);
+});
