@@ -1,4 +1,4 @@
-import { change } from "./model.mjs";
+import { change, projectLogs } from "./model.mjs";
 export type PendingLog = {
   id: string;
   owner: string;
@@ -98,13 +98,8 @@ export function project<
   const next = base.map((h) => {
     const list = byHabit.get(h.id);
     if (!list) return h;
-    let current = h;
-    for (const op of list) {
-      if (!current.logOps?.[op.id]) {
-        current = change(current, op.day, op.delta) as T;
-        changed = true;
-      }
-    }
+    const current = projectLogs(h, list);
+    if (current !== h) changed = true;
     return current;
   });
   return changed ? next : base;

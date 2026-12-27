@@ -163,3 +163,31 @@ test("pending projections cannot follow a deleted activity or a different accoun
   assert.deepEqual(reconcilePending("a", [op], [], [other]), []);
   assert.deepEqual(reconcilePending("b", [op], [], [other]), []);
 });
+test("queued edits preserve the snapshot and apply in order across days", () => {
+  const day = "2026-11-14";
+  const past = "2026-11-13";
+  const habit = Object.freeze({
+    id: "h",
+    completions: Object.freeze([past, day]),
+    dailyCounts: Object.freeze({ [day]: 2 }),
+    logOps: { saved: true },
+  });
+  const other = { ...habit, id: "other" };
+  const edit = (id: string, day: string, delta: number) => ({
+    id, day, delta, owner: "a", habit: "h",
+  });
+  const edits = [
+    edit("undo", past, -1),
+    edit("saved", day, 1),
+    edit("undo-again", past, -1),
+    edit("log", day, 1),
+    edit("restore", past, 1),
+  ];
+  const [projected, untouched] = project([habit, other], edits);
+
+  assert.deepEqual(projected.dailyCounts, { [day]: 3, [past]: 1 });
+  assert.deepEqual(projected.completions, [day, past]);
+  assert.equal(untouched, other);
+  assert.deepEqual(habit.dailyCounts, { [day]: 2 });
+  assert.deepEqual(habit.completions, [past, day]);
+});

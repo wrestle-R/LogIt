@@ -110,7 +110,7 @@ export function total(habit) {
   return sum;
 }
 
-export function change(habit, day, delta) {
+function applyChangeInPlace(habit, day, delta) {
   const next = Math.max(0, count(habit, day) + delta);
   const existing = habit.completions || [];
   let completions;
@@ -129,11 +129,26 @@ export function change(habit, day, delta) {
       completions = existing.filter((d) => d !== day);
     }
   }
-  return {
-    ...habit,
-    dailyCounts: { ...habit.dailyCounts, [day]: next },
-    completions,
-  };
+  habit.dailyCounts[day] = next;
+  habit.completions = completions;
+}
+
+export function change(habit, day, delta) {
+  const result = { ...habit, dailyCounts: { ...habit.dailyCounts } };
+  applyChangeInPlace(result, day, delta);
+  return result;
+}
+
+export function projectLogs(habit, ops) {
+  // Copy the history only on the first unapplied edit. Apply the rest in
+  // order because undo stops at zero and can remove a completion.
+  let result = habit;
+  for (const op of ops) {
+    if (habit.logOps?.[op.id]) continue;
+    if (result === habit) result = change(habit, op.day, op.delta);
+    else applyChangeInPlace(result, op.day, op.delta);
+  }
+  return result;
 }
 
 export function streak(habit, today = dayKey()) {
