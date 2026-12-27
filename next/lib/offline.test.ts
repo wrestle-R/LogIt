@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { enqueue, queued, flush, project } from "./offline";
+import { enqueue, queued, flush, project, reconcilePending } from "./offline";
 class MemoryStorage {
   data = new Map<string, string>();
   get length() {
@@ -119,4 +119,47 @@ test("projection applies queued completion and undo without duplicates", () => {
   const result = project([h], queued("a"))[0];
   assert.equal(result.dailyCounts["2026-11-14"], 0);
   assert.deepEqual(result.completions, []);
+});
+test("an acknowledged log stays visible until the live activity includes it", async () => {
+  const day = "2026-11-14";
+  const op = enqueue("a", "h", day, 1);
+  const habit = { id: "h", userId: "a", dailyCounts: { [day]: 1 }, completions: [day] };
+  const pending = queued("a");
+  await flush("a", async () => {}, () => {});
+  assert.deepEqual(queued("a"), []);
+
+  const waiting = reconcilePending("a", pending, queued("a"), [habit]);
+  assert.equal(waiting, pending);
+  assert.equal(project([habit], waiting)[0].dailyCounts[day], 2);
+
+  const updated = { ...habit, dailyCounts: { [day]: 2 }, logOps: { [op.id]: true } };
+  assert.equal(project([updated], waiting)[0], updated);
+  assert.deepEqual(reconcilePending("a", waiting, [], [updated]), []);
+});
+test("new undo and redo taps stay in order as snapshots catch up", () => {
+  const day = "2026-11-14";
+  const habit = { id: "h", userId: "a", dailyCounts: { [day]: 0 }, completions: [] };
+  const log = enqueue("a", "h", day, 1);
+  const undo = enqueue("a", "h", day, -1);
+  const redo = enqueue("a", "h", day, 1);
+  const pending = reconcilePending("a", [log, undo], [undo, redo], [habit]);
+  assert.deepEqual(pending, [log, undo, redo]);
+  assert.equal(project([habit], pending)[0].dailyCounts[day], 1);
+
+  const first = { ...habit, dailyCounts: { [day]: 1 }, logOps: { [log.id]: true } };
+  const rest = reconcilePending("a", pending, [redo], [first]);
+  assert.deepEqual(rest, [undo, redo]);
+  assert.equal(project([first], rest)[0].dailyCounts[day], 1);
+
+  const last = { ...first, logOps: { [log.id]: true, [undo.id]: true, [redo.id]: true } };
+  const beforeDequeue = reconcilePending("a", rest, [redo], [last]);
+  assert.equal(project([last], beforeDequeue)[0], last);
+  assert.deepEqual(reconcilePending("a", beforeDequeue, [], [last]), []);
+});
+test("pending projections cannot follow a deleted activity or a different account", () => {
+  const op = enqueue("a", "h", "2026-11-14", 1);
+  const other = { id: "h", userId: "b" };
+  assert.deepEqual(reconcilePending("a", [op], [], []), []);
+  assert.deepEqual(reconcilePending("a", [op], [], [other]), []);
+  assert.deepEqual(reconcilePending("b", [op], [], [other]), []);
 });

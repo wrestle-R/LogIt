@@ -48,6 +48,7 @@ import { toast } from "sonner";
 import {
   enqueue,
   queued,
+  reconcilePending,
   project,
   flush,
   type PendingLog,
@@ -864,6 +865,16 @@ export function SignedInDashboard({
   const [pending, setPending] = useState<PendingLog[]>(() =>
     loaded && user && !demo ? queued(user.uid) : [],
   );
+  const latestHabits = useRef(baseHabits);
+  const refreshPending = useCallback((owner: string) => {
+    const queue = queued(owner);
+    const snapshot = latestHabits.current;
+    setPending((previous) => reconcilePending(owner, previous, queue, snapshot));
+  }, []);
+  useLayoutEffect(() => {
+    latestHabits.current = baseHabits;
+    if (pending.length && user) refreshPending(user.uid);
+  }, [baseHabits, pending.length, user, refreshPending]);
   const actionLock = useRef(false);
   const habits = useMemo(() => {
     const projected = demo ? baseHabits : project(baseHabits, pending);
@@ -933,7 +944,7 @@ export function SignedInDashboard({
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const update = () => {
-      if (live) setPending(queued(user.uid));
+      if (live) refreshPending(user.uid);
     };
     const run = () => {
       update();
@@ -957,7 +968,7 @@ export function SignedInDashboard({
       window.removeEventListener("online", run);
       window.removeEventListener("storage", run);
     };
-  }, [user]);
+  }, [user, refreshPending]);
   useEffect(() => {
     if (demo) localStorage.setItem("logit-demo", JSON.stringify(baseHabits));
   }, [baseHabits, demo]);
@@ -975,10 +986,10 @@ export function SignedInDashboard({
     if (!user) throw new Error("Sign in first");
     if (deleting.current.get(user.uid)?.has(h.id)) throw new Error("This activity is being deleted.");
     enqueue(user.uid, h.id, day, delta, operationId);
-    setPending(queued(user.uid));
+    refreshPending(user.uid);
     if (navigator.onLine)
       void flush(user.uid, applyQueued, () =>
-        setPending(queued(user.uid)),
+        refreshPending(user.uid),
       ).catch(() => setSyncError("Saved on this device. Waiting to sync."));
   }
   async function applyQueued(op: PendingLog) {

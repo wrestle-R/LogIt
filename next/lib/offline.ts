@@ -49,6 +49,28 @@ export function enqueue(
   localStorage.setItem(key, JSON.stringify(op));
   return op;
 }
+// A successful transaction can leave storage before the live query catches up.
+// Keep those earlier operations ahead of any new taps until the snapshot
+// includes their IDs. Never replay them against a deleted or foreign activity.
+export function reconcilePending(
+  owner: string,
+  previous: PendingLog[],
+  queue: PendingLog[],
+  habits: { id: string; userId?: string; logOps?: Record<string, boolean> }[],
+): PendingLog[] {
+  if (!previous.length) return queue;
+  const queuedIds = new Set(queue.map((op) => op.id));
+  const awaiting = previous.filter((op) => {
+    if (op.owner !== owner || queuedIds.has(op.id)) return false;
+    const habit = habits.find((h) => h.id === op.habit && h.userId === owner);
+    return habit && !habit.logOps?.[op.id];
+  });
+  const next = awaiting.concat(queue);
+  return next.length === previous.length && next.every((op, i) => op.id === previous[i].id && op.owner === previous[i].owner)
+    ? previous
+    : next;
+}
+
 export function project<
   T extends { id: string; logOps?: Record<string, boolean> },
 >(base: T[], ops: PendingLog[]): T[] {
