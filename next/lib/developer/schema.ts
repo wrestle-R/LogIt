@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { change, count, dayKey, streak, total } from "../model.mjs";
+import { change, count, countWithDates, dayKey, getCompletionSet, streak, total } from "../model.mjs";
 
 export const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/).refine(value => !["__proto__", "constructor", "prototype"].includes(value));
 export const date = z.iso.date();
@@ -28,16 +28,36 @@ export type Activity = {
   goal?: { period: "daily" | "weekly"; target: number; since: string } | null;
 };
 
+function forEachActiveDate(activity: Activity, visit: (day: string) => void) {
+  const completions = getCompletionSet(activity.completions);
+  const active = (day: string) => typeof day === "string" && z.regexes.date.test(day)
+    && countWithDates(activity, day, completions) > 0;
+
+  // The same date can appear in both legacy completions and daily counts.
+  if (completions) {
+    for (const day of completions) if (active(day)) visit(day);
+  }
+  for (const day of Object.keys(activity.dailyCounts ?? {})) {
+    if (!completions?.has(day) && active(day)) visit(day);
+  }
+}
+
 export function activeDates(activity: Activity) {
-  return [...new Set([...(activity.completions ?? []), ...Object.keys(activity.dailyCounts ?? {})])]
-    .filter(day => date.safeParse(day).success && count(activity, day) > 0).sort();
+  const days: string[] = [];
+  forEachActiveDate(activity, day => days.push(day));
+  return days.sort();
+}
+
+export function countActiveDates(activity: Activity) {
+  let active = 0;
+  forEachActiveDate(activity, () => { active++; });
+  return active;
 }
 
 export function achievementProgress(activity: Activity, achievement: Achievement) {
-  const days = activeDates(activity);
   const progress = achievement.metric === "counts" ? total(activity)
-    : achievement.metric === "activeDays" ? days.length
-      : Math.max(activity.longestStreak ?? 0, longestRun(days));
+    : achievement.metric === "activeDays" ? countActiveDates(activity)
+      : Math.max(activity.longestStreak ?? 0, longestRun(activeDates(activity)));
   return { progress, threshold: achievement.threshold, reached: progress >= achievement.threshold };
 }
 

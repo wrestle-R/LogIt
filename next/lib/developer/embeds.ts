@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { count, dayKey, goalProgress, shiftDay, streak, total } from "../model.mjs";
-import { achievementProgress, activeDates, id, title, type Achievement, type Activity } from "./schema";
+import { count, countWithDates, dayKey, dayRange, getCompletionSet, goalProgress, shiftDay, streak, total } from "../model.mjs";
+import { achievementProgress, countActiveDates, id, title, type Achievement, type Activity } from "./schema";
 
 export const gallery = [
   ["calendar", "Year calendar", "Calendar", "daily", "calendar", 365],
@@ -60,6 +60,7 @@ export type Projection = { template: Template[0]; title: string; series: Series[
 export function publicProjection(config: EmbedConfig, activities: ReadonlyMap<string, Activity>, today: string, achievement?: Achievement): Projection {
   const template = gallery.find(item => item[0] === config.template)!;
   const [, , , field, view, range] = template;
+  const days = range ? dayRange(shiftDay(today, 1 - range), range) : null;
   const series = config.activities.flatMap(({ id, title }): Series[] => {
     const activity = activities.get(id);
     if (!activity) return [];
@@ -80,29 +81,34 @@ export function publicProjection(config: EmbedConfig, activities: ReadonlyMap<st
       return [view === "remaining" ? { title, value: Math.max(0, goal.target - goal.logged) }
         : { title, value: goal.logged, target: goal.target }];
     }
-    if (!range) return [{ title, value: activeDates(activity).length }];
-    const points = Array.from({ length: range }, (_, i) => {
-      const date = shiftDay(today, i + 1 - range);
-      const value = count(activity, date);
-      return { date, value: field === "active" ? Number(value > 0) : value };
+    if (!days) return [{ title, value: countActiveDates(activity) }];
+    const completions = getCompletionSet(activity.completions);
+    const values = days.map(date => {
+      const value = countWithDates(activity, date, completions);
+      return field === "active" ? Number(value > 0) : value;
     });
-    if (view === "frequency") return [{ title, value: points.reduce((n, p) => n + p.value, 0), target: range }];
+    if (view === "frequency") return [{ title, value: values.reduce((sum, value) => sum + value, 0), target: range }];
     if (view === "weekday") {
-      const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-      return [{ title, points: weekdays.map((label, weekday) => ({
-        label, value: points.filter(p => (new Date(p.date).getUTCDay() + 6) % 7 === weekday).reduce((n, p) => n + p.value, 0),
-      })) }];
+      const first = (new Date(days[0]).getUTCDay() + 6) % 7;
+      const points = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(label => ({ label, value: 0 }));
+      values.forEach((value, i) => { points[(first + i) % 7].value += value; });
+      return [{ title, points }];
     }
-    if (view === "weekly") return [{ title, points: points.filter((_, i) => i % 7 === 0).map((p, i) => ({
-      date: p.date, value: points.slice(i * 7, i * 7 + 7).reduce((n, p) => n + p.value, 0),
-    })) }];
-    if (view === "running") {
-      let running = 0;
-      return [{ title, points: points.map(p => ({ ...p, value: running += p.value })) }];
+    if (view === "weekly" || view === "moving") {
+      const points: Point[] = [];
+      const step = view === "weekly" ? 7 : 1;
+      for (let start = 0; start + 7 <= days.length; start += step) {
+        let sum = 0;
+        for (let i = start; i < start + 7; i++) sum += values[i];
+        points.push(view === "weekly" ? { date: days[start], value: sum }
+          : { date: days[start + 6], value: Math.round(sum / 7 * 10) / 10 });
+      }
+      return [{ title, points }];
     }
-    if (view === "moving") return [{ title, points: points.slice(6).map((p, i) => ({
-      ...p, value: Math.round(points.slice(i, i + 7).reduce((n, p) => n + p.value, 0) / 7 * 10) / 10,
-    })) }];
+    let running = 0;
+    const points = days.map((date, i) => ({
+      date, value: view === "running" ? (running += values[i]) : values[i],
+    }));
     return [{ title, points }];
   });
   return { template: config.template, title: config.title, series, footer: config.footer, theme: config.theme ?? "dark" };

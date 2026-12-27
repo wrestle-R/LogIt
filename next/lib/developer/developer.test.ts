@@ -3,7 +3,7 @@ import test from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { backupSchema, backupZip, planHistory } from "./backup";
 import { embedSchema, gallery, nextDayBoundary, publicProjection, renderSvg, sampleActivities } from "./embeds";
-import { achievementProgress, batchSchema, increments, zone } from "./schema";
+import { achievementProgress, activeDates, activityStats, batchSchema, countActiveDates, increments, zone, type Activity } from "./schema";
 
 test("default count and batch stay positive and only target the canonical date", () => {
   const batch = batchSchema.parse({ entries: [{ activityId: "one" }, { activityId: "one", count: 2 }] });
@@ -39,7 +39,7 @@ test("all 25 embeds render, and projections expose only the explicitly selected 
 });
 
 test("milestone badge hides threshold and progress, SVG escapes user-provided titles", () => {
-  const activities = new Map([["one", { name: "private", dailyCounts: { "2026-12-02": 10 } }]]);
+  const activities = new Map<string, Activity>([["one", { name: "private", dailyCounts: { "2026-12-02": 10 } }]]);
   const achievement = { name: "private goal", activityId: "one", metric: "counts", threshold: 8 } as const;
   const state = publicProjection({
     template: "milestone", field: "milestone", title: "<script>x</script>", footer: false,
@@ -101,4 +101,108 @@ test("backup preserves split sleep and rejects incomplete breaks", () => {
   assert.deepEqual(backupSchema.parse(backup([2000, 3000])).history[0].activity.sleepSummaries?.["2026-12-01"].breaks, [2000, 3000]);
   assert.equal(backupSchema.safeParse(backup([2000])).success, false);
   assert.equal(backupSchema.safeParse(backup([3000, 2000])).success, false);
+});
+
+test("activeDates, counts, and streaks handle legacy, invalid, leap-day, and inherited entries", () => {
+  const dailyCounts = Object.create({ "2024-02-27": 9 }) as Record<string, number>;
+  dailyCounts["2024-02-28"] = 0;
+  dailyCounts["2024-02-29"] = 3;
+  dailyCounts["2024-03-01"] = 1;
+  dailyCounts["2024-03-02"] = -2;
+  dailyCounts["2024-03-03"] = 0;
+  const activity = {
+    name: "Mixed",
+    completions: ["2024-02-28", "2024-02-28", "2023-02-29", "2024-03-05", "bad-date"],
+    dailyCounts,
+  };
+  assert.deepEqual(activeDates(activity), ["2024-02-28", "2024-02-29", "2024-03-01", "2024-03-05"]);
+  assert.equal(countActiveDates(activity), 4);
+  assert.deepEqual(achievementProgress(activity, { activityId: "m", name: "C", metric: "counts", threshold: 5 }), {
+    progress: 8, threshold: 5, reached: true,
+  });
+  assert.deepEqual(achievementProgress(activity, { activityId: "m", name: "D", metric: "activeDays", threshold: 5 }), {
+    progress: 4, threshold: 5, reached: false,
+  });
+  assert.deepEqual(achievementProgress(activity, { activityId: "m", name: "S", metric: "streak", threshold: 3 }), {
+    progress: 3, threshold: 3, reached: true,
+  });
+  assert.deepEqual(activityStats(activity, "2024-03-05"), {
+    today: 1, total: 8, activeDays: 4, streak: 1, longestStreak: 3,
+  });
+  assert.deepEqual(activeDates({
+    name: "InvalidCount",
+    completions: ["2024-03-03"],
+    dailyCounts: { "2024-03-03": "invalid" as unknown as number },
+  }), []);
+});
+
+test("windowed embed projections match weekday, weekly, moving, running, and active aggregations", () => {
+  const today = "2024-03-03";
+  const activities = new Map<string, Activity>([
+    ["a", {
+      name: "Read",
+      completions: ["2024-02-29", "2024-02-29"],
+      dailyCounts: { "2024-02-26": 2, "2024-02-28": 5, "2024-03-03": 4 },
+    }],
+    ["b", {
+      name: "Walk",
+      completions: ["2024-02-26"],
+      dailyCounts: { "2024-03-03": 2 },
+    }],
+  ]);
+
+  const weekday = publicProjection({
+    template: "weekday", title: "Weekdays", field: "active", footer: false,
+    activities: [{ id: "a", title: "Read" }],
+  }, activities, today);
+  assert.deepEqual(weekday.series[0].points, [
+    { label: "Mon", value: 1 },
+    { label: "Tue", value: 0 },
+    { label: "Wed", value: 1 },
+    { label: "Thu", value: 1 },
+    { label: "Fri", value: 0 },
+    { label: "Sat", value: 0 },
+    { label: "Sun", value: 1 },
+  ]);
+
+  const weekly = publicProjection({
+    template: "weekly", title: "Weekly", field: "daily", footer: false,
+    activities: [{ id: "a", title: "Read" }],
+  }, activities, today);
+  assert.equal(weekly.series[0].points?.length, 12);
+  assert.deepEqual(weekly.series[0].points?.at(-1), { date: "2024-02-26", value: 12 });
+
+  const moving = publicProjection({
+    template: "moving", title: "Moving", field: "daily", footer: false,
+    activities: [{ id: "a", title: "Read" }],
+  }, activities, today);
+  assert.equal(moving.series[0].points?.length, 36);
+  assert.deepEqual(moving.series[0].points?.at(-1), { date: "2024-03-03", value: 1.7 });
+
+  const running = publicProjection({
+    template: "running", title: "Running", field: "daily", footer: false,
+    activities: [{ id: "a", title: "Read" }],
+  }, activities, today);
+  assert.equal(running.series[0].points?.length, 60);
+  assert.equal(running.series[0].points?.at(-1)?.value, 12);
+
+  const frequency = publicProjection({
+    template: "frequency", title: "Freq", field: "active", footer: false,
+    activities: [{ id: "a", title: "Read" }],
+  }, activities, today);
+  assert.deepEqual(frequency.series[0], { title: "Read", value: 4, target: 28 });
+
+  const activeCount = publicProjection({
+    template: "active", title: "Active", field: "active", footer: false,
+    activities: [{ id: "a", title: "Read" }],
+  }, activities, today);
+  assert.deepEqual(activeCount.series[0], { title: "Read", value: 4 });
+
+  const stack = publicProjection({
+    template: "stack", title: "Stack", field: "daily", footer: false,
+    activities: [{ id: "a", title: "Read" }, { id: "b", title: "Walk" }],
+  }, activities, today);
+  assert.equal(stack.series.length, 2);
+  assert.deepEqual(stack.series[0].points?.at(-1), { date: "2024-03-03", value: 4 });
+  assert.deepEqual(stack.series[1].points?.at(-1), { date: "2024-03-03", value: 2 });
 });
