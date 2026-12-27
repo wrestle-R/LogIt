@@ -6,6 +6,8 @@ export type PendingLog = {
   day: string;
   delta: number;
 };
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export function queued(owner: string): PendingLog[] {
   const prefix = `logit-op:${owner}:`;
   const result: (PendingLog & { createdAt: number })[] = [];
@@ -18,7 +20,7 @@ export function queued(owner: string): PendingLog[] {
         x?.owner === owner &&
         typeof x.id === "string" &&
         typeof x.habit === "string" &&
-        /^\d{4}-\d{2}-\d{2}$/.test(x.day) &&
+        DAY_RE.test(x.day) &&
         (x.delta === 1 || x.delta === -1)
       )
         result.push(x);
@@ -59,13 +61,13 @@ export function reconcilePending(
   habits: { id: string; userId?: string; logOps?: Record<string, boolean> }[],
 ): PendingLog[] {
   if (!previous.length) return queue;
-  const queuedIds = new Set(queue.map((op) => op.id));
+  const queuedIds = queue.length ? new Set(queue.map((op) => op.id)) : null;
   const awaiting = previous.filter((op) => {
-    if (op.owner !== owner || queuedIds.has(op.id)) return false;
+    if (op.owner !== owner || queuedIds?.has(op.id)) return false;
     const habit = habits.find((h) => h.id === op.habit && h.userId === owner);
     return habit && !habit.logOps?.[op.id];
   });
-  const next = awaiting.concat(queue);
+  const next = awaiting.length ? awaiting.concat(queue) : queue;
   return next.length === previous.length && next.every((op, i) => op.id === previous[i].id && op.owner === previous[i].owner)
     ? previous
     : next;
@@ -108,17 +110,21 @@ const running = new Map<string, Promise<void>>();
 export function flush(
   owner: string,
   apply: (op: PendingLog) => Promise<void>,
-  updated: () => void,
+  updated: (remaining: PendingLog[]) => void,
 ): Promise<void> {
   const active = running.get(owner);
   if (active) return active;
   const work = (async () => {
-    while (navigator.onLine) {
-      const op = queued(owner)[0];
-      if (!op) break;
+    if (!navigator.onLine) return;
+    let queue = queued(owner);
+    while (navigator.onLine && queue.length) {
+      const op = queue[0];
       await apply(op);
       localStorage.removeItem(`logit-op:${owner}:${op.id}`);
-      updated();
+      // Other tabs can change the queue during apply, even without changing its
+      // length. Share one fresh snapshot with the dashboard and the next send.
+      queue = queued(owner);
+      updated(queue);
     }
   })().finally(() => running.delete(owner));
   running.set(owner, work);

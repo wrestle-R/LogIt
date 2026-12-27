@@ -213,3 +213,84 @@ test("replaying offline edits keeps legacy dates and independent projections int
   assert.deepEqual(habit.completions, [first, first, second]);
   assert.deepEqual(removed.completions, [first, first]);
 });
+
+test("flush sends the remaining queue in order after each successful sync", async () => {
+  const ops = [
+    enqueue("a", "h1", "2026-11-14", 1, "op-1"),
+    enqueue("a", "h2", "2026-11-15", 1, "op-2"),
+    enqueue("a", "h1", "2026-11-16", -1, "op-3"),
+  ];
+  ops.forEach((op, idx) => {
+    localStorage.setItem(`logit-op:a:${op.id}`, JSON.stringify({ ...op, createdAt: idx + 1 }));
+  });
+  const applied: string[] = [];
+  const snapshots: string[][] = [];
+  await flush(
+    "a",
+    async (op) => {
+      applied.push(op.id);
+    },
+    (remaining) => {
+      snapshots.push(remaining.map((op) => op.id));
+    },
+  );
+  assert.deepEqual(applied, ["op-1", "op-2", "op-3"]);
+  assert.deepEqual(snapshots, [["op-2", "op-3"], ["op-3"], []]);
+  assert.equal(queued("a").length, 0);
+});
+
+test("a second tab can replace a waiting operation without changing storage length", async () => {
+  const save = (id: string, createdAt: number) => {
+    const op = { id, owner: "a", habit: "h", day: "2026-11-14", delta: 1, createdAt };
+    storage.setItem(`logit-op:a:${id}`, JSON.stringify(op));
+  };
+  save("first", 1);
+  save("next", 3);
+  save("removed", 4);
+  const applied: string[] = [];
+  const snapshots: string[][] = [];
+  await flush("a", async ({ id }) => {
+    applied.push(id);
+    if (id === "first") {
+      storage.removeItem("logit-op:a:removed");
+      save("inserted", 2);
+    }
+  }, remaining => snapshots.push(remaining.map(op => op.id)));
+  assert.deepEqual(applied, ["first", "inserted", "next"]);
+  assert.deepEqual(snapshots, [["inserted", "next"], ["next"], []]);
+  assert.deepEqual(queued("a"), []);
+});
+
+test("flush picks up external storage insertions, skips removed ops, and stops when offline", async () => {
+  localStorage.setItem("logit-op:a:b", JSON.stringify({ id: "b", owner: "a", habit: "h", day: "2026-11-14", delta: 1, createdAt: 10 }));
+  localStorage.setItem("logit-op:a:c", JSON.stringify({ id: "c", owner: "a", habit: "h", day: "2026-11-14", delta: 1, createdAt: 20 }));
+  localStorage.setItem("logit-op:a:d", JSON.stringify({ id: "d", owner: "a", habit: "h", day: "2026-11-14", delta: 1, createdAt: 30 }));
+  const applied: string[] = [];
+  await flush(
+    "a",
+    async (op) => {
+      applied.push(op.id);
+      if (op.id === "b") {
+        localStorage.setItem("logit-op:a:early", JSON.stringify({ id: "early", owner: "a", habit: "h", day: "2026-11-14", delta: 1, createdAt: 1 }));
+      }
+      if (op.id === "early") {
+        localStorage.removeItem("logit-op:a:c");
+        Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+      }
+    },
+    () => {},
+  );
+  assert.deepEqual(applied, ["b", "early"]);
+  assert.deepEqual(queued("a").map((op) => op.id), ["d"]);
+});
+
+test("reconcilePending preserves awaiting ops across multiple habits and stops once acknowledged", () => {
+  const op1 = { id: "op1", owner: "a", habit: "h1", day: "2026-11-14", delta: 1 };
+  const op2 = { id: "op2", owner: "a", habit: "h2", day: "2026-11-14", delta: 1 };
+  const op3 = { id: "op3", owner: "a", habit: "h1", day: "2026-11-15", delta: 1 };
+  const h1 = { id: "h1", userId: "a", logOps: {} as Record<string, boolean> };
+  const h2 = { id: "h2", userId: "a", logOps: { op2: true } };
+  const h1Dup = { id: "h1", userId: "a", logOps: { op1: true } };
+  const reconciled = reconcilePending("a", [op1, op2], [op3], [h1, h2, h1Dup]);
+  assert.deepEqual(reconciled, [op1, op3]);
+});

@@ -861,8 +861,7 @@ export function SignedInDashboard({
     loaded && user && !demo ? queued(user.uid) : [],
   );
   const latestHabits = useRef(baseHabits);
-  const refreshPending = useCallback((owner: string) => {
-    const queue = queued(owner);
+  const refreshPending = useCallback((owner: string, queue = queued(owner)) => {
     const snapshot = latestHabits.current;
     setPending((previous) => reconcilePending(owner, previous, queue, snapshot));
   }, []);
@@ -938,8 +937,8 @@ export function SignedInDashboard({
     }
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const update = () => {
-      if (live) refreshPending(user.uid);
+    const update = (remaining?: PendingLog[]) => {
+      if (live) refreshPending(user.uid, remaining);
     };
     const run = () => {
       update();
@@ -983,8 +982,8 @@ export function SignedInDashboard({
     enqueue(user.uid, h.id, day, delta, operationId);
     refreshPending(user.uid);
     if (navigator.onLine)
-      void flush(user.uid, applyQueued, () =>
-        refreshPending(user.uid),
+      void flush(user.uid, applyQueued, (remaining) =>
+        refreshPending(user.uid, remaining),
       ).catch(() => setSyncError("Saved on this device. Waiting to sync."));
   }
   async function applyQueued(op: PendingLog) {
