@@ -319,3 +319,62 @@ test("backupZip exports sorted active date counts and escapes quoted CSV fields"
     ].join("\r\n") + "\r\n",
   );
 });
+
+test("streak and active date validation handle century rules, year boundaries, fractional overlaps, and malformed dates", () => {
+  const activity: Activity = {
+    name: "Edge dates",
+    completions: [
+      "2000-02-28", "2000-02-29", "2000-03-01",
+      "1900-02-28", "1900-02-29", "1900-03-01",
+      "0000-01-01", "0000-01-02", "9999-12-31",
+      "2024- 1-01", "2024-01-1", "2024-02-30", "2026-12-31",
+      123 as unknown as string,
+    ],
+    dailyCounts: {
+      "2027-01-01": 2,
+      "2027-01-02": 1,
+      "2027-01-03": 3,
+      "2026-12-31": 0.5,
+      "2024-04-31": 4,
+      "2025-05-01": 0,
+      "2025-05-02": -3,
+      "1900-03-01": NaN,
+      "2000-02-28": -1,
+    },
+  };
+  assert.deepEqual(activeDateCounts(activity), [
+    ["0000-01-01", 1],
+    ["0000-01-02", 1],
+    ["1900-02-28", 1],
+    ["1900-03-01", 1],
+    ["2000-02-28", 1],
+    ["2000-02-29", 1],
+    ["2000-03-01", 1],
+    ["2026-12-31", 1],
+    ["2027-01-01", 2],
+    ["2027-01-02", 1],
+    ["2027-01-03", 3],
+    ["9999-12-31", 1],
+  ]);
+  assert.equal(countActiveDates(activity), 12);
+  assert.deepEqual(achievementProgress(activity, {
+    activityId: "edge", name: "Four in a row", metric: "streak", threshold: 4,
+  }), { progress: 4, threshold: 4, reached: true });
+  assert.equal(activityStats(activity, "2027-01-03").longestStreak, 4);
+  assert.equal(activityStats(activity, "2027-01-03").streak, 4);
+  assert.equal(activityStats(activity, "2027-01-03").activeDays, 12);
+
+  assert.equal(achievementProgress({
+    name: "Century non-leap",
+    completions: ["1900-02-28", "1900-03-01"],
+  }, {
+    activityId: "c", name: "Two days", metric: "streak", threshold: 2,
+  }).progress, 2);
+  assert.equal(achievementProgress({
+    name: "Empty",
+    completions: [],
+    dailyCounts: { "2026-01-01": 0 },
+  }, {
+    activityId: "e", name: "One day", metric: "streak", threshold: 1,
+  }).progress, 0);
+});

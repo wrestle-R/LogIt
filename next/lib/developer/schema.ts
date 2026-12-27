@@ -28,12 +28,43 @@ export type Activity = {
   goal?: { period: "daily" | "weekly"; target: number; since: string } | null;
 };
 
-function forEachActiveDate(activity: Activity, visit: (day: string, value: number) => void) {
+const monthStarts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
+
+function digit(value: string, index: number) {
+  const code = value.charCodeAt(index) - 48;
+  return code >= 0 && code <= 9 ? code : -1;
+}
+
+// Validate YYYY-MM-DD and compute a Gregorian day number in one pass.
+// Unlike Date.UTC, this also treats years 0000 through 0099 literally.
+function civilDayNumber(day: string) {
+  if (typeof day !== "string" || day.length !== 10 || day[4] !== "-" || day[7] !== "-") {
+    return NaN;
+  }
+  const y0 = digit(day, 0), y1 = digit(day, 1), y2 = digit(day, 2), y3 = digit(day, 3);
+  const m0 = digit(day, 5), m1 = digit(day, 6);
+  const d0 = digit(day, 8), d1 = digit(day, 9);
+  if ((y0 | y1 | y2 | y3 | m0 | m1 | d0 | d1) < 0) return NaN;
+  const year = y0 * 1000 + y1 * 100 + y2 * 10 + y3;
+  const month = m0 * 10 + m1;
+  const date = d0 * 10 + d1;
+  if (month < 1 || month > 12 || date < 1) return NaN;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const start = monthStarts[month - 1];
+  if (date > monthStarts[month] - start + (month === 2 && leap ? 1 : 0)) return NaN;
+
+  const prior = year - 1;
+  const leapDays = Math.floor(prior / 4) - Math.floor(prior / 100) + Math.floor(prior / 400);
+  return prior * 365 + leapDays + start + (month > 2 && leap ? 1 : 0) + date;
+}
+
+function forEachActiveDate(activity: Activity, visit: (day: string, value: number, dayNumber: number) => void) {
   const completions = getCompletionSet(activity.completions);
   function check(day: string) {
-    if (typeof day !== "string" || !z.regexes.date.test(day)) return;
+    const dayNumber = civilDayNumber(day);
+    if (Number.isNaN(dayNumber)) return;
     const value = countWithDates(activity, day, completions);
-    if (value > 0) visit(day, value);
+    if (value > 0) visit(day, value, dayNumber);
   }
 
   // The same date can appear in both legacy completions and daily counts.
@@ -41,6 +72,12 @@ function forEachActiveDate(activity: Activity, visit: (day: string, value: numbe
   for (const day of Object.keys(activity.dailyCounts ?? {})) {
     if (!completions?.has(day)) check(day);
   }
+}
+
+function activeDayNumbers(activity: Activity) {
+  const days: number[] = [];
+  forEachActiveDate(activity, (_day, _value, dayNumber) => days.push(dayNumber));
+  return days;
 }
 
 export function activeDates(activity: Activity) {
@@ -64,25 +101,27 @@ export function countActiveDates(activity: Activity) {
 export function achievementProgress(activity: Activity, achievement: Achievement) {
   const progress = achievement.metric === "counts" ? total(activity)
     : achievement.metric === "activeDays" ? countActiveDates(activity)
-      : Math.max(activity.longestStreak ?? 0, longestRun(activeDates(activity)));
+      : Math.max(activity.longestStreak ?? 0, longestRun(activeDayNumbers(activity)));
   return { progress, threshold: achievement.threshold, reached: progress >= achievement.threshold };
 }
 
-function longestRun(days: string[]) {
-  let previous = -Infinity;
-  let current = 0;
-  let longest = 0;
-  for (const day of days) {
-    const time = Date.parse(day);
-    current = time - previous === 86_400_000 ? current + 1 : 1;
-    longest = Math.max(current, longest);
-    previous = time;
+function longestRun(days: number[]) {
+  if (days.length === 0) return 0;
+  days.sort((a, b) => a - b);
+  let previous = days[0];
+  let current = 1;
+  let longest = 1;
+  for (let i = 1; i < days.length; i++) {
+    const day = days[i];
+    current = day - previous === 1 ? current + 1 : 1;
+    if (current > longest) longest = current;
+    previous = day;
   }
   return longest;
 }
 
 export function activityStats(activity: Activity, today: string) {
-  const days = activeDates(activity);
+  const days = activeDayNumbers(activity);
   return {
     today: count(activity, today), total: total(activity), activeDays: days.length,
     streak: streak(activity, today), longestStreak: Math.max(activity.longestStreak ?? 0, longestRun(days)),
