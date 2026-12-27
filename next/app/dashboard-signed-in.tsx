@@ -695,6 +695,9 @@ const SortableActivity = memo(function SortableActivity({
   );
 });
 
+const pointerOptions = { activationConstraint: { distance: 7 } };
+const keyboardOptions = { coordinateGetter: sortableKeyboardCoordinates };
+
 export function SignedInDashboard({
   user,
   demo,
@@ -719,10 +722,8 @@ export function SignedInDashboard({
   setSyncError: (message: string) => void;
 }) {
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 7 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
+    useSensor(PointerSensor, pointerOptions),
+    useSensor(KeyboardSensor, keyboardOptions),
   );
   const [weeks, setWeeks] = useState("52"),
     [gradient, setGradient] = useState(false),
@@ -1196,6 +1197,42 @@ export function SignedInDashboard({
   }, []);
 
   const weeksNumber = Number(weeks);
+  // Editing a dialog field shouldn't rerender the drag-and-drop tree.
+  const activityList = useMemo(() => (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragEnd={handleDragEnd}
+    >
+      <SortableContext
+        items={habitIds}
+        strategy={verticalListSortingStrategy}
+      >
+        <div className="activities">
+          {habits.map((h) => (
+            <SortableActivity
+              key={h.id}
+              habit={h}
+              today={today}
+              weeks={weeksNumber}
+              gradient={gradient}
+              undoDay={history.undo[h.id]?.at(-1) || ""}
+              hasRedo={Boolean(history.redo[h.id]?.length)}
+              onEdit={handleEdit}
+              onOpenLog={openLog}
+              onHeatmapLog={handleHeatmapLog}
+              onMoveHistory={handleMoveHistory}
+              onColor={handleColor}
+            />
+          ))}
+        </div>
+      </SortableContext>
+    </DndContext>
+  ), [
+    sensors, handleDragEnd, habitIds, habits, today, weeksNumber, gradient,
+    history, handleEdit, openLog, handleHeatmapLog, handleMoveHistory, handleColor,
+  ]);
+
   const renderWrappedReplay = useCallback(
     () => (
       <Wrapped
@@ -1336,35 +1373,7 @@ export function SignedInDashboard({
               <p>No activities yet. Add an activity to get started.</p>
             </section>
           ) : (
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleDragEnd}
-            >
-              <SortableContext
-                items={habitIds}
-                strategy={verticalListSortingStrategy}
-              >
-                <div className="activities">
-                  {habits.map((h) => (
-                    <SortableActivity
-                      key={h.id}
-                      habit={h}
-                      today={today}
-                      weeks={weeksNumber}
-                      gradient={gradient}
-                      undoDay={history.undo[h.id]?.at(-1) || ""}
-                      hasRedo={Boolean(history.redo[h.id]?.length)}
-                      onEdit={handleEdit}
-                      onOpenLog={openLog}
-                      onHeatmapLog={handleHeatmapLog}
-                      onMoveHistory={handleMoveHistory}
-                      onColor={handleColor}
-                    />
-                  ))}
-                </div>
-              </SortableContext>
-            </DndContext>
+            activityList
           )}
         </>
         <Definition />
