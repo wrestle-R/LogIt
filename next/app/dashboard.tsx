@@ -9,6 +9,7 @@ import { AndroidDownload } from "@/components/android-download";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Definition, Hint, type Habit } from "./dashboard-shared";
 
+const loadSignInDialog = () => import("./sign-in-dialog");
 type SignInDialogComponent = typeof import("./sign-in-dialog").SignInDialog;
 
 // Start restoring auth while the guest shell hydrates.
@@ -96,10 +97,22 @@ export default function Dashboard() {
   const [SignInDialog, setSignInDialog] = useState<SignInDialogComponent | null>(null);
   const [dialogFailed, setDialogFailed] = useState(false);
 
+  useEffect(() => {
+    // Touch has no hover interval to download the dialog before the first tap.
+    if (!authChecked || user || demo || !window.matchMedia("(hover: none) and (pointer: coarse)").matches) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (!connection?.saveData) {
+      void loadSignInDialog().then(
+        (module) => setSignInDialog(() => module.SignInDialog),
+        () => {}, // Activation can retry a failed preload.
+      );
+    }
+  }, [authChecked, user, demo]);
+
   function prepareSignIn() {
     if (SignInDialog) return;
     setDialogFailed(false);
-    void import("./sign-in-dialog").then(
+    void loadSignInDialog().then(
       (module) => setSignInDialog(() => module.SignInDialog),
       () => setDialogFailed(true),
     );
