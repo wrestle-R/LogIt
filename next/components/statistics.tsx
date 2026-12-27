@@ -3,11 +3,10 @@
 import { useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { count, dayKey, goalProgress, shiftDay, total } from "@/lib/model.mjs";
+import { dayKey, goalProgress, total } from "@/lib/model.mjs";
+import { summarizeStatistics } from "@/lib/statistics";
 
 type Activity = { id: string; name: string; color?: number; completions: string[]; dailyCounts?: Record<string, number> };
-const formatDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const dateLabel = (day: string) => formatDate.format(new Date(day + "T00:00:00Z"));
 
 export function Statistics({
   habits,
@@ -27,56 +26,24 @@ export function Statistics({
     [activity, habits],
   );
   const today = dayKey();
-  const start = shiftDay(today, 1 - range);
-  const { counts, perActivityInRange } = useMemo(() => {
-    const days = Array.from({ length: range }, (_, i) => shiftDay(start, i));
-    const totals = new Array<number>(range).fill(0);
-    const byId = new Map<string, number>();
-    for (const item of selected) {
-      let itemTotal = 0;
-      for (let i = 0; i < range; i++) {
-        const c = count(item, days[i]);
-        totals[i] += c;
-        itemTotal += c;
-      }
-      byId.set(item.id, itemTotal);
-    }
-    return { counts: totals, perActivityInRange: byId };
-  }, [range, selected, start]);
+  const {
+    step,
+    perActivityInRange,
+    bars,
+    barLabels,
+    maxBar,
+    chartAriaLabel,
+    startLabel,
+    todayLabel,
+    logs,
+    activeDays,
+    best,
+  } = useMemo(() => summarizeStatistics(selected, range, today), [selected, range, today]);
   const totalById = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of habits) map.set(item.id, getTotal(item));
     return map;
   }, [habits, getTotal]);
-  const step = range === 7 ? 1 : 7;
-  const { bars, barLabels, maxBar, chartAriaLabel, startLabel, todayLabel } = useMemo(() => {
-    const barCount = range / step;
-    const values = new Array<number>(barCount);
-    const labels = new Array<string>(barCount);
-    const ariaParts = new Array<string>(barCount);
-    let max = 0;
-    for (let i = 0; i < barCount; i++) {
-      let sum = 0;
-      const offset = i * step;
-      for (let j = 0; j < step; j++) sum += counts[offset + j];
-      values[i] = sum;
-      if (sum > max) max = sum;
-      const label = `${dateLabel(shiftDay(start, offset))}: ${sum} logs`;
-      labels[i] = label;
-      ariaParts[i] = label;
-    }
-    return {
-      bars: values,
-      barLabels: labels,
-      maxBar: max,
-      chartAriaLabel: ariaParts.join(", "),
-      startLabel: dateLabel(start),
-      todayLabel: dateLabel(today),
-    };
-  }, [counts, range, start, step, today]);
-  const logs = counts.reduce((sum, value) => sum + value, 0);
-  const activeDays = counts.filter(Boolean).length;
-  const best = Math.max(0, ...counts);
   const color = selected.length === 1 ? palette[selected[0].color || 0] : palette[0];
   return (
     <main className="shell stats-page">

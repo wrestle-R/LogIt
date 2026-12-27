@@ -90,11 +90,11 @@ export function count(habit, day) {
   return countWithDates(habit, day);
 }
 
-function countWithDates(habit, day, dates) {
+export function countWithDates(habit, day, dates) {
   const daily = habit.dailyCounts;
   const n = daily && Object.hasOwn(daily, day) ? Number(daily[day] || 0) : 0;
   if (n >= 1 || Number.isNaN(n)) return n;
-  const set = dates ?? getCompletionSet(habit.completions);
+  const set = dates === undefined ? getCompletionSet(habit.completions) : dates;
   return Math.max(0, n, set?.has(day) ? 1 : 0);
 }
 
@@ -222,6 +222,32 @@ export function shiftDay(day, offset) {
   const date = new Date(day + "T00:00:00Z");
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0, 10);
+}
+
+export function dayRange(start, length) {
+  if (length <= 0) return [];
+  const days = new Array(length);
+  const parsed = parseDay(start);
+  if (!parsed) {
+    for (let i = 0; i < length; i++) days[i] = shiftDay(start, i);
+    return days;
+  }
+  let [y, m, d] = parsed;
+  let maxDay = daysInMonth(y, m);
+  for (let i = 0; i < length; i++) {
+    days[i] = formatDay(y, m, d);
+    d++;
+    if (d > maxDay) {
+      d = 1;
+      m++;
+      if (m > 12) {
+        m = 1;
+        y++;
+      }
+      maxDay = daysInMonth(y, m);
+    }
+  }
+  return days;
 }
 
 export function monday(day) {

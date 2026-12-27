@@ -17,7 +17,7 @@ import { Plus, GripVertical, Moon, Sun } from "lucide-react";
 import { checkOpenTabReminders, setBrowserReminders, watchPushReminderTimeZone } from "@/lib/reminder-browser";
 import { auth } from "@/lib/firebase-auth";
 import { db } from "@/lib/firebase-db";
-import { count, total, dayKey, change, streak, shiftDay, monday, goalProgress, leastUsedColour, getCompletionSet } from "@/lib/model.mjs";
+import { count, total, dayKey, change, streak, shiftDay, dayRange, monday, goalProgress, leastUsedColour, getCompletionSet } from "@/lib/model.mjs";
 import { Button } from "@/components/ui/button";
 import { SkeuoButton } from "@/components/ui/skeuo-button";
 import { DeveloperSettings } from "@/components/developer/settings";
@@ -106,14 +106,9 @@ function getHeatmapDays(today: string, visibleWeeks: number): HeatmapDayInfo {
   const cached = heatmapDayCache.get(cacheKey);
   if (cached) return cached;
   const start = shiftDay(monday(today), -(visibleWeeks - 1) * 7);
-  const len = visibleWeeks * 7;
-  const keys = new Array<string>(len);
-  let visibleCount = len;
-  for (let i = 0; i < len; i++) {
-    const k = shiftDay(start, i);
-    keys[i] = k;
-    if (visibleCount === len && k > today) visibleCount = i;
-  }
+  const keys = dayRange(start, visibleWeeks * 7);
+  let visibleCount = keys.length;
+  while (visibleCount > 0 && keys[visibleCount - 1] > today) visibleCount--;
   const info: HeatmapDayInfo = { keys, visibleCount, yesterday: shiftDay(today, -1) };
   if (heatmapDayCache.size >= 32) heatmapDayCache.clear();
   heatmapDayCache.set(cacheKey, info);

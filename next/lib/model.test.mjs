@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { count, change, total, dayKey, streak, goalProgress, monday, activityStats, reminderProgress, leastUsedColour } from "./model.mjs";
+import { count, change, total, dayKey, dayRange, shiftDay, streak, goalProgress, monday, activityStats, reminderProgress, leastUsedColour } from "./model.mjs";
 test("legacy days start at one and repeated logs preserve unique dates", () => {
   const next = change({ completions: ["2026-11-14"] }, "2026-11-14", 1);
   assert.equal(count(next, "2026-11-14"), 2);
@@ -65,6 +65,19 @@ test("day keys follow the local calendar and can be evaluated in a subscriber's 
   assert.equal(dayKey(instant, "America/Los_Angeles"), "2026-11-24");
   assert.equal(dayKey(instant, "Asia/Tokyo"), "2026-11-25");
   assert.equal(dayKey(new Date(2026, 10, 24, 23, 30)), "2026-11-24");
+});
+
+test("dayRange matches repeated shiftDay across leap days and year boundaries", () => {
+  assert.deepEqual(dayRange("2026-12-30", 5), [
+    "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03",
+  ]);
+  const leap = dayRange("2024-02-27", 4);
+  assert.deepEqual(leap, ["2024-02-27", "2024-02-28", "2024-02-29", "2024-03-01"]);
+  const nonLeap = dayRange("2026-02-27", 3);
+  assert.deepEqual(nonLeap, ["2026-02-27", "2026-02-28", "2026-03-01"]);
+  assert.deepEqual(dayRange("2026-12-30", 0), []);
+  const start = "2026-10-05";
+  assert.deepEqual(dayRange(start, 84), Array.from({ length: 84 }, (_, i) => shiftDay(start, i)));
 });
 
 test("streak stops on NaN counts and total/activityStats ignore inherited keys", () => {
