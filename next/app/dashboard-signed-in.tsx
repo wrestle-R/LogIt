@@ -824,7 +824,7 @@ export function SignedInDashboard({
   const [pastLog, setPastLog] = useState(false);
   type LogHistory = { undo: Record<string, string[]>; redo: Record<string, { day: string; id: string }[]> };
   const [history, setHistory] = useState<LogHistory>({ undo: {}, redo: {} });
-  const undoKey = demo ? "logit-undo:demo" : user ? "logit-undo:" + user.uid : null;
+  const undoKey = !demo && user ? "logit-undo:" + user.uid : null;
   useEffect(() => {
     try {
       const saved = undoKey ? JSON.parse(localStorage.getItem(undoKey) || "{}") : {};
@@ -967,9 +967,6 @@ export function SignedInDashboard({
       window.removeEventListener("storage", run);
     };
   }, [user, refreshPending]);
-  useEffect(() => {
-    if (demo) localStorage.setItem("logit-demo", JSON.stringify(baseHabits));
-  }, [baseHabits, demo]);
   const error = (e: unknown) =>
     toast.error(
       e instanceof Error ? e.message : "Something went wrong. Please retry.",
@@ -1284,7 +1281,6 @@ export function SignedInDashboard({
               variant="outline"
               onClick={() => {
                 if (demo) {
-                  setHabits([]);
                   onLeaveDemo();
                 } else if (user) void (async () => {
                   if (remindersOn) {
@@ -1302,7 +1298,7 @@ export function SignedInDashboard({
         <>
           {demo && (
             <p className="demo-note">
-              Local demo. Your account data stays separate.
+              Demo activities · Changes reset when you leave.
             </p>
           )}
           {!demo && !syncError && snapshotStatus && <p role="status" className="pending-note">{snapshotStatus}</p>}

@@ -8,6 +8,7 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AndroidDownload } from "@/components/android-download";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { demoHabits } from "@/lib/demo-habits";
 import { useLogItTheme } from "@/lib/use-logit-theme";
 import { Definition, type Habit } from "./dashboard-shared";
 
@@ -37,7 +38,7 @@ type DashboardProps = Pick<React.ComponentProps<DashboardModule["SignedInDashboa
 function SignedInDashboard(props: DashboardProps) {
   const [dashboard, setDashboard] = useState<DashboardModule | null>(null);
   const [failed, setFailed] = useState(false);
-  const [baseHabits, setHabits] = useState<Habit[]>([]);
+  const [baseHabits, setHabits] = useState<Habit[]>(() => props.demo ? demoHabits() : []);
   const [loaded, setLoaded] = useState(props.demo);
   const [snapshotStatus, setSnapshotStatus] = useState("");
   const [syncError, setSyncError] = useState("");
@@ -132,7 +133,7 @@ export default function Dashboard() {
           if (u) sessionStorage.setItem(dashboardHint, "1");
           else sessionStorage.removeItem(dashboardHint);
         } catch { /* Preloading is optional. */ }
-        if (u) setAuthOpen(false);
+        if (u) { setAuthOpen(false); setDemo(false); }
         setUser(u);
         setAuthChecked(true);
       });
@@ -223,6 +224,7 @@ export default function Dashboard() {
             <Plus data-icon="inline-start" />
             Add activity
           </Button>
+          <Button variant="outline" onClick={() => setDemo(true)}>Try demo</Button>
         </section>
         {!authChecked ? (
           <p role="status">Loading your activities…</p>
