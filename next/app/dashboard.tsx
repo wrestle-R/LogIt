@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { AndroidDownload } from "@/components/android-download";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { demoHabits } from "@/lib/demo-habits";
+import { HabitPreview } from "@/components/habit-preview";
 import { useLogItTheme } from "@/lib/use-logit-theme";
 import { type Habit } from "./dashboard-shared";
 
@@ -217,7 +218,7 @@ export default function Dashboard() {
         </header>
         <section className="welcome-copy">
           <h1>One day <em>at a time.</em></h1>
-          <p>Track your habits, build streaks, and watch your progress take shape, one square at a time.</p>
+          <p>Log your habits, build streaks, and see a year of progress in little squares.</p>
           <div className="welcome-actions">
             <Button onPointerEnter={prepareSignIn} onFocus={prepareSignIn}
               onClick={() => { prepareSignIn(); setAuthOpen(true); }}>
@@ -226,6 +227,7 @@ export default function Dashboard() {
             <Button variant="outline" onClick={() => setDemo(true)}><Play /> Try demo</Button>
           </div>
         </section>
+        <HabitPreview />
         {authOpen && (SignInDialog ? (
           <SignInDialog open onOpenChange={setAuthOpen} />
         ) : dialogFailed ? (
