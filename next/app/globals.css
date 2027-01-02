@@ -416,9 +416,20 @@ h3 {
 .auth-dialog {
   max-width: min(400px, calc(100% - 32px));
 }
-.auth-dialog > button:not([data-slot="dialog-close"]) {
-  width: 100%;
+[data-slot="dialog-overlay"] { background: #020d0db3; backdrop-filter: blur(6px); }
+[data-slot="dialog-content"] {
+  border-radius: 1.25rem;
+  padding: clamp(1.25rem, 4vw, 1.7rem);
+  box-shadow: 0 24px 72px #00131244;
 }
+[data-slot="dialog-title"] { font-weight: 650; font-size: 1.35rem; letter-spacing: -.035em; }
+[data-slot="dialog-content"] [data-slot="button"] { min-height: 44px; }
+[data-slot="dialog-content"] [data-variant="default"] {
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-weight: 650;
+}
+.auth-dialog > button:not([data-slot="dialog-close"]) { width: 100%; }
 .empty {
   padding: 24px 16px;
 }

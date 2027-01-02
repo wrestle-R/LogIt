@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,10 +30,11 @@ export function SignInDialog({
       }}
     >
       <DialogContent className="auth-dialog">
+        <Image width={44} height={44} src="/logo.svg" alt="" />
         <DialogHeader>
           <DialogTitle>Welcome to LogIt</DialogTitle>
           <DialogDescription>
-            Sign in to start tracking your habits
+            Sign in to track your habits and sync your progress with LogIt on Android.
           </DialogDescription>
         </DialogHeader>
         {authError && (
@@ -41,7 +43,7 @@ export function SignInDialog({
           </p>
         )}
         <Button
-          variant="outline"
+          variant="default"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -55,9 +57,9 @@ export function SignInDialog({
               onOpenChange(false);
             } catch (e) {
               setAuthError(
-                e instanceof Error
-                  ? e.message
-                  : "Sign-in failed. Please try again.",
+                (e as { code?: string }).code === "auth/popup-blocked"
+                  ? "Allow pop-ups for LogIt, then try again."
+                  : "Couldn’t finish signing in. Try again or explore the demo.",
               );
             } finally {
               setBusy(false);
