@@ -11,7 +11,7 @@ import {
 
 type DownloadDialog = typeof import("./android-download-dialog").AndroidDownloadDialog;
 
-export function AndroidDownload() {
+export function AndroidDownload({ showLabel = false }: { showLabel?: boolean }) {
   const [Dialog, setDialog] = useState<DownloadDialog>();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -38,13 +38,13 @@ export function AndroidDownload() {
         <TooltipTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
+            size={showLabel ? "default" : "icon"}
             aria-label="Download Android app"
             onPointerEnter={() => load()}
             onFocus={() => load()}
             onClick={() => load(true)}
           >
-            <Download />
+            <Download />{showLabel && <span>Android app</span>}
           </Button>
         </TooltipTrigger>
         <TooltipContent>Download Android app</TooltipContent>
