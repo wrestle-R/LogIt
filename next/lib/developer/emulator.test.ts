@@ -259,6 +259,14 @@ test("rules enforce owner-only archive transactions and refuse hard delete or ar
     assert.equal((await db.collection("habits").doc(activityId).get()).exists, false);
     const [entry] = await readArchive(account);
     assert.equal(entry.name, "Private Reading");
+    // Simulate a conflicting import. Neither record may silently replace the other.
+    const conflicting = db.collection("habits").doc(activityId);
+    await conflicting.create({ ...original, name: "Conflicting live activity" });
+    await assert.rejects(archiveActivity(account, activityId), { code: "permission-denied" });
+    await assert.rejects(changeArchive(account, entry, "restore"), { code: "permission-denied" });
+    await assert.rejects(changeArchive(account, entry, "purge"), { code: "permission-denied" });
+    assert.equal((await conflicting.get()).get("name"), "Conflicting live activity");
+    await conflicting.delete();
     await assert.rejects(changeArchive({ ...account, current: () => "different" }, entry, "purge"));
     await changeArchive(account, entry, "restore");
     assert.deepEqual((await getDocFromServer(live)).data(), original);

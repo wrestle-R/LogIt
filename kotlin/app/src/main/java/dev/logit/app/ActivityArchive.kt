@@ -34,6 +34,16 @@ internal fun checkArchiveFailure(owner: String, id: String, error: Exception, re
         }.addOnFailureListener { result(cloudProblem(it)) }
 }
 
+internal fun changeArchive(owner: String, row: DocumentSnapshot, restore: Boolean) =
+    FirebaseFirestore.getInstance().runTransaction { tx ->
+        val latest = tx.get(row.reference)
+        check(Store.trackingOwner() == owner && latest.getString("userId") == owner &&
+            latest.getTimestamp("deletedAt") == row.getTimestamp("deletedAt"))
+        if (restore) tx.set(row.reference.firestore.collection("habits").document(row.id), checkNotNull(latest.get("activity")))
+        tx.delete(row.reference)
+        true
+    }
+
 internal fun Activity.showArchive() {
     val owner = Store.accountOwner() ?: return
     val db = FirebaseFirestore.getInstance()
@@ -54,14 +64,7 @@ internal fun Activity.showArchive() {
     fun change(row: DocumentSnapshot, restore: Boolean) {
         if (!active()) return
         showStatus(if (restore) "Restoring…" else "Deleting permanently…")
-        db.runTransaction { tx ->
-            val latest = tx.get(row.reference)
-            check(Store.trackingOwner() == owner && latest.getString("userId") == owner &&
-                latest.getTimestamp("deletedAt") == row.getTimestamp("deletedAt"))
-            if (restore) tx.set(db.collection("habits").document(row.id), checkNotNull(latest.get("activity")))
-            tx.delete(row.reference)
-            true
-        }.addOnSuccessListener {
+        changeArchive(owner, row, restore).addOnSuccessListener {
             if (active()) {
                 dialog.dismiss()
                 Toast.makeText(this, if (restore) "Activity restored" else "Permanently deleted", Toast.LENGTH_SHORT).show()

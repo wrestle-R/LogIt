@@ -33,15 +33,24 @@ internal fun ScreenLimit.progress(owner: String): LimitProgress {
         !AndroidUsage.screenEventsSupported -> "Full-day tracking requires Android 9 or later"
         else -> null
     }
-    if (blocked != null) return LimitProgress(null, blocked, blocked, null)
+    val target = formatUsageMinutes(minutes)
+    if (blocked != null) return LimitProgress(null, blocked, "$target limit · $blocked", null)
     val today = Dates.todayDate()
     val used = PhoneTracking.reading(owner, id)?.takeIf { it.day == today.toString() }?.minutes
     val prior = PhoneTracking.reading(owner, id, yesterday = true)?.takeIf { it.day == today.minusDays(1).toString() }
     val yesterday = prior?.let {
         if (it.skipped != null) "Yesterday skipped · ${it.skipped}"
-        else "Yesterday · ${formatUsageMinutes(it.minutes)} · " + if (it.minutes < minutes) "Under limit" else "Limit reached"
+        else {
+            val outcome = when {
+                it.minutes >= minutes -> "Limit reached"
+                activityId == null -> "Under limit"
+                Store.habitsFor(owner).any { habit -> habit.id == activityId && habit.count(it.day) > 0 } ->
+                    "Under limit · Logged"
+                else -> "Under limit · No log yet"
+            }
+            "Yesterday · ${formatUsageMinutes(it.minutes)} · $outcome"
+        }
     }
-    val target = formatUsageMinutes(minutes)
     val compact = if (used == null) "Waiting for usage" else "${formatUsageMinutes(used)} / $target"
     val firstDay = Instant.ofEpochMilli(since).atZone(Dates.zone).toLocalDate().let {
         if (Dates.startOfDay(it, Dates.zone).toEpochMilli() == since) it else it.plusDays(1)

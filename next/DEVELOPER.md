@@ -52,7 +52,7 @@ The importer previews active and deleted records, repeats within a backup, recor
 ## Configuration and checks
 
 - Configure the public Firebase settings and `FIREBASE_ADMIN_CREDENTIALS` in `.env.example` using the same Firebase project as the app. Set `LOGIT_PUBLIC_ORIGIN` to the canonical HTTPS origin for production OAuth and MCP.
-- Review `firestore.rules` against deployed rules before release. Deploy web and Android archive support in coordination with the rules. Old clients that attempt hard deletes will get a permission error once the rules require the archive transaction. No archive purge job is configured.
+- Review `firestore.rules` against deployed rules before release. Deploy web and Android archive support in coordination with the rules. Old clients that attempt hard deletes will get a permission error once the rules require the archive transaction. Version 0.9.0 also requires permission to restore the exact snapshot or permanently remove an inactive archive. A live record blocks both actions. There is no automatic purge.
 - Run `npm test`, `npx next typegen && npm run typecheck` and `npm run build` from `next`.
 
 Start the local Firestore and Auth emulators from the repository root:
@@ -70,6 +70,16 @@ npm run test:developer:emulator
 ```
 
 The tests create isolated fixtures and check the Firestore rules, signed-in management, REST batches and retries, OAuth, MCP transport, embed snapshots and live notifications, and backup imports.
+
+### Android archive test
+
+With both emulators running on their default ports, install the isolated device-test APK and its matching instrumentation APK from the same Android workflow run. On the Android emulator run the following against disposable data.
+
+```sh
+adb -e shell am instrument -w -e archive_test true com.romeiro.logit.qa.test/dev.logit.app.UpdateNotificationDeviceTest
+```
+
+The runner uses `demo-logit` on the emulator host at `10.0.2.2`. It checks the Android archive transaction, stale retries, exact restoration and permanent removal. Only the isolated device-test debug variant allows cleartext access to that host.
 
 ### Signed-in fixture
 

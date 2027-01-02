@@ -7,12 +7,19 @@ import android.os.Bundle
 
 /** Exercises Android delivery on the isolated .qa package, never the user's installation. */
 class UpdateNotificationDeviceTest : Instrumentation() {
+    private var archiveTest = false
     private var wrappedFixture: String? = null
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        archiveTest = arguments?.getString("archive_test") == "true"
         wrappedFixture = arguments?.getString("wrapped_fixture")
         start()
+    }
+
+    override fun callApplicationOnCreate(app: android.app.Application) {
+        if (archiveTest) ArchiveDeviceTest.connect(app)
+        super.callApplicationOnCreate(app)
     }
 
     override fun onStart() {
@@ -22,6 +29,12 @@ class UpdateNotificationDeviceTest : Instrumentation() {
             // Wait for Android's main thread to finish initializing the real app.
             waitForIdleSync()
             check(targetContext.packageName.endsWith(".qa")) { "Use the isolated device-test variant" }
+            if (archiveTest) {
+                ArchiveDeviceTest.run(this)
+                result.putString("stream", "PASS: archive, stale retry, exact restore, stale confirmation and purge\n")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
             wrappedFixture?.let { fixture ->
                 val year = WrappedDeviceFixture.seed(targetContext, fixture)
                 result.putString("stream", "Seeded '$fixture' Wrapped demo for $year.\n")

@@ -7,6 +7,10 @@ android {
  defaultConfig { applicationId = "com.romeiro.logit"; minSdk = 26; targetSdk = 36; versionCode = 30; versionName = "0.9.0"; testInstrumentationRunner = "dev.logit.app.UpdateNotificationDeviceTest" }
  if (providers.gradleProperty("logitDeviceTest").orNull == "true") {
   buildTypes.getByName("debug").applicationIdSuffix = ".qa"
+  sourceSets.getByName("debug").apply {
+   manifest.srcFile("src/deviceTest/AndroidManifest.xml")
+   res.srcDir("src/deviceTest/res")
+  }
  }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }

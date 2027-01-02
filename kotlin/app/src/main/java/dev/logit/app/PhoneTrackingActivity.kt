@@ -233,12 +233,14 @@ class PhoneTrackingActivity : ComponentActivity() {
             }
             else -> {
                 showTracking(root, owner)
+                val needsSetup = !AndroidUsage.allowed(this) || !PhoneTracking.automaticEnabled(owner)
+                if (needsSetup) root.addCard(permissionCard(owner))
                 if (screen == "apps") showAppRules(root, owner)
                 showLimits(root, owner)
                 if (screen != "apps") showAppRules(root, owner)
+                if (!needsSetup) root.addCard(permissionCard(owner))
             }
         }
-        root.addCard(permissionCard(owner))
         Introduction.show(this, screen, root.getChildAt(1))
     }
 
@@ -507,8 +509,11 @@ class PhoneTrackingActivity : ComponentActivity() {
         val allowed = AndroidUsage.allowed(this@PhoneTrackingActivity)
         val active = automatic && allowed
         addView(title(if (active) "Automatic tracking is on" else "Automatic tracking"))
-        addView(label(if (active) "This phone measures usage locally." else
-            "Enable Usage Access on your primary phone to measure phone and app time.", 13f, Theme.muted))
+        addView(label(when {
+            active -> "This phone measures usage locally."
+            allowed -> "Tracking is paused. Turn it on to measure usage and log activities."
+            else -> "Enable Usage Access on your primary phone to measure phone and app time."
+        }, 13f, Theme.muted))
         if (active) {
             addAction("Pause automatic tracking") {
                 PhoneTracking.setAutomatic(owner, false)
