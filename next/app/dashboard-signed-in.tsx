@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -13,7 +14,7 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
-import { Plus, GripVertical, Moon, Sun } from "lucide-react";
+import { Plus, GripVertical } from "lucide-react";
 import { checkOpenTabReminders, setBrowserReminders, watchPushReminderTimeZone } from "@/lib/reminder-browser";
 import { archiveActivity, archiveProblem, noLongerActive } from "@/lib/activity-archive";
 import { auth } from "@/lib/firebase-auth";
@@ -711,7 +712,7 @@ export function SignedInDashboard({
   user: User | null;
   demo: boolean;
   dark: boolean;
-  onToggleDark: () => void;
+  onToggleDark: React.MouseEventHandler<HTMLButtonElement>;
   onLeaveDemo: () => void;
   baseHabits: Habit[];
   setHabits: React.Dispatch<React.SetStateAction<Habit[]>>;
@@ -1277,17 +1278,7 @@ export function SignedInDashboard({
           </a>
           <div className="toolbar">
             <span data-intro="android" className="inline-flex"><AndroidDownload /></span>
-            <Hint label={dark ? "Use light theme" : "Use dark theme"}>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="theme-toggle"
-                aria-label={dark ? "Use light theme" : "Use dark theme"}
-                onClick={onToggleDark}
-              >
-                <span data-active={dark}><Moon /></span><span data-active={!dark}><Sun /></span>
-              </Button>
-            </Hint>
+            <ThemeToggle dark={dark} toggle={onToggleDark} />
             <DeveloperSettings key={user?.uid ?? "demo"} user={user} demo={demo} wrappedReplay={loaded ? renderWrappedReplay : undefined} />
             <Button
               variant="outline"

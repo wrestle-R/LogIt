@@ -1,13 +1,15 @@
 "use client";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
-import { Plus, Moon, Sun } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AndroidDownload } from "@/components/android-download";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Definition, Hint, type Habit } from "./dashboard-shared";
+import { useLogItTheme } from "@/lib/use-logit-theme";
+import { Definition, type Habit } from "./dashboard-shared";
 
 const loadSignInDialog = () => import("./sign-in-dialog");
 type SignInDialogComponent = typeof import("./sign-in-dialog").SignInDialog;
@@ -94,7 +96,7 @@ export default function Dashboard() {
   const [user, setUser] = useState<User | null>(null);
   const [demo, setDemo] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
-  const [dark, setDark] = useState(true);
+  const { dark, toggle: toggleDark } = useLogItTheme();
   const [authOpen, setAuthOpen] = useState(false);
   const [SignInDialog, setSignInDialog] = useState<SignInDialogComponent | null>(null);
   const [dialogFailed, setDialogFailed] = useState(false);
@@ -119,15 +121,6 @@ export default function Dashboard() {
       () => setDialogFailed(true),
     );
   }
-
-  useEffect(() => {
-    const theme = localStorage.getItem("logit-theme");
-    setDark(theme !== "light");
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
 
   useEffect(() => {
     let active = true;
@@ -189,12 +182,6 @@ export default function Dashboard() {
     };
   }, []);
 
-  function toggleDark() {
-    const nextDark = !dark;
-    setDark(nextDark);
-    localStorage.setItem("logit-theme", nextDark ? "dark" : "light");
-  }
-
   if (user || demo) {
     return (
       <SignedInDashboard
@@ -218,17 +205,7 @@ export default function Dashboard() {
           </a>
           <div className="toolbar">
             <span data-intro="android" className="inline-flex"><AndroidDownload /></span>
-            <Hint label={dark ? "Use light theme" : "Use dark theme"}>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="theme-toggle"
-                aria-label={dark ? "Use light theme" : "Use dark theme"}
-                onClick={toggleDark}
-              >
-                <span data-active={dark}><Moon /></span><span data-active={!dark}><Sun /></span>
-              </Button>
-            </Hint>
+            <ThemeToggle dark={dark} toggle={toggleDark} />
           </div>
         </header>
         <Definition />
