@@ -146,8 +146,6 @@ fun Activity.editActivity(
 
     val automated = habit != null && owner != null && habit.id in PhoneTracking.automatedActivities(owner)
     if (!automated && onCreated == null) {
-        val routes = listOf("health", "apps", "limits")
-        val routeNames = arrayOf("Health Connect", "App use", "Screen time")
         fun launch(route: String) {
             dialog.dismiss()
             openTracking(route, habit?.id, name.text.toString().trim())
@@ -158,10 +156,8 @@ fun Activity.editActivity(
                 setTextColor(Theme.text)
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(themedDivider(), LinearLayout.LayoutParams(dp(1), dp(20)))
-            addView(quietAction("Automate…") {
-                PrettyDialog.Builder(this@editActivity).setTitle("Track automatically")
-                    .setItems(routeNames) { _, index -> launch(routes[index]) }
-                    .setNegativeButton("Cancel", null).show()
+            addView(quietAction("Automations") {
+                launch("tracking")
             }.apply { setTextColor(Theme.text) }, LinearLayout.LayoutParams(0, dp(48), 1f))
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
     }

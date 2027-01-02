@@ -108,8 +108,13 @@ internal class UsageTimeline(samples: List<UsageSample>, private val until: Long
         if (minutes == 0) openings[app]?.any { it in start until end } == true
         else timeUsed(start, end, setOf(app)) >= Duration.ofMinutes(minutes.toLong()).toMillis()
 
-    fun hasFullDayEvidence(dayStart: Long, dayEnd: Long): Boolean = hasScreenEvents &&
-        evidenceSince?.let { it <= dayStart } == true && interruptions.none { it in dayStart until dayEnd }
+    fun missingEvidence(dayStart: Long, dayEnd: Long): String? = when {
+        interruptions.any { it in dayStart until dayEnd } -> "Phone restarted"
+        !hasScreenEvents || evidenceSince == null || evidenceSince > dayStart -> "Incomplete usage history"
+        else -> null
+    }
+
+    fun hasFullDayEvidence(dayStart: Long, dayEnd: Long) = missingEvidence(dayStart, dayEnd) == null
 
     fun sleep(day: LocalDate, schedule: SleepSchedule, zone: ZoneId, enabledSince: Long): SleepEstimate? {
         val wake = day.atTime(schedule.wakeTime).atZone(zone)

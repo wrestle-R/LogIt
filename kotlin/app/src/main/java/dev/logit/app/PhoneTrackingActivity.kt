@@ -77,6 +77,22 @@ class PhoneTrackingActivity : ComponentActivity() {
         healthScope.launch(Dispatchers.IO) { PhoneTracking.run(applicationContext, onReturn = true) }
         PhoneTracking.syncSleep()
         render()
+        val account = Store.trackingOwner()
+        val target = intent.getStringExtra("activityId")
+        if (account != null) {
+            intent.getStringExtra("editLimit")?.let { id ->
+                intent.removeExtra("editLimit")
+                PhoneTracking.limits(account).find { it.id == id && it.activityId == target }?.let {
+                    limitEditor(account, it, it.id == ScreenLimit.totalId)
+                }
+            }
+            if (intent.getBooleanExtra("editRule", false)) {
+                intent.removeExtra("editRule")
+                PhoneTracking.appRules(account).singleOrNull { it.activityId == target }?.let {
+                    appRuleEditor(account, it, target)
+                }
+            }
+        }
         intent.getBooleanExtra("editSleepGoal", false).takeIf { it }?.let {
             intent.removeExtra("editSleepGoal")
             val owner = Store.trackingOwner()
@@ -154,9 +170,9 @@ class PhoneTrackingActivity : ComponentActivity() {
             window.decorView.windowInsetsController?.setSystemBarsAppearance(if (Theme.light()) flags else 0, flags)
         }
         val title = when (screen) {
-            "tracking" -> "Tracking"
+            "diagnostics" -> "Sync & diagnostics"
+            "tracking", "limits", "apps" -> "Automations"
             "sleep" -> "Sleep"
-            "limits" -> "Screen time"
             "health" -> "Health Connect"
             else -> "App automations"
         }
@@ -193,8 +209,8 @@ class PhoneTrackingActivity : ComponentActivity() {
             return
         }
         when (screen) {
-            "tracking" -> {
-                showTracking(root, owner)
+            "diagnostics" -> {
+                showDiagnostics(root, owner)
                 return
             }
             "sleep" -> {
@@ -202,13 +218,17 @@ class PhoneTrackingActivity : ComponentActivity() {
                 Introduction.show(this, screen, root.getChildAt(1))
                 return
             }
-            "limits" -> showLimits(root, owner)
             "health" -> {
                 showHealth(root, owner)
                 Introduction.show(this, screen, root.getChildAt(1))
                 return
             }
-            else -> showAppRules(root, owner)
+            else -> {
+                showTracking(root, owner)
+                if (screen == "apps") showAppRules(root, owner)
+                showLimits(root, owner)
+                if (screen != "apps") showAppRules(root, owner)
+            }
         }
         root.addCard(permissionCard(owner))
         Introduction.show(this, screen, root.getChildAt(1))
@@ -495,7 +515,7 @@ class PhoneTrackingActivity : ComponentActivity() {
                     toast("Usage Access settings are unavailable on this device.")
                 }
         }
-        if (screen == "limits" && active && PhoneTracking.limits(owner).isNotEmpty() &&
+        if (active && PhoneTracking.limits(owner).isNotEmpty() &&
             Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -503,14 +523,74 @@ class PhoneTrackingActivity : ComponentActivity() {
         }
     }
 
+    private fun showDiagnostics(root: LinearLayout, owner: String) {
+        fun stamp(at: Long) = if (at == 0L) "No successful check yet" else
+            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                .format(java.util.Date(at))
+        root.addCard(card().apply {
+            addView(title("Activity sync"))
+            addView(label(Store.syncStatus, 14f))
+            addView(label("Last server sync · ${stamp(Store.lastSync(owner))}", 14f, Theme.muted))
+            addView(label("${OfflineLogQueue.pendingCount()} logs waiting to sync", 14f, Theme.muted))
+            addAction("Retry sync") { Store.listen(); OfflineLogQueue.schedule(); PhoneTracking.syncSleep() }
+        })
+        root.addCard(card().apply {
+            addView(title("On this phone"))
+            val restricted = Build.VERSION.SDK_INT >= 28 &&
+                getSystemService(android.app.ActivityManager::class.java).isBackgroundRestricted
+            val power = getSystemService(android.os.PowerManager::class.java).isPowerSaveMode
+            val notifications = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+            for (line in listOf(
+                "Usage access · " + if (AndroidUsage.allowed(this@PhoneTrackingActivity)) "Allowed" else "Missing",
+                "Usage check · ${stamp(PhoneTracking.lastCheck(owner))}",
+                "Health check · ${stamp(HealthTracking.lastCheckedAt(owner) ?: 0)}",
+                "Health background access · " + when {
+                    healthAccess == null -> "Open Health Connect to check"
+                    HealthTracking.backgroundPermission in healthAccess.orEmpty() -> "Allowed"
+                    else -> "Not granted"
+                },
+                "Background processing · " + when {
+                    restricted -> "Restricted by Android"
+                    power -> "Battery saver may delay checks"
+                    else -> "No Android restriction detected"
+                },
+                "Notifications · " + if (notifications) "Allowed" else "Blocked",
+            )) addView(label(line, 14f, Theme.muted))
+            addAction("Health Connect") { openTracking("health") }
+            addAction("Check usage now") {
+                healthScope.launch {
+                    withContext(Dispatchers.IO) { PhoneTracking.run(applicationContext, onReturn = true) }
+                    render()
+                }
+            }
+        })
+        root.addCard(permissionCard(owner))
+    }
+
     private fun showTracking(root: LinearLayout, owner: String) {
         val sleep = PhoneTracking.sleep(owner)
+        val id = intent.getStringExtra("activityId")
+        val total = PhoneTracking.limits(owner).firstOrNull { it.id == ScreenLimit.totalId }
         root.addCard(card().apply {
-            addView(trackingRow("Sleep", sleep?.goalLabel
-                ?: "Set a sleep goal and view your nights") { openTracking("sleep") })
-            addView(trackingRow("Health Connect", "Import steps, workouts, and sleep") { openTracking("health") })
-            addView(trackingRow("App time rules", "Log an activity after using an app") { openTracking("apps") })
-            addView(trackingRow("Screen time limits", "Set daily limits for your phone or groups of apps") { openTracking("limits") })
+            addView(title("When should LogIt log an activity?"))
+            addView(trackingRow("Open an app", "Once per day on first open") { appRuleEditor(owner, null, id, 0) })
+            addView(trackingRow("Use an app for at least…", "Set a daily minimum") { appRuleEditor(owner, null, id) })
+            if (AndroidUsage.screenEventsSupported) {
+                addView(trackingRow("Stay under combined app usage", "One daily limit across selected apps") {
+                    limitEditor(owner, null, false)
+                })
+                addView(trackingRow("Stay under total phone usage", "All screen time on this phone") {
+                    limitEditor(owner, total, true)
+                })
+            } else addView(label("Full-day limits require Android 9 or later.", 14f, Theme.muted))
+        })
+        root.addCard(card().apply {
+            addView(trackingRow("Sleep", sleep?.goalLabel ?: "Set a sleep goal and view your nights") {
+                openTracking("sleep", id)
+            })
+            addView(trackingRow("Health Connect", "Import steps, workouts, and sleep") {
+                openTracking("health", id, intent.getStringExtra("activityName"))
+            })
         })
     }
 
@@ -853,12 +933,6 @@ class PhoneTrackingActivity : ComponentActivity() {
 
     private fun showAppRules(root: LinearLayout, owner: String) {
         val rules = PhoneTracking.appRules(owner)
-        val preselected = intent.getStringExtra("activityId")
-        root.addCard(card().apply {
-            addView(title("Log an activity from app use"))
-            addView(label("Log once when you open an app or reach a daily time threshold.", 14f, Theme.muted))
-            addAction("Add app rule", true) { appRuleEditor(owner, null, preselected) }
-        })
         val habits = Store.habits.associateBy { it.id }
         for (rule in rules) {
             val habit = habits[rule.activityId]
@@ -870,7 +944,7 @@ class PhoneTrackingActivity : ComponentActivity() {
         }
     }
 
-    private fun appRuleEditor(owner: String, rule: AppLogRule?, preselected: String?) {
+    private fun appRuleEditor(owner: String, rule: AppLogRule?, preselected: String?, initialMinutes: Int = 5) {
         val form = form()
         val target = activityChoice(form, owner, rule?.activityId ?: preselected, optional = false)
         var selectedApp = rule?.app
@@ -884,7 +958,7 @@ class PhoneTrackingActivity : ComponentActivity() {
         }
         form.addView(appButton, LinearLayout.LayoutParams(-1, -2))
         val presetMinutes = listOf(0, 1, 5, 10, 15, 30, 60)
-        val currentMinutes = rule?.minutes ?: 5
+        val currentMinutes = rule?.minutes ?: initialMinutes
         form.addView(label("Log when", 13f, Theme.muted))
         val trigger = ChoiceView(this, (presetMinutes.map { minutes ->
             when (minutes) {
@@ -892,10 +966,10 @@ class PhoneTrackingActivity : ComponentActivity() {
                 60 -> "1 hour"
                 else -> "$minutes min"
             }
-        } + "Custom minutes").toTypedArray(), presetMinutes.indexOf(currentMinutes).takeIf { it >= 0 } ?: presetMinutes.size, pickerTitle = "When to log")
+        } + "Custom duration").toTypedArray(), presetMinutes.indexOf(currentMinutes).takeIf { it >= 0 } ?: presetMinutes.size, pickerTitle = "When to log")
         form.addView(trigger, LinearLayout.LayoutParams(-1, dp(48)))
         val custom = form().apply { visibility = if (currentMinutes in presetMinutes) View.GONE else View.VISIBLE }
-        val minimum = custom.field("Minimum minutes per day", currentMinutes.coerceAtLeast(1).toString(), number = true)
+        val minimum = durationFields(custom, currentMinutes.coerceAtLeast(1))
         form.addView(custom)
         val triggerHelp = label("", 13f, Theme.muted).apply { setPadding(0, dp(6), 0, 0) }
         form.addView(triggerHelp)
@@ -915,12 +989,12 @@ class PhoneTrackingActivity : ComponentActivity() {
             { PhoneTracking.saveAppRules(owner, PhoneTracking.appRules(owner).filterNot { current -> current == rule }); render() }
         }) { dialog ->
             val app = selectedApp
-            val count = presetMinutes.getOrNull(trigger.selectedItemPosition) ?: minimum.text.toString().toIntOrNull()
+            val count = presetMinutes.getOrNull(trigger.selectedItemPosition) ?: minimum()
             val activity = target()?.id
             if (activity == null) { error.text = "Choose or create an activity."; return@showForm }
             if (app == null) { error.text = "Choose an app to track."; return@showForm }
             if (count == null || count !in 0..1440 || (count == 0 && trigger.selectedItemPosition != 0)) {
-                error.text = "Enter 1 to 1,440 minutes."
+                error.text = "Use 1 minute to 24 hours. Minutes must be below 60."
                 return@showForm
             }
             val next = AppLogRule(activity, app, count, System.currentTimeMillis())
@@ -933,80 +1007,100 @@ class PhoneTrackingActivity : ComponentActivity() {
 
     private fun showLimits(root: LinearLayout, owner: String) {
         val limits = PhoneTracking.limits(owner)
-        val total = limits.firstOrNull { it.id == ScreenLimit.totalId }
-        root.addCard(card().apply {
-            addView(title("Daily limits"))
-            addView(label("An app group tracks time across selected apps. You can link a LogIt activity to record days you stay under its limit.", 14f, Theme.muted))
-            if (total == null) {
-                if (AndroidUsage.screenEventsSupported) addAction("Set total phone limit") { limitEditor(owner, null, total = true) }
-                else addView(label("Total phone time requires Android 9 or later.", 13f, Theme.muted))
-            }
-            addAction("Add app group", true) { limitEditor(owner, null, total = false) }
-        })
         val activities = Store.habitsFor(owner).associateBy { it.id }
         for (limit in limits) {
             val linked = activities[limit.activityId]
-            val reading = PhoneTracking.reading(owner, limit.id)?.takeIf {
-                it.day == Dates.today() && limit.enabled && PhoneTracking.automaticEnabled(owner) && AndroidUsage.allowed(this)
-            }
-            val yesterday = PhoneTracking.reading(owner, limit.id, yesterday = true)?.takeIf {
-                it.day == LocalDate.parse(Dates.today()).minusDays(1).toString() &&
-                    limit.enabled && PhoneTracking.automaticEnabled(owner) && AndroidUsage.allowed(this)
-            }
+            val state = limit.progress(owner)
             root.addCard(card().apply {
                 addView(title(limit.name))
-                val kind = if (limit.id == ScreenLimit.totalId) "Phone limit"
-                    else "${limit.apps.size} app${if (limit.apps.size == 1) "" else "s"}"
-                addView(label(if (limit.enabled) kind else "$kind · Paused", 14f, Theme.muted))
-                addView(label(linked?.let { "Logs ${it.name}" } ?: "No activity linked", 14f, Theme.muted))
-                val limitText = formatUsageMinutes(limit.minutes)
-                addView(label(if (reading == null) "Daily limit $limitText" else
-                    "${formatUsageMinutes(reading.minutes)} used today · $limitText limit", 14f, Theme.muted))
-                if (reading != null) addView(android.widget.ProgressBar(this@PhoneTrackingActivity, null,
-                    android.R.attr.progressBarStyleHorizontal).apply {
-                    max = limit.minutes
-                    progress = reading.minutes.coerceAtMost(max)
-                    progressTintList = android.content.res.ColorStateList.valueOf(
-                        if (reading.minutes >= limit.minutes) Theme.destructive else Theme.text)
-                    contentDescription = "Today's use towards the daily limit"
-                }, LinearLayout.LayoutParams(-1, dp(8)))
-                if (yesterday != null) {
-                    val result = if (yesterday.minutes < limit.minutes) "under limit" else "limit reached"
-                    addView(label("Yesterday · ${formatUsageMinutes(yesterday.minutes)} · $result", 13f, Theme.muted))
+                if (limit.apps.isNotEmpty()) showSelectedApps(this, limit.apps)
+                addView(label(linked?.let { "Logs ${it.name}" } ?: "Tracking only", 14f, Theme.muted))
+                addView(label(state.detail, 14f, Theme.text))
+                state.used?.let { used ->
+                    addView(android.widget.ProgressBar(this@PhoneTrackingActivity, null,
+                        android.R.attr.progressBarStyleHorizontal).apply {
+                        max = limit.minutes
+                        progress = used.coerceAtMost(max)
+                        progressTintList = android.content.res.ColorStateList.valueOf(
+                            if (used >= max) Theme.destructive else Theme.text)
+                        contentDescription = state.detail
+                    }, LinearLayout.LayoutParams(-1, dp(10)))
                 }
+                state.yesterday?.let { addView(label(it, 13f, Theme.muted)) }
                 addAction(if (linked == null) "Edit or link activity" else "Edit limit") {
                     limitEditor(owner, limit, total = limit.id == ScreenLimit.totalId)
                 }
             })
         }
-        root.addView(label("Daily limits reset at midnight on this phone.", 12f, Theme.muted))
+        if (limits.isNotEmpty()) root.addView(label("Daily limits reset at midnight on this phone.", 12f, Theme.muted))
+    }
+
+    private fun showSelectedApps(parent: LinearLayout, ids: Set<String>) {
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        parent.addView(rows)
+        healthScope.launch {
+            val selected = withContext(Dispatchers.IO) {
+                val catalog = runCatching { AndroidUsage.launchableApps(applicationContext) }.getOrDefault(emptyList()).associateBy { it.id }
+                ids.map { id ->
+                    val app = catalog[id]
+                    (app?.label ?: "$id (unavailable)") to app?.let { AndroidUsage.loadIcon(applicationContext, it) }
+                }
+            }
+            for ((name, icon) in selected) rows.addView(label(name, 14f, Theme.muted).apply {
+                compoundDrawablePadding = dp(8)
+                val drawable = icon?.newDrawable(resources)?.apply { setBounds(0, 0, dp(22), dp(22)) }
+                setCompoundDrawablesRelative(drawable, null, null, null)
+            })
+        }
+    }
+
+    private fun durationFields(form: TrackingForm, initial: Int): () -> Int? {
+        val fields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val left = TrackingForm(this)
+        val right = TrackingForm(this)
+        val hours = left.field("Hours", (initial / 60).toString(), number = true, maxLength = 2)
+        val minutes = right.field("Minutes", (initial % 60).toString(), number = true, maxLength = 2)
+        fields.addView(left, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        fields.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
+        form.addView(fields)
+        return { durationMinutes(hours.text.toString(), minutes.text.toString()) }
     }
 
     private fun limitEditor(owner: String, existing: ScreenLimit?, total: Boolean) {
         val form = form()
-        val name = if (total) null else form.field("Group name", existing?.name.orEmpty())
+        val name = if (total) null else form.field("Group name", existing?.name ?: intent.getStringExtra("activityName").orEmpty())
         val nameError = name?.let { form.error() }
         val available = AndroidUsage.cachedApps().orEmpty().associateBy { it.id }
         var apps = existing?.apps.orEmpty().map { available[it] ?: UsageApp(it, "Unavailable app") }
         var appsError: android.widget.TextView? = null
         if (!total) {
             form.addView(label("Apps in group", 13f, Theme.muted))
+            val preview = LinearLayout(this)
+            fun refreshSelection() {
+                preview.removeAllViews()
+                showSelectedApps(preview, apps.mapTo(linkedSetOf()) { it.id })
+            }
             lateinit var choose: android.widget.Button
             choose = pickerButton(if (apps.isEmpty()) "Choose apps" else "${apps.size} apps selected") {
                 pickApps(apps, multi = true) {
                     apps = it
+                    refreshSelection()
                     choose.text = if (it.isEmpty()) "Choose apps" else "${it.size} apps selected"
                     if (it.isNotEmpty()) appsError?.text = ""
                 }
             }
             form.addView(choose, LinearLayout.LayoutParams(-1, -2))
+            form.addView(preview)
+            refreshSelection()
             appsError = form.error()
         }
-        val maximum = form.field("Daily limit in minutes", (existing?.minutes ?: if (total) 360 else 180).toString(), number = true)
+        form.addView(label("Daily limit", 15f))
+        val maximum = durationFields(form, existing?.minutes ?: if (total) 360 else 180)
         val minutesError = form.error()
         name?.doAfterTextChanged { nameError?.text = "" }
-        maximum.doAfterTextChanged { minutesError.text = "" }
-        val target = activityChoice(form, owner, existing?.activityId, optional = true)
+        val initial = if (existing == null) intent.getStringExtra("activityId") else existing.activityId
+        val target = activityChoice(form, owner, initial, optional = true, matchingName = name)
+        form.addView(label("Only time strictly under the limit counts. New or changed rules start with the next full day. LogIt checks after midnight. Without a link, you only get usage and alerts.", 13f, Theme.muted))
         val enabled = android.widget.CheckBox(this).apply {
             text = "Limit enabled"
             textSize = 15f
@@ -1026,13 +1120,13 @@ class PhoneTrackingActivity : ComponentActivity() {
                     }.show()
             }
         }, removeLabel = "Delete limit") { dialog ->
-            val count = maximum.text.toString().toIntOrNull()
+            val count = maximum()
             val title = if (total) "Total phone use" else name?.text.toString().trim()
             val missingApps = !total && apps.isEmpty()
             val validMinutes = count != null && count in 1..1440
             nameError?.text = if (title.isBlank()) "Give this group a name." else ""
             appsError?.text = if (missingApps) "Choose at least one app." else ""
-            minutesError.text = if (validMinutes) "" else "Enter 1 to 1,440 minutes."
+            minutesError.text = if (validMinutes) "" else "Use 1 minute to 24 hours. Minutes must be below 60."
             if (title.isBlank() || missingApps || count == null || !validMinutes) return@showForm
             val id = existing?.id ?: if (total) ScreenLimit.totalId else ScreenLimit.newId()
             if (Store.trackingOwner() != owner) return@showForm
@@ -1052,10 +1146,11 @@ class PhoneTrackingActivity : ComponentActivity() {
         }
     }
 
-    private fun activityChoice(form: LinearLayout, owner: String, id: String?, optional: Boolean): () -> Habit? {
+    private fun activityChoice(form: LinearLayout, owner: String, id: String?, optional: Boolean, matchingName: EditText? = null): () -> Habit? {
         val choices = form()
         form.addView(choices)
         var selectedId = id
+        var updateSuggestion: () -> Unit = {}
         fun populate() {
             choices.removeAllViews()
             val habits = Store.habitsFor(owner)
@@ -1069,13 +1164,35 @@ class PhoneTrackingActivity : ComponentActivity() {
                 background = Theme.bordered(Theme.bg, Theme.controlBorder, dp(10).toFloat(), dp(1))
             }
             choices.addView(choice, LinearLayout.LayoutParams(-1, dp(48)))
-            choice.onChange = { selectedId = options[choice.selectedItemPosition]?.id }
+            choice.onChange = { selectedId = options[choice.selectedItemPosition]?.id; updateSuggestion() }
         }
         populate()
+        if (matchingName != null) {
+            val suggestion = action("") { }
+            fun suggest() {
+                val match = Store.habitsFor(owner).singleOrNull {
+                    it.name.equals(matchingName.text.toString().trim(), ignoreCase = true)
+                }
+                suggestion.visibility = if (match != null && selectedId == null) View.VISIBLE else View.GONE
+                if (match != null) {
+                    suggestion.text = "Link existing activity · ${match.name}"
+                    suggestion.setOnClickListener {
+                        selectedId = match.id
+                        populate()
+                        suggest()
+                    }
+                }
+            }
+            updateSuggestion = ::suggest
+            matchingName.doAfterTextChanged { suggest() }
+            form.addView(suggestion)
+            suggest()
+        }
         form.addView(action("+ Create activity") {
             if (Store.trackingOwner() == owner) {
-                editActivity(initialName = intent.getStringExtra("activityName").orEmpty()) { createdId ->
+                editActivity(initialName = matchingName?.text?.toString() ?: intent.getStringExtra("activityName").orEmpty()) { createdId ->
                     selectedId = createdId
+                    updateSuggestion()
                     intent.removeExtra("activityName")
                     populate()
                 }
@@ -1243,8 +1360,9 @@ class PhoneTrackingActivity : ComponentActivity() {
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 }
 
-internal fun Activity.openTracking(screen: String, habitId: String? = null, activityName: String? = null) {
+internal fun Activity.openTracking(screen: String, habitId: String? = null, activityName: String? = null, editLimit: String? = null, editRule: Boolean = false) {
     startActivity(Intent(this, PhoneTrackingActivity::class.java)
+        .putExtra("editLimit", editLimit).putExtra("editRule", editRule)
         .putExtra("trackingScreen", screen).putExtra("activityId", habitId).putExtra("activityName", activityName))
 }
 

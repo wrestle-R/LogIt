@@ -116,7 +116,7 @@ class WidgetConfigActivity : Activity() {
                 contentDescription = "Back"
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, 0)
-            }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) })
             val name = when (kind) {
                 "sleep" -> "Sleep"
                 "quick" -> "Quick log"
@@ -142,10 +142,18 @@ class WidgetConfigActivity : Activity() {
             return
         }
         val previewIndex = root.childCount
-        if (!sleep) root.addView(label("Activities to show", 14f, Theme.muted))
+        if (!sleep) root.addView(label("Activities to show · first selected appears first", 14f, Theme.muted))
         val existing = old.optJSONArray("ids")
-        val selected = (draftIds ?: Widgets.selectedIds(old)).toSet()
-        val boxes = mutableListOf<CheckBox>()
+        val selected = (draftIds ?: Widgets.selectedIds(old)).filterTo(linkedSetOf()) { id -> habits.any { it.id == id } }
+        if (!sleep && draftIds == null && existing == null && selected.isEmpty()) selected.add(habits.first().id)
+        val orderLabel = label("", 13f, Theme.muted)
+        if (!sleep) root.addView(orderLabel)
+        fun describeOrder() {
+            val names = habits.associate { it.id to it.name }
+            orderLabel.text = selected.mapIndexed { i, id -> "${i + 1}. ${names[id]}" }.joinToString("  ·  ")
+                .ifEmpty { "Choose at least one activity" }
+        }
+        describeOrder()
         var updatePreview: () -> Unit = {}
         val activityList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -178,10 +186,13 @@ class WidgetConfigActivity : Activity() {
                         ColorStateList.valueOf(Theme.muted and 0x00ffffff or 0x22000000),
                         null, Theme.shape(Color.WHITE, 0f),
                     )
-                    isChecked = if (draftIds == null && existing == null && selected.isEmpty()) index == 0 else h.id in selected
-                    setOnCheckedChangeListener { _, _ -> updatePreview() }
+                    isChecked = h.id in selected
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selected.add(h.id) else selected.remove(h.id)
+                        describeOrder()
+                        updatePreview()
+                    }
                 }
-            boxes.add(check)
             activityList.addView(check, LinearLayout.LayoutParams(-1, -2))
         }
         fun select(title: String, options: Array<String>, initial: Int, swatches: IntArray? = null): ChoiceView {
@@ -213,9 +224,7 @@ class WidgetConfigActivity : Activity() {
             if (old.optBoolean("simple")) 1 else 0)
         else select("Activity details", arrayOf("Show today’s progress", "Hide today’s progress"),
             if (old.optBoolean("hideCounts")) 1 else 0)
-        savedSelection = { if (sleep) emptyList() else habits.mapIndexedNotNull { index, habit ->
-            habit.id.takeIf { boxes[index].isChecked }
-        } }
+        savedSelection = { if (sleep) emptyList() else selected.toList() }
         fun configuration() = JSONObject().apply {
             put("owner", owner)
             put("theme", themes[theme.selectedItemPosition])
@@ -238,7 +247,7 @@ class WidgetConfigActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         root.addView(preview, previewIndex, LinearLayout.LayoutParams(-1, dp(previewHeight + 16)).apply { topMargin = dp(12); bottomMargin = dp(12) })
-        root.addView(label("Resize on your home screen to show more. You can change these settings anytime.", 13f, Theme.muted))
+        root.addView(label("Resize on your home screen to show more.", 13f, Theme.muted))
         val refreshPreview = {
             preview.removeAllViews()
             preview.post {

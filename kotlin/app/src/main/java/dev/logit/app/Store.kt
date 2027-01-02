@@ -135,7 +135,7 @@ object Store {
         val pending = if (owner == DEMO) emptyList() else OfflineLogQueue.operations(owner)
         val current = cache
         if (current.owner != owner || trackingOwner() != owner) return emptyList()
-        val visible = if (deleting.isEmpty()) current.habits else current.habits.filterNot { (owner to it.id) in deleting }
+        val visible = current.habits
         return if (pending.isEmpty()) visible else OfflineLogQueue.project(visible, pending)
     }
 
@@ -167,7 +167,16 @@ object Store {
     val ready
         get() = trackingOwner() != null
 
-    fun hasPendingDeletes(): Boolean = deleting.any { it.first == trackingOwner() }
+    internal fun archiving(owner: String, id: String) = (owner to id) in deleting
+    internal fun archiveIssue(owner: String, id: String) =
+        prefs.getString("archive:$owner:$id", null)
+    internal fun clearArchiveIssue(owner: String, id: String) {
+        prefs.edit().remove("archive:$owner:$id").apply()
+    }
+    internal var syncStatus = "Connecting…"
+        private set
+    internal fun lastSync(owner: String) = prefs.getLong("last-sync:$owner", 0)
+
 
     fun init(c: Context) {
         context = c.applicationContext
@@ -313,6 +322,7 @@ object Store {
         listener?.remove()
         val generation = ++listenerGeneration
         val owner = trackingOwner()
+        syncStatus = if (owner == DEMO) "On this device" else "Connecting…"
         if (cache.owner != owner) loadCache(owner)
         if (notify) notifyChanged()
         if (owner != null && owner != DEMO) {
@@ -323,14 +333,21 @@ object Store {
                         return@addSnapshotListener
                     }
                     if (e != null) {
-                        error?.invoke("Could not sync activities: " + e.localizedMessage)
+                        syncStatus = cloudProblem(e)
+                        notifyChanged()
                         return@addSnapshotListener
                     }
                     if (snap != null) {
+                        syncStatus = when {
+                            snap.metadata.isFromCache -> "Showing saved data · waiting for server"
+                            snap.metadata.hasPendingWrites() -> "Syncing changes…"
+                            else -> "Synced"
+                        }
                         val latest = snap.documents.map(::decodeDocument).sortedBy { it.order }
                         updateCache(owner) { latest }
                         if (!snap.metadata.isFromCache && !snap.metadata.hasPendingWrites()) {
                             try {
+                                prefs.edit().putLong("last-sync:$owner", System.currentTimeMillis()).apply()
                                 val ids = latest.map(Habit::id).toSet()
                                 OfflineLogQueue.discardMissing(owner, ids)
                                 PhoneTracking.reconcileActivities(owner, ids)
@@ -481,12 +498,16 @@ object Store {
         }
     }
 
-    fun delete(id: String, done: (String?) -> Unit) {
+    fun delete(expectedOwner: String, id: String, done: (String?) -> Unit) {
         val owner = trackingOwner() ?: return done("Sign in first")
+        if (owner != expectedOwner) return done("Account changed. Open this activity again.")
         val key = owner to id
         if (!deleting.add(key)) return
+        prefs.edit().putString("archive:$owner:$id", "Archive interrupted. Refresh to check the result.").apply()
         notifyChanged()
         fun finish(problem: String?) {
+            if (problem == null) clearArchiveIssue(owner, id)
+            else prefs.edit().putString("archive:$owner:$id", problem).apply()
             deleting.remove(key)
             if (trackingOwner() == owner) {
                 notifyChanged()
@@ -504,7 +525,7 @@ object Store {
                 }
                 else OfflineLogQueue.discardActivity(owner, id)
                 if (trackingOwner() == owner) PhoneTracking.removeActivity(owner, id)
-            }.onFailure { if (trackingOwner() == owner) error?.invoke("Activity deleted. Some local settings couldn’t be updated.") }
+            }.onFailure { if (trackingOwner() == owner) error?.invoke("Activity removed. Some local settings couldn’t be updated.") }
             finish(null)
         }
         if (owner == DEMO) {
@@ -518,8 +539,13 @@ object Store {
             }
             return
         }
+        if (OfflineLogQueue.operations(owner).any { it.habit == id } || PhoneTracking.hasPendingSleep(owner, id)) {
+            OfflineLogQueue.schedule()
+            PhoneTracking.syncSleep()
+            return finish("This activity has unsynced logs. Retry after they sync.")
+        }
         ownedTransaction(owner, id) { tx, ref, activity ->
-            val archive = ref.firestore.collection("logitArchivedHabits").document(ref.id)
+            val archive = ref.firestore.collection(archiveCollection).document(ref.id)
             tx.set(archive, mapOf(
                 "userId" to owner,
                 "deletedAt" to FieldValue.serverTimestamp(),
@@ -528,7 +554,11 @@ object Store {
             tx.delete(ref)
         }
             .addOnSuccessListener { commitLocal() }
-            .addOnFailureListener { finish("Couldn’t delete the activity. Check your connection and try again.") }
+            .addOnFailureListener { failure ->
+                checkArchiveFailure(owner, id, failure) { problem ->
+                    if (problem == null) commitLocal() else finish(problem)
+                }
+            }
     }
 
     fun saveSleepSummary(

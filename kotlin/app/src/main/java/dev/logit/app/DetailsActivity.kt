@@ -87,7 +87,7 @@ class DetailsActivity : Activity() {
                 contentDescription = "Back"
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, 0)
-            }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) })
             addView(label(title, 22f).apply {
                 typeface = Theme.semibold
                 setPadding(0, 0, 0, 0)
@@ -436,6 +436,10 @@ class DetailsActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         })
+        val account = Store.trackingOwner()
+        val automated = account?.let(PhoneTracking::automatedActivities).orEmpty()
+        val linked = if (account != null && selected != null)
+            PhoneTracking.limits(account).filter { it.enabled && it.activityId == selected.id } else emptyList()
         if (total == 0L) {
             summary.addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)).apply {
                 topMargin = dp(10)
@@ -445,7 +449,11 @@ class DetailsActivity : Activity() {
                 typeface = Theme.semibold
                 setPadding(0, 0, 0, dp(2))
             })
-            summary.addView(label("Log completions from the dashboard to see trends here.", 13f, Theme.muted).apply {
+            summary.addView(label(when {
+                linked.isNotEmpty() -> "Full days under the limit are checked after midnight."
+                chartHabits.any { it.id in automated } -> "Automatic completions appear here when your rules are met."
+                else -> "Log completions from the dashboard to see trends here."
+            }, 13f, Theme.muted).apply {
                 setPadding(0, 0, 0, dp(2))
             })
         } else {
@@ -492,7 +500,14 @@ class DetailsActivity : Activity() {
                 addView(infoRow("All time", "${numbers.format(selected.total())} logs"))
                 addView(themedDivider(), LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
                 val healthGoals = Store.trackingOwner()?.let { selected.healthGoals(it, today.toString()) }.orEmpty()
-                if (healthGoals.isEmpty()) {
+                if (linked.isNotEmpty() && account != null) {
+                    for (limit in linked) {
+                        val reading = limit.progress(account)
+                        addView(label(limit.name, 15f))
+                        addView(label(reading.detail, 14f, Theme.muted))
+                        reading.yesterday?.let { addView(label(it, 14f, Theme.muted)) }
+                    }
+                } else if (healthGoals.isEmpty()) {
                     addView(infoRow("Goal", selected.goalLabel(today) ?: "No goal set"))
                 } else for (goal in healthGoals) {
                     addView(infoRow(if (healthGoals.size == 1) "Goal" else "${goal.metric.title} goal", goal.progressLabel))

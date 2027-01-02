@@ -13,7 +13,7 @@ class HealthPrivacyActivity : Activity() {
                     "It uses them on this phone to apply your rules when you open LogIt. " +
                     "Only the resulting activity completions and sleep summaries sync to your account.\n\n" +
                     "Manage access in Android Health Connect settings, remove rules in LogIt, " +
-                    "or delete an activity in LogIt to remove its saved history.",
+                    "or archive an activity and choose Delete permanently in Archived activities to erase its saved history.",
             )
             .setPositiveButton("Close") { _, _ -> finish() }
             .setOnCancelListener { finish() }

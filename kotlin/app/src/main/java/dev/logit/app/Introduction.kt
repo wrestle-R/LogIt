@@ -21,8 +21,8 @@ internal object Introduction {
         Step("widgets", "Put LogIt on your home screen", "Choose a widget layout, select your activities and add it to your launcher. Resize it to show more history or activities."),
         Step("reminders", "Get goal reminders", "Turn on notifications here to get a nudge before a goal is due, or a follow-up if you miss it."),
         Step("apps", "Automate app use", "Link an app and choose Opened or a time threshold. After you grant usage access, LogIt completes the activity once per day when you meet the rule."),
-        Step("limits", "Automate screen time goals", "Set a limit for an app group or your whole phone. Link an activity to mark it complete when a tracked day ends under the limit."),
-        Step("sleep", "Track sleep", "Tap the Sleep card to see your nights. Hold it to log sleep. Enter each stretch separately and set your sleep goals in Settings."),
+        Step("limits", "Automate screen time goals", "In Automations, choose a combined app limit or total phone time. Link an activity to record full days under the limit after midnight."),
+        Step("sleep", "Track sleep", "Tap the Sleep card to see your nights. Use Edit sleep to log or correct a night. Enter each stretch separately and set your sleep goals in Settings."),
         Step("health", "Automate health activity", "Grant Health Connect access and choose targets for steps, workouts, or sleep. Automated graphs show whether each day is complete."),
     )
     private var owner: String? = null

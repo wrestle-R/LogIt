@@ -257,9 +257,20 @@ class MainActivity : Activity() {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             })
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        if (Store.hasPendingDeletes()) root.addView(label("Deleting activity…", 14f, Theme.muted).apply {
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        })
+        Store.trackingOwner()?.let { account ->
+            for (habit in habits) {
+                val issue = Store.archiveIssue(account, habit.id) ?: continue
+                val pending = Store.archiving(account, habit.id)
+                val verb = if (Store.demo) "Deleting" else "Archiving"
+                root.addView(label(if (pending) "$verb ${habit.name}…" else "${habit.name} · $issue", 14f, Theme.text).apply {
+                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                })
+                if (!pending) root.addView(row().apply {
+                    addView(quietAction("Retry") { if (Store.trackingOwner() == account) confirmDelete(habit) })
+                    addView(quietAction("Dismiss") { Store.clearArchiveIssue(account, habit.id); render() })
+                })
+            }
+        }
         val last = Store.lastLog()
         val tools = row().apply { setPadding(0, 0, 0, dp(8)) }
         val cardPadding = dp(10)
@@ -312,6 +323,12 @@ class MainActivity : Activity() {
         tools.addView(historyAction("Redo", redo, Store::redoLast), LinearLayout.LayoutParams(dp(64), dp(44)))
         val pendingCount = OfflineLogQueue.pendingCount()
         if (habits.isNotEmpty()) root.addView(tools)
+        if (!Store.demo && Store.syncStatus != "Synced") {
+            root.addView(quietAction(Store.syncStatus) { openTracking("diagnostics") }.apply {
+                minimumHeight = dp(48)
+                contentDescription = "${Store.syncStatus}. Open sync diagnostics"
+            })
+        }
         if (pendingCount > 0)
             root.addView(
                 label(
@@ -371,7 +388,8 @@ class MainActivity : Activity() {
         val openOnlyActivities = owner?.let(PhoneTracking::openOnlyActivities).orEmpty()
         val missingHealthAccess = owner?.let(HealthTracking::activitiesNeedingAccess).orEmpty()
         val appRules = owner?.let(PhoneTracking::appRules).orEmpty().groupBy { it.activityId }
-        val limits = owner?.let(PhoneTracking::limits).orEmpty().filter { it.enabled }.mapNotNull { it.activityId }.toSet()
+        val linkedLimits = owner?.let(PhoneTracking::limits).orEmpty().filter { it.enabled && it.activityId != null }
+        val limits = linkedLimits.mapNotNull { it.activityId }.toSet()
         val usageAllowed = if (appRules.isNotEmpty() || limits.isNotEmpty()) AndroidUsage.allowed(this) else false
         val usageEnabled = owner?.let(PhoneTracking::automaticEnabled) == true
         val sleepId = owner?.let(PhoneTracking::sleep)?.activityId
@@ -391,11 +409,11 @@ class MainActivity : Activity() {
                 needsUsage && !usageAllowed -> "Usage access needed"
                 needsUsage && !usageEnabled -> "Automatic tracking paused"
                 goals.isNotEmpty() || (openedOnly && completedToday) -> null
+                h.id in limits -> null
                 completedToday -> "Done today"
                 appRule?.minutes == 0 -> "Waiting for ${appRule.app.label} to open"
                 appRule != null -> "Waiting for ${formatUsageMinutes(appRule.minutes)} of ${appRule.app.label} today"
                 rules.isNotEmpty() -> "Waiting for a linked app"
-                h.id in limits -> "Checks yesterday’s screen time"
                 else -> null
             }
             val subtitle = when {
@@ -485,6 +503,29 @@ class MainActivity : Activity() {
                 reorder.attach(h.id, card, grip)
             }
             card.addView(top)
+            if (isSleep && owner != null) card.addView(quietAction("Edit sleep") {
+                editSleepNight(owner, h.id, Dates.todayDate())
+            }.apply { minimumHeight = dp(48) })
+            if (owner != null) for (limit in linkedLimits.filter { it.activityId == h.id }) {
+                val reading = limit.progress(owner)
+                val description = listOfNotNull(if (limit.name == h.name) null else limit.name, reading.detail, reading.yesterday)
+                    .joinToString("\n")
+                card.addView(label(description, 14f, Theme.text).apply {
+                    minimumHeight = dp(48)
+                    isFocusable = true
+                    contentDescription = "$description. Edit ${limit.name} limit"
+                    setOnClickListener { openTracking("limits", h.id, editLimit = limit.id) }
+                })
+                reading.used?.let { used ->
+                    card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = limit.minutes
+                        this.progress = used.coerceAtMost(max)
+                        progressTintList = android.content.res.ColorStateList.valueOf(
+                            if (used >= max) Theme.destructive else Theme.colors[h.color.coerceIn(Theme.colors.indices)])
+                        contentDescription = "${limit.name} · ${reading.detail}"
+                    }, LinearLayout.LayoutParams(-1, dp(10)))
+                }
+            }
             card.addView(
                 HeatmapView(this, h, historyWeeks, binary = automated).apply {
                     if (firstGraph == null) firstGraph = this
@@ -659,6 +700,11 @@ class MainActivity : Activity() {
         if (automated && !openedOnly && sleep == null) {
             addOption(optionRow("Log manually", "Choose today or yesterday") { backdate(habit, includeToday = true) })
         }
+        if (owner != null) {
+            for (limit in PhoneTracking.limits(owner).filter { it.activityId == habit.id }) {
+                addOption(optionRow("Edit limit", limit.name) { openTracking("limits", habit.id, editLimit = limit.id) })
+            }
+        }
         if (sleep != null) {
             addOption(optionRow("Sleep history", "Review and edit your sleep") { openTracking("sleep") })
         } else if (owner != null && automated) {
@@ -667,9 +713,10 @@ class MainActivity : Activity() {
                 PhoneTracking.appRules(owner).any { it.activityId == habit.id } -> "apps" to "App automations"
                 else -> "limits" to "Screen time"
             }
-            addOption(optionRow("Tracking settings", source) { openTracking(route, habit.id) })
+            if (route != "limits") addOption(optionRow("Edit automation", source) { openTracking(route, habit.id, editRule = true) })
         }
-        list.addView(optionRow("Delete activity", "Permanently removes its history", destructive = true) {
+        list.addView(optionRow(if (Store.demo) "Delete activity" else "Archive activity",
+            if (Store.demo) "Permanently removes its history" else "Restore or permanently delete from Settings", destructive = true) {
             confirmDelete(habit)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
 
@@ -682,11 +729,15 @@ class MainActivity : Activity() {
     }
 
     private fun confirmDelete(habit: Habit) {
+        val account = Store.trackingOwner() ?: return
+        val demo = Store.demo
+        val verb = if (demo) "Delete" else "Archive"
         val dialog = PrettyDialog.Builder(this)
-            .setTitle("Delete ${habit.name}?")
-            .setMessage("This permanently deletes the activity and its log history. Any linked screen-time limit will stay in place without this activity.")
+            .setTitle("$verb ${habit.name}?")
+            .setMessage(if (demo) "This permanently deletes the local activity and its history."
+                else "History stays in Settings → Archived activities. The activity disappears from widgets. Phone automations are removed and limits stay unlinked. Restore won’t recreate those rules.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete activity", null)
+            .setPositiveButton("$verb activity", null)
             .create()
         dialog.setOnShowListener {
             val confirm = dialog.getButton(-1)
@@ -695,8 +746,8 @@ class MainActivity : Activity() {
             confirm.setOnClickListener {
                 confirm.isEnabled = false
                 dialog.dismiss()
-                Store.delete(habit.id) { problem ->
-                    if (!isDestroyed) toast(problem ?: "Activity deleted")
+                Store.delete(account, habit.id) { problem ->
+                    if (!isDestroyed) toast(problem ?: if (demo) "Activity deleted" else "Activity archived")
                 }
             }
         }
@@ -798,12 +849,14 @@ class MainActivity : Activity() {
 
         val options = buildList<Pair<String, () -> Unit>> {
             if (more) {
-                add("Goal reminders" to { openDetails("reminders") })
                 add("Update notifications" to { UpdateNotifications.settings(this@MainActivity) })
                 add("Take a tour" to { Introduction.start(); render() })
                 add("Sign out" to { confirmSignOut() })
             } else {
-                add("Tracking" to { openTracking("tracking") })
+                add("Automations" to { openTracking("tracking") })
+                if (!Store.demo) add("Archived activities" to { showArchive() })
+                add("Sync & diagnostics" to { openTracking("diagnostics") })
+                add("Goal reminders" to { openDetails("reminders") })
                 add("Widgets" to { openDetails("widgets") })
                 add("Statistics" to { openDetails("statistics") })
                 val replayYear = wrappedReplayYear(Store.habits, Dates.todayDate())

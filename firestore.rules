@@ -13,7 +13,13 @@ service cloud.firestore {
 
     match /habits/{id} {
       allow read: if owns(resource.data.userId);
-      allow create: if owns(request.resource.data.userId) && !exists(archive(id));
+      allow create: if owns(request.resource.data.userId) && (
+        !exists(archive(id)) || (
+          owns(get(archive(id)).data.userId)
+          && !existsAfter(archive(id))
+          && request.resource.data == get(archive(id)).data.activity
+        )
+      );
       allow update: if owns(resource.data.userId)
         && request.resource.data.userId == resource.data.userId;
       allow delete: if owns(resource.data.userId)
@@ -23,6 +29,10 @@ service cloud.firestore {
 
     match /logitArchivedHabits/{id} {
       allow read: if owns(resource.data.userId);
+      // A restore must recreate the exact original in the same commit.
+      // A permanent removal can only target the owner's inactive archive.
+      allow delete: if owns(resource.data.userId) && !exists(live(id))
+        && (!existsAfter(live(id)) || getAfter(live(id)).data == resource.data.activity);
       allow create: if request.resource.data.keys().hasOnly(["userId", "deletedAt", "activity"])
         && owns(request.resource.data.userId)
         && exists(live(id)) && !existsAfter(live(id))

@@ -61,7 +61,7 @@ internal data class SleepTracking(
         val goalRange = 60..960
     }
 }
-internal data class ScreenReading(val minutes: Int, val day: String)
+internal data class ScreenReading(val minutes: Int, val day: String, val skipped: String? = null)
 
 internal object PhoneTracking {
     private const val periodicWork = "logit-phone-usage"
@@ -211,7 +211,7 @@ internal object PhoneTracking {
         if (Store.prefs.getString(key(owner, "reading-zone"), null) != Dates.zone.id) return null
         val value = json(owner, if (yesterday) "yesterday-readings" else "screen-readings")
             .optJSONObject(limitId) ?: return null
-        return ScreenReading(value.getInt("minutes"), value.getString("day"))
+        return ScreenReading(value.getInt("minutes"), value.getString("day"), value.optString("skipped").ifBlank { null })
     }
 
     fun automaticEnabled(owner: String) = Store.prefs.getBoolean(key(owner, "automatic"), false)
@@ -296,7 +296,12 @@ internal object PhoneTracking {
         val today = instant.atZone(zone).toLocalDate()
         val automaticSince = Dates.automaticSince(owner, "phone", zone, instant).toEpochMilli()
         val historyStart = today.minusDays(3)
-        val timeline = AndroidUsage.read(context, startOf(historyStart, zone), end) ?: return@synchronized
+        val timeline = AndroidUsage.read(context, startOf(historyStart, zone), end)
+        if (timeline == null) {
+            Store.prefs.edit().remove(key(owner, "screen-readings")).remove(key(owner, "yesterday-readings")).apply()
+            main.post { updated?.invoke() }
+            return@synchronized
+        }
         val accessSince = Store.prefs.getLong(key(owner, "access-since"), end)
         Store.prefs.edit().putLong(key(owner, "access-since"), accessSince)
             .putLong(key(owner, "last-check"), end).apply()
@@ -324,12 +329,14 @@ internal object PhoneTracking {
                 if (daysAgo == 0L) {
                     readings.put(limit.id, JSONObject().put("day", dayKey).put("minutes", minutes(time)))
                     if (time >= threshold && Dates.zone == zone) notifyAtLimit(context, owner, dayKey, limit)
-                } else if (start >= maxOf(accessSince, limit.since, automaticSince) &&
-                    timeline.hasFullDayEvidence(start, stop)) {
+                } else {
+                    val result = assessLimit(time, threshold, start, limit.since, accessSince, automaticSince,
+                        timeline.missingEvidence(start, stop))
                     if (daysAgo == 1L) {
-                        yesterday.put(limit.id, JSONObject().put("day", dayKey).put("minutes", minutes(time)))
+                        yesterday.put(limit.id, JSONObject().put("day", dayKey).put("minutes", minutes(time))
+                            .put("skipped", result.skipped.orEmpty()))
                     }
-                    if (time < threshold) limit.activityId?.let { activity ->
+                    if (result.earned) limit.activityId?.let { activity ->
                         main.post {
                             if (Dates.zone == zone && automaticEnabled(owner) && limit in limits(owner)) enqueueLog(owner, activity, dayKey)
                         }
@@ -348,13 +355,16 @@ internal object PhoneTracking {
                 }
             }
         }
+        if (owner != Store.trackingOwner() || !automaticEnabled(owner) || Dates.zone != zone ||
+            limits != limits(owner).filter { it.enabled }) return@synchronized
+        val previous = Store.prefs.getString(key(owner, "screen-readings"), null)
         Store.prefs.edit().putString(key(owner, "reading-zone"), zone.id)
             .putString(key(owner, "screen-readings"), readings.toString())
             .putString(key(owner, "yesterday-readings"), yesterday.toString()).apply()
         main.post {
             val active = sleep(owner)
             if (active != null && Store.trackingOwner() == owner) syncSummaries(owner, active.activityId)
-            updated?.invoke()
+            if (previous != readings.toString()) Store.notifyChanged() else updated?.invoke()
         }
     }
 
@@ -365,6 +375,8 @@ internal object PhoneTracking {
         }
     }
 
+    fun hasPendingSleep(owner: String, id: String) = pending(owner, id).length() > 0
+    fun lastCheck(owner: String) = Store.prefs.getLong(key(owner, "last-check"), 0)
     private fun pending(owner: String, id: String) = json(owner, "pending-sleep:$id")
     private fun pendingSummary(owner: String, id: String, day: String): SleepSummary? =
         pending(owner, id).night(day)
@@ -466,6 +478,9 @@ internal fun formatUsageMinutes(minutes: Int) = when {
 
 internal fun Habit.trackedTodayLabels(owner: String, compact: Boolean = false): List<String> = buildList {
     val today = Dates.today()
+    PhoneTracking.limits(owner).firstOrNull { it.enabled && it.activityId == id }?.let {
+        add(it.progress(owner).compact)
+    }
     val dayLabel = if (compact) "" else " today"
     if (PhoneTracking.sleep(owner)?.activityId == id) {
         PhoneTracking.summary(owner, this@trackedTodayLabels, today)?.let {

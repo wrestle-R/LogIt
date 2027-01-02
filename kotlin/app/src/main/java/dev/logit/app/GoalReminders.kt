@@ -57,10 +57,12 @@ object GoalReminders {
         val slots = slots(now)
         if (slots.isEmpty()) return
         manager.createNotificationChannel(NotificationChannel(channel, "Goal reminders", NotificationManager.IMPORTANCE_DEFAULT))
+        // Under-limit days are resolved after midnight. Limit alerts already cover excess usage.
+        val limits = PhoneTracking.limits(owner)
         for ((day, missed) in slots) for (habit in habits) {
             val goal = habit.goal ?: continue
             if (habit.healthGoals(owner).isNotEmpty()) continue
-            if (!habit.needsReminder(day)) continue
+            if (limits.any { it.activityId == habit.id && it.enabled } || !habit.needsReminder(day)) continue
             val tag = "$owner:${habit.id}:$day:$missed"
             val ledger = "reminder-delivery:$owner:${habit.id}:$missed"
             val delivered = Store.prefs.getString(ledger, null)
