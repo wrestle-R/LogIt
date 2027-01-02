@@ -36,18 +36,7 @@ export function useIdentity(demo = false) {
   return { user, error };
 }
 
-export function useLogItTheme() {
-  const [dark, setDark] = useState<boolean>();
-  useEffect(() => { setDark(localStorage.getItem("logit-theme") !== "light"); }, []);
-  useEffect(() => {
-    if (dark === undefined) return;
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
-  return { dark: dark ?? false, toggle: () => {
-    setDark(!dark);
-    localStorage.setItem("logit-theme", dark ? "light" : "dark");
-  } };
-}
+export { useLogItTheme } from "@/lib/use-logit-theme";
 
 export function CheckOption({ checked, onChange, children, disabled }: {
   checked: boolean; onChange: (checked: boolean) => void; children: ReactNode; disabled?: boolean;

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "@/lib/theme-switch/switch.css";
+import "@/lib/theme-switch/transition.css";
 export const metadata: Metadata = {
   openGraph: {
     type: "website",
@@ -23,7 +25,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html:
+          'try{document.documentElement.classList.toggle("dark",localStorage.getItem("logit-theme")!=="light")}catch{}'
+        }} />
+      </head>
       <body>{children}</body>
     </html>
   );
