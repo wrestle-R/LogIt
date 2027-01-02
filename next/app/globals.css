@@ -395,7 +395,7 @@ h3 {
   gap: 8px;
   margin-bottom: 8px;
 }
-.definition-title h1 {
+.definition-title h2 {
   font-size: 28px;
   letter-spacing: -0.8px;
   margin: 0;
@@ -495,11 +495,10 @@ h3 {
 .wordmark { font-size: 26px; font-weight: 750; letter-spacing: -.055em; }
 .wordmark img { width: 34px; height: 34px; border-radius: 10px; }
 .persistence { border: 0; border-radius: 8px; padding: 16px; margin: 24px 0; }
-.definition-title h1 { font-size: 24px; font-weight: 500; letter-spacing: -.4px; }
+.definition-title h2 { font-size: 24px; font-weight: 500; letter-spacing: -.4px; }
 .persistence p { font-size: 14px; line-height: 1.6; }
 .persistence .definition-quote { font-size: 14px; }
 .activity-controls { justify-content: flex-end; margin: 24px 0; }
-.activity-controls > button { background: #08798b; color: #fff; border-radius: 24px; box-shadow: inset 0 1px 0 #ffffff20, 0 2px 0 #066271; }
 .filters { padding-bottom: 0; margin-bottom: 20px; }
 .activities { gap: 16px; }
 .activity-heading h3 { font-size: 20px; font-weight: 500; }

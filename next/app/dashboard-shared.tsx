@@ -69,7 +69,7 @@ export function Definition() {
   return (
     <section className="persistence" aria-labelledby="persistence-title">
       <div className="definition-title">
-        <h1 id="persistence-title">persistence</h1>
+        <h2 id="persistence-title">persistence</h2>
         <span>/pərˈsɪstəns/</span>
       </div>
       <Badge variant="secondary">noun</Badge>

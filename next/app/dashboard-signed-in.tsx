@@ -1,5 +1,6 @@
 "use client";
 
+import "./ledger.css";
 import { ThemeToggle } from "@/components/theme-toggle";
 import Image from "next/image";
 import dynamic from "next/dynamic";
@@ -14,7 +15,7 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
-import { Plus, GripVertical } from "lucide-react";
+import { ChartColumn, LogOut, Plus, GripVertical } from "lucide-react";
 import { checkOpenTabReminders, setBrowserReminders, watchPushReminderTimeZone } from "@/lib/reminder-browser";
 import { archiveActivity, archiveProblem, noLongerActive } from "@/lib/activity-archive";
 import { auth } from "@/lib/firebase-auth";
@@ -140,7 +141,7 @@ function estimateHeatmapCapacity() {
   if (typeof document === "undefined") return 19;
   const vw = document.documentElement.clientWidth;
   if (lastMeasuredCapacity && lastMeasuredCapacity.vw === vw) return lastMeasuredCapacity.cap;
-  const contentWidth = vw <= 540 ? vw - 66 : Math.min(vw, 880) - 102;
+  const contentWidth = vw <= 540 ? vw - 66 : Math.min(vw, 984) - 102;
   return Math.max(1, Math.floor((contentWidth + 3) / 17));
 }
 
@@ -1267,7 +1268,7 @@ export function SignedInDashboard({
           </main>
         )
       )}
-      <main className="shell" hidden={statsOpen}>
+      <main className="shell ledger" hidden={statsOpen}>
         <header>
           <a className="wordmark" href="/">
             <Image src="/logo.svg" alt="" width={28} height={28} />
@@ -1279,6 +1280,8 @@ export function SignedInDashboard({
             <DeveloperSettings key={user?.uid ?? "demo"} user={user} demo={demo} wrappedReplay={loaded ? renderWrappedReplay : undefined} />
             <Button
               variant="outline"
+              className="exit-account"
+              aria-label={demo ? "Leave demo" : "Sign out"}
               onClick={() => {
                 if (demo) {
                   onLeaveDemo();
@@ -1291,7 +1294,7 @@ export function SignedInDashboard({
                 })().catch(error);
               }}
             >
-              {demo ? "Leave demo" : "Sign out"}
+              <LogOut /><span>{demo ? "Leave demo" : "Sign out"}</span>
             </Button>
           </div>
         </header>
@@ -1313,11 +1316,10 @@ export function SignedInDashboard({
             </p>
           )}
           <section className="activity-controls">
-            <div className="sr-only">
-              <h2>Your activities</h2>
+            <div>
+              <h1>Your activities</h1>
               <p>
-                {habits.length} activities ·{" "}
-                {todayTotal} logs today
+                {loaded ? `${habits.length} ${habits.length === 1 ? "activity" : "activities"} · ${todayTotal} ${todayTotal === 1 ? "log" : "logs"} today` : "Loading…"}
               </p>
             </div>
             <Button
@@ -1329,7 +1331,7 @@ export function SignedInDashboard({
               Add activity
             </Button>
           </section>
-          {loaded && (
+          {loaded && !demo && (
             <Wrapped key={demo ? "demo" : user?.uid} activities={habits} today={today} demo={demo} owner={user?.uid ?? "demo"} />
           )}
           <div className="filters">
@@ -1341,11 +1343,11 @@ export function SignedInDashboard({
               onFocus={() => void loadStatistics().catch(() => {})}
               onClick={requestStatistics}
             >
-              View statistics
+              <ChartColumn /> View statistics
             </Button>
             {user && <Button data-intro="reminders" variant="outline" onClick={() => setRemindersOpen(true)}>Goal reminders</Button>}
             {user && <Button variant="outline" onClick={() => setIntroductionOwner(introductionKey)}>Introduction</Button>}
-            <div className="inline-flex items-center gap-2">
+            <div className="history-range inline-flex items-center gap-2">
               <Label htmlFor="timeframe">History</Label>
               <Select value={weeks} onValueChange={setWeeks}>
                 <SelectTrigger id="timeframe" className="w-36">
