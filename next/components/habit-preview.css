@@ -42,7 +42,10 @@
 .sample-caption i { width: 11px; }
 .sample-caption i:first-child { margin-inline-start: .3rem; }
 .sample-caption i:last-child { margin-inline-end: .3rem; }
+.sample-caption .sample-half { display: none; }
 @media (max-width: 700px) {
+  .sample-caption .sample-half { display: flex; }
+  .sample-caption .sample-year { display: none; }
   .sample { margin-top: 9rem; padding: .75rem 1rem 1.1rem; }
   .sample-grid { gap: 2px; margin-block: .7rem; grid-template-columns: repeat(26,minmax(0,1fr)); }
   .sample-grid i:nth-child(-n+182) { display: none; }

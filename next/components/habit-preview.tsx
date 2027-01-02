@@ -10,12 +10,12 @@ import "./habit-preview.css";
 const icons = [BookOpen, Footprints, NotebookPen];
 const samples = examples.map((example, index) => {
   const counts = Array.from({ length: 364 }, (_, i) => sampleCount(index, 363 - i));
-  return { ...example, counts, days: counts.filter(Boolean).length };
+  return { ...example, counts, days: counts.filter(Boolean).length, recentDays: counts.slice(-182).filter(Boolean).length };
 });
 
 export function HabitPreview() {
   const [index, setIndex] = useState(0);
-  const { color, name, counts, days, streak } = samples[index];
+  const { color, name, counts, days, recentDays, streak } = samples[index];
   const Icon = icons[index];
   function step(offset: number) {
     setIndex(current => (current + offset + samples.length) % samples.length);
@@ -38,7 +38,8 @@ export function HabitPreview() {
         {counts.map((level, i) => <i key={i} data-level={level} />)}
       </div>
       <div className="sample-caption">
-        <span>{days} active days in 52 weeks</span>
+        <span className="sample-year">{days} active days in 52 weeks</span>
+        <span className="sample-half">{recentDays} active days in 26 weeks</span>
         <span aria-hidden="true">Less {[0, 1, 2, 3, 4].map(n => <i key={n} data-level={n} />)} More</span>
       </div>
     </section>
