@@ -3,46 +3,50 @@
 @custom-variant dark (&:is(.dark *));
 :root {
   color-scheme: light;
-  --background: #fafafa;
-  --foreground: #18181b;
+  --background: #f6faf7;
+  --foreground: #11211f;
   --card: #fff;
-  --card-foreground: #18181b;
+  --card-foreground: #11211f;
   --popover: #fff;
-  --popover-foreground: #18181b;
-  --primary: #18181b;
-  --primary-foreground: #fafafa;
-  --secondary: #e4e4e7;
-  --secondary-foreground: #27272a;
-  --muted: #f4f4f5;
-  --muted-foreground: #52525b;
-  --accent: #f4f4f5;
-  --accent-foreground: #18181b;
+  --popover-foreground: #11211f;
+  --primary: #11211f;
+  --primary-foreground: #f6faf7;
+  --secondary: #dce7e2;
+  --secondary-foreground: #203531;
+  --muted: #ebf3ef;
+  --muted-foreground: #536560;
+  --accent: #ebf3ef;
+  --accent-foreground: #11211f;
   --destructive: #b91c1c;
-  --border: #e4e4e7;
-  --input: #d4d4d8;
-  --ring: #16a34a;
+  --border: #dce7e2;
+  --input: #c7d6ce;
+  --ring: #098357;
+  --brand: #086443;
+  --brand-ink: white;
   --radius: 0.8rem;
 }
 .dark {
   color-scheme: dark;
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #18181b;
-  --card-foreground: #fafafa;
-  --popover: #18181b;
-  --popover-foreground: #fafafa;
-  --primary: #fafafa;
-  --primary-foreground: #09090b;
-  --secondary: #27272a;
-  --secondary-foreground: #fafafa;
-  --muted: #27272a;
-  --muted-foreground: #a1a1aa;
-  --accent: #27272a;
-  --accent-foreground: #fafafa;
+  --background: #071413;
+  --foreground: #f6faf7;
+  --card: #11211f;
+  --card-foreground: #f6faf7;
+  --popover: #11211f;
+  --popover-foreground: #f6faf7;
+  --primary: #f6faf7;
+  --primary-foreground: #071413;
+  --secondary: #203531;
+  --secondary-foreground: #f6faf7;
+  --muted: #203531;
+  --muted-foreground: #a3bbb4;
+  --accent: #203531;
+  --accent-foreground: #f6faf7;
   --destructive: #fb7185;
-  --border: #3f3f46;
-  --input: #3f3f46;
-  --ring: #4ade80;
+  --border: #304641;
+  --input: #304641;
+  --ring: #66e9ab;
+  --brand: #73efb3;
+  --brand-ink: #08251c;
 }
 @theme inline {
   --color-background: var(--background);
@@ -86,6 +90,14 @@ select {
 }
 button {
   cursor: pointer;
+}
+[data-slot="button"] {
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, scale 160ms ease;
+}
+[data-slot="button"]:active { scale: .98; }
+a:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="button"] { transition: none; }
 }
 button:disabled {
   cursor: default;
@@ -479,20 +491,9 @@ h3 {
   .log-action.sk-button { transition: none; }
 }
 
-/* Follow the owner's original LogIt reference. */
-.dark {
-  --background: #0e0d0c;
-  --card: #27272a;
-  --popover: #27272a;
-  --secondary: #3f3f46;
-  --muted: #3f3f46;
-  --border: #45454d;
-  --input: #45454d;
-  --ring: #159ab0;
-}
 .shell > header { border-bottom: 0; padding: 0 20px 6px; }
-.wordmark { font-size: 25px; font-weight: 500; letter-spacing: 0; }
-.wordmark img { display: none; }
+.wordmark { font-size: 26px; font-weight: 750; letter-spacing: -.055em; }
+.wordmark img { width: 34px; height: 34px; border-radius: 10px; }
 .persistence { border: 0; border-radius: 8px; padding: 16px; margin: 24px 0; }
 .definition-title h1 { font-size: 24px; font-weight: 500; letter-spacing: -.4px; }
 .persistence p { font-size: 14px; line-height: 1.6; }
@@ -519,9 +520,9 @@ h3 {
   .activity-details { width: 100%; }
 }
 
-button.theme-toggle { width: 80px; height: 40px; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 24px; background: color-mix(in srgb, var(--card) 70%, var(--background)); }
+button.theme-toggle { width: 80px; height: 44px; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 24px; background: color-mix(in srgb, var(--card) 70%, var(--background)); }
 .theme-toggle span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted-foreground); }
-.theme-toggle span[data-active="true"] { color: var(--foreground); background: var(--card); box-shadow: inset 0 1px 0 #ffffff12, 0 1px 3px #0003; }
+.theme-toggle span[data-active="true"] { color: var(--brand-ink); background: var(--brand); }
 .persistence > p:not(.definition-quote) { color: color-mix(in srgb, var(--foreground) 85%, var(--background)); }
 @media (max-width: 380px) {
   .shell > header { flex-wrap: wrap; }
