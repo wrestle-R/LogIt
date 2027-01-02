@@ -4,13 +4,14 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
-import { Plus } from "lucide-react";
+import { ArrowRight, Play } from "lucide-react";
+import "./welcome.css";
 import { Button } from "@/components/ui/button";
 import { AndroidDownload } from "@/components/android-download";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { demoHabits } from "@/lib/demo-habits";
 import { useLogItTheme } from "@/lib/use-logit-theme";
-import { Definition, type Habit } from "./dashboard-shared";
+import { type Habit } from "./dashboard-shared";
 
 const loadSignInDialog = () => import("./sign-in-dialog");
 type SignInDialogComponent = typeof import("./sign-in-dialog").SignInDialog;
@@ -198,41 +199,33 @@ export default function Dashboard() {
 
   return (
     <TooltipProvider>
-      <main className="shell">
+      <main className="welcome">
         <header>
           <a className="wordmark" href="/">
             <Image src="/logo.svg" alt="" width={28} height={28} />
             LogIt
           </a>
           <div className="toolbar">
-            <span data-intro="android" className="inline-flex"><AndroidDownload /></span>
+            <AndroidDownload showLabel />
+            <a href="https://github.com/wrestle-R/LogIt" aria-label="LogIt on GitHub">
+              <svg width="21" height="21" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.81.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.83-2.15-.09-.2-.36-1.02.07-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.43 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.74-3.66 3.94.29.25.55.74.55 1.49v2.2c0 .21.14.46.55.38A8 8 0 0 0 8 0Z" />
+              </svg>
+            </a>
             <ThemeToggle dark={dark} toggle={toggleDark} />
           </div>
         </header>
-        <Definition />
-        <section className="activity-controls">
-          <div className="sr-only">
-            <h2>Your activities</h2>
-            <p>0 activities · 0 logs today</p>
+        <section className="welcome-copy">
+          <h1>One day <em>at a time.</em></h1>
+          <p>Track your habits, build streaks, and watch your progress take shape, one square at a time.</p>
+          <div className="welcome-actions">
+            <Button onPointerEnter={prepareSignIn} onFocus={prepareSignIn}
+              onClick={() => { prepareSignIn(); setAuthOpen(true); }}>
+              Get started <ArrowRight />
+            </Button>
+            <Button variant="outline" onClick={() => setDemo(true)}><Play /> Try demo</Button>
           </div>
-          <Button
-            data-intro="add"
-            onPointerEnter={prepareSignIn}
-            onFocus={prepareSignIn}
-            onClick={() => { prepareSignIn(); setAuthOpen(true); }}
-          >
-            <Plus data-icon="inline-start" />
-            Add activity
-          </Button>
-          <Button variant="outline" onClick={() => setDemo(true)}>Try demo</Button>
         </section>
-        {!authChecked ? (
-          <p role="status">Loading your activities…</p>
-        ) : (
-          <section className="empty">
-            <p>No activities yet. Add an activity to get started.</p>
-          </section>
-        )}
         {authOpen && (SignInDialog ? (
           <SignInDialog open onOpenChange={setAuthOpen} />
         ) : dialogFailed ? (
@@ -240,7 +233,6 @@ export default function Dashboard() {
         ) : (
           <p role="status">Loading sign-in…</p>
         ))}
-        <p className="bottom-note">One day at a time.</p>
       </main>
     </TooltipProvider>
   );

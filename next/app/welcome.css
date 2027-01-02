@@ -1,0 +1,100 @@
+.welcome {
+  --sky: #cdf4f2;
+  --wash: #f6faf7;
+  --lake: url("./scenery/day.webp");
+  --horizon: clamp(35rem, 46vw, 46rem);
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  background: linear-gradient(var(--sky) 0 var(--horizon), var(--wash) var(--horizon));
+  padding: 0 5vw 2rem;
+}
+.dark .welcome {
+  --sky: #00181b;
+  --wash: #071413;
+  --lake: url("./scenery/night.webp");
+}
+.welcome::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: var(--horizon);
+  background:
+    linear-gradient(to top, var(--wash), transparent 13%),
+    linear-gradient(var(--sky), transparent 15%),
+    var(--lake) center bottom / 100% 100% no-repeat;
+}
+.welcome header { max-width: 71rem; margin: auto; padding: 1.6rem 0; }
+.welcome .toolbar { gap: 1rem; }
+.welcome .toolbar a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.welcome .toolbar a:hover { background: #80808024; }
+.welcome .toolbar button:not(.theme-toggle) { font-size: 15px; height: 44px; }
+.welcome .theme-toggle {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  border-color: color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+.welcome-copy { text-align: center; margin: clamp(2rem, 4vw, 4.5rem) auto 0; }
+.welcome-copy h1 {
+  font-size: clamp(3.6rem, 6.25vw, 6.8rem);
+  line-height: 1.12;
+  letter-spacing: -.065em;
+  font-weight: 630;
+  margin: 0;
+  text-wrap: balance;
+}
+.welcome-copy em {
+  font-family: var(--font-lora), Georgia, serif;
+  font-weight: 500;
+  color: var(--brand);
+}
+.welcome-copy p {
+  margin: 1.25rem auto 1.8rem;
+  max-width: 28em;
+  font-size: clamp(1rem, 1.35vw, 1.25rem);
+  text-wrap: balance;
+  line-height: 1.5;
+  color: color-mix(in srgb, currentColor 84%, transparent);
+}
+.welcome-actions { display: flex; gap: .8rem; justify-content: center; }
+.welcome-actions button {
+  height: 3.1rem;
+  padding: 0 1.45rem;
+  font-size: 1rem;
+  font-weight: 650;
+  border-radius: 1rem;
+  background: var(--brand);
+  color: var(--brand-ink);
+  box-shadow: 0 3px 0 #0635255e;
+}
+.welcome-actions button:hover { filter: brightness(1.08); }
+.welcome-actions button[data-variant="outline"] {
+  background: color-mix(in srgb, var(--sky) 78%, transparent);
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--foreground) 28%, transparent);
+  backdrop-filter: blur(8px);
+}
+.welcome-actions button[data-variant="outline"]:hover { background: var(--sky); }
+@media (max-width: 900px) {
+  .welcome { --horizon: 34rem; }
+  .welcome::before { background-size: auto, auto, 115% 85%; }
+}
+@media (max-width: 700px) {
+  .welcome { --horizon: 35rem; padding-inline: 1rem; }
+  .welcome::before {
+    background: linear-gradient(to top, var(--wash), transparent 15% 57%, var(--sky) 91%),
+      var(--lake) 85% bottom / auto 100% no-repeat;
+    top: auto;
+    bottom: calc(100% - var(--horizon));
+    height: 18rem;
+  }
+  .welcome header { padding-block: 1rem; }
+  .welcome .toolbar { gap: .25rem; }
+  .welcome .toolbar button[aria-label="Download Android app"] { width: 44px; padding: 0; }
+  .welcome .toolbar button[aria-label="Download Android app"] span { display: none; }
+  .welcome-copy { margin-top: 1.5rem; }
+  .welcome-copy h1 { font-size: clamp(3.1rem, 14vw, 4rem); line-height: 1.02; }
+  .welcome-copy em { display: block; }
+  .welcome-copy p { max-width: 22rem; margin: 1.2rem auto; }
+  .welcome-actions button { font-size: .92rem; padding-inline: 1rem; }
+}
