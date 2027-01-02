@@ -33,9 +33,12 @@
 @media (max-width: 580px) {
   :is(.ledger, .stats-page) .wordmark { font-size: 1.35rem; gap: .35rem; }
   :is(.ledger, .stats-page) .wordmark img { width: 27px; height: 27px; }
+  .ledger.shell > header { flex-wrap: nowrap; }
   .ledger > header .toolbar { gap: .2rem; }
   .ledger .exit-account { width: 44px; padding: 0; }
   .ledger .exit-account span { display: none; }
+  .ledger .exit-demo { padding-inline: .6rem; }
+  .ledger .exit-demo svg { display: none; }
   .ledger .activity-controls { margin: 1.25rem 0; }
   .ledger .activity-controls > button { padding-inline: .75rem; }
   .ledger .filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }

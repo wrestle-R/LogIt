@@ -382,6 +382,7 @@ const Heatmap = memo(function Heatmap({
       lastWidth = width;
       const end = node.scrollWidth - node.clientWidth;
       node.scrollLeft = end;
+      node.toggleAttribute("data-older-history", node.scrollLeft > 0);
       setHistoryOverflows(end > 0);
     };
     alignLatest(node.clientWidth);
@@ -389,12 +390,15 @@ const Heatmap = memo(function Heatmap({
   }, [weeks]);
 
   return (
-    <>
+    <div className="heatmap-history">
       <div
         ref={viewport}
         className="heatmap-fit"
         role="button"
         tabIndex={0}
+        onScroll={({ currentTarget }) => {
+          currentTarget.toggleAttribute("data-older-history", currentTarget.scrollLeft > 0);
+        }}
         onDoubleClick={() => {
           if (Date.now() - (lastTouch.current?.time ?? 0) > 500) onLog(habit);
         }}
@@ -483,7 +487,7 @@ const Heatmap = memo(function Heatmap({
         <div ref={gridRef} className="heatmap" style={heatmapStyle} />
       </div>
       {historyOverflows && <p className="history-scroll-hint" aria-hidden="true">Scroll for older dates</p>}
-    </>
+    </div>
   );
 }, (prev, next) =>
   prev.weeks === next.weeks &&
@@ -1289,7 +1293,7 @@ export function SignedInDashboard({
             <DeveloperSettings key={user?.uid ?? "demo"} user={user} demo={demo} wrappedReplay={loaded ? renderWrappedReplay : undefined} />
             <Button
               variant="outline"
-              className="exit-account"
+              className={demo ? "exit-demo" : "exit-account"}
               aria-label={demo ? "Leave demo" : "Sign out"}
               onClick={() => {
                 if (demo) {
