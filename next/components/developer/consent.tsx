@@ -3,7 +3,8 @@
 import Image from "next/image";
 import type { User } from "firebase/auth";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Moon, Sun } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import type { OAuthScope } from "@/lib/developer/oauth";
 import { ActivityChoices, CheckOption, fetchOwner, useIdentity, useLogItTheme, type Choice } from "./shared";
@@ -61,9 +62,7 @@ function ConsentBody({ user, identityError }: { user?: User | null; identityErro
       <a href="/" className="wordmark"><Image src="/logo.svg" alt="" width={28} height={28} />LogIt</a>
       <div className="dev-actions">
         <Button asChild variant="ghost" size="sm"><a href="/"><ArrowLeft />Back to LogIt</a></Button>
-        <Button variant="ghost" size="icon" aria-label={theme.dark ? "Use light theme" : "Use dark theme"} onClick={theme.toggle}>
-          {theme.dark ? <Sun /> : <Moon />}
-        </Button>
+        <ThemeToggle {...theme} />
       </div>
     </header>
     <div className="dev-panel dev-form">

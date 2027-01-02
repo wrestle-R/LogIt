@@ -30,10 +30,6 @@
 .welcome .toolbar a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
 .welcome .toolbar a:hover { background: #80808024; }
 .welcome .toolbar button:not(.theme-toggle) { font-size: 15px; height: 44px; }
-.welcome .theme-toggle {
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
-  border-color: color-mix(in srgb, var(--foreground) 18%, transparent);
-}
 .welcome-copy { text-align: center; margin: clamp(2rem, 4vw, 4.5rem) auto 0; }
 .welcome-copy h1 {
   font-size: clamp(3.6rem, 6.25vw, 6.8rem);
@@ -80,13 +76,13 @@
   .welcome::before { background-size: auto, auto, 115% 85%; }
 }
 @media (max-width: 700px) {
-  .welcome { --horizon: 35rem; padding-inline: 1rem; }
+  .welcome { --horizon: 30.5rem; padding-inline: 1rem; }
   .welcome::before {
-    background: linear-gradient(to top, var(--wash), transparent 15% 57%, var(--sky) 91%),
-      var(--lake) 85% bottom / auto 100% no-repeat;
+    background: linear-gradient(to top, var(--wash), transparent 12% 68%, var(--sky) 98%),
+      var(--lake) 32% bottom / 145% 100% no-repeat;
     top: auto;
     bottom: calc(100% - var(--horizon));
-    height: 18rem;
+    height: 19.5rem;
   }
   .welcome header { padding-block: 1rem; }
   .welcome .toolbar { gap: .25rem; }

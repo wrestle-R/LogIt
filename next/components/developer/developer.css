@@ -4,7 +4,15 @@
 .dev-title, .dev-actions, .dev-section-heading, .dev-preview-head,
 .dev-record-main, .dev-usage, .dev-filters { display: flex; align-items: center; gap: 8px; }
 .dev-title { gap: 13px; }
+.dev-title + :is(.dev-panel, .dev-empty) { margin-top: 1.25rem; }
 .dev-title h1, .dev-consent h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2rem); font-weight: 680; letter-spacing: -0.04em; }
+.dev-shell [data-slot="button"][data-variant="default"]:not(:disabled) {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+.dev-shell [data-slot="button"][data-variant="default"]:not(:disabled):hover {
+  background: color-mix(in srgb, var(--brand) 92%, var(--foreground));
+}
 .dev-demo { padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: .75rem; }
 .dev-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 24px; padding-bottom: 9px; border-bottom: 1px solid var(--border); }
 .dev-nav a { display: inline-flex; gap: 7px; align-items: center; min-height: 38px; padding: 7px 12px; border-radius: 7px; color: var(--muted-foreground); font-size: .87rem; font-weight: 600; }

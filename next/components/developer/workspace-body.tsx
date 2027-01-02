@@ -4,14 +4,16 @@ import Image from "next/image";
 import type { User } from "firebase/auth";
 import dynamic from "next/dynamic";
 import { Activity as PanelActivity, useCallback, useEffect, useState } from "react";
-import { Archive, ArrowLeft, FlaskConical, LayoutGrid, Moon, Plug, Sun, Trophy } from "lucide-react";
+import { Archive, ArrowLeft, FlaskConical, LayoutGrid, Plug, Trophy } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import type { Backup, DeletedMode } from "@/lib/developer/backup";
 import type { EmbedConfig } from "@/lib/developer/embeds";
 import type { Activity } from "@/lib/developer/schema";
 import { dayKey, shiftDay } from "@/lib/model.mjs";
 import type { ImportResult } from "./data";
-import { fetchOwner, useLogItTheme } from "./shared";
+import { fetchOwner } from "./shared";
+import type { useLogItTheme } from "@/lib/use-logit-theme";
 import type { Overview } from "./types";
 
 const GalleryPanel = dynamic(() => import("./gallery").then((m) => ({ default: m.GalleryPanel })), {
@@ -41,8 +43,12 @@ function currentTab(): Tab {
   return tabs.find((item) => item[0] === hash)?.[0] ?? "embeds";
 }
 
-export function WorkspaceBody({ user, demo, identityError }: { user?: User | null; demo: boolean; identityError: string }) {
-  const theme = useLogItTheme();
+export function WorkspaceBody({ user, demo, identityError, theme }: {
+  user?: User | null;
+  demo: boolean;
+  identityError: string;
+  theme: ReturnType<typeof useLogItTheme>;
+}) {
   const [tab, setTab] = useState<Tab>("embeds");
   const [visited, setVisited] = useState<ReadonlySet<Tab>>(() => new Set<Tab>(["embeds"]));
   const [activities, setActivities] = useState<Map<string, Activity>>(() => new Map());
@@ -226,9 +232,7 @@ export function WorkspaceBody({ user, demo, identityError }: { user?: User | nul
       <a className="wordmark" href="/"><Image src="/logo.svg" alt="" width={28} height={28} />LogIt</a>
       <div className="dev-actions">
         <Button asChild variant="ghost" size="sm"><a href="/"><ArrowLeft />Dashboard</a></Button>
-        <Button variant="ghost" size="icon" aria-label={theme.dark ? "Use light theme" : "Use dark theme"} onClick={theme.toggle}>
-          {theme.dark ? <Sun /> : <Moon />}
-        </Button>
+        <ThemeToggle {...theme} />
       </div>
     </header>
     <div className="dev-title"><h1>Developer tools</h1>{demo && <span className="dev-demo">Local demo</span>}</div>
