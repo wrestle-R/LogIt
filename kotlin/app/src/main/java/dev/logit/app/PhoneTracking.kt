@@ -224,6 +224,7 @@ internal object PhoneTracking {
             .remove(key(owner, "yesterday-readings"))
             .apply()
         schedule()
+        Widgets.refresh(Store.context)
     }
 
     fun syncSleep() {
@@ -289,7 +290,7 @@ internal object PhoneTracking {
         if (!AndroidUsage.allowed(context)) {
             // A day with a known break in access does not qualify as an under-limit day.
             Store.prefs.edit().remove(key(owner, "access-since")).apply()
-            main.post { updated?.invoke() }
+            main.post { Store.notifyChanged() }
             return@synchronized
         }
         val instant = Instant.ofEpochMilli(end)
@@ -299,7 +300,7 @@ internal object PhoneTracking {
         val timeline = AndroidUsage.read(context, startOf(historyStart, zone), end)
         if (timeline == null) {
             Store.prefs.edit().remove(key(owner, "screen-readings")).remove(key(owner, "yesterday-readings")).apply()
-            main.post { updated?.invoke() }
+            main.post { Store.notifyChanged() }
             return@synchronized
         }
         val accessSince = Store.prefs.getLong(key(owner, "access-since"), end)
@@ -357,14 +358,15 @@ internal object PhoneTracking {
         }
         if (owner != Store.trackingOwner() || !automaticEnabled(owner) || Dates.zone != zone ||
             limits != limits(owner).filter { it.enabled }) return@synchronized
-        val previous = Store.prefs.getString(key(owner, "screen-readings"), null)
+        val changed = Store.prefs.getString(key(owner, "screen-readings"), null) != readings.toString() ||
+            Store.prefs.getString(key(owner, "yesterday-readings"), null) != yesterday.toString()
         Store.prefs.edit().putString(key(owner, "reading-zone"), zone.id)
             .putString(key(owner, "screen-readings"), readings.toString())
             .putString(key(owner, "yesterday-readings"), yesterday.toString()).apply()
         main.post {
             val active = sleep(owner)
             if (active != null && Store.trackingOwner() == owner) syncSummaries(owner, active.activityId)
-            if (previous != readings.toString()) Store.notifyChanged() else updated?.invoke()
+            if (changed) Store.notifyChanged() else updated?.invoke()
         }
     }
 
@@ -398,6 +400,7 @@ internal object PhoneTracking {
     }
 
     fun saveSummary(owner: String, id: String, day: String, value: SleepSummary): Boolean {
+        if (Store.archiving(owner, id)) return false
         if (Store.trackingOwner() != owner || sleep(owner)?.activityId != id) return false
         val habit = Store.habits.find { it.id == id } ?: return false
         val queued = pending(owner, id)

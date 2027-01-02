@@ -37,6 +37,7 @@ function SignedInDashboard(props: DashboardProps) {
   const [failed, setFailed] = useState(false);
   const [baseHabits, setHabits] = useState<Habit[]>([]);
   const [loaded, setLoaded] = useState(props.demo);
+  const [snapshotStatus, setSnapshotStatus] = useState("");
   const [syncError, setSyncError] = useState("");
   const uid = props.demo ? undefined : props.user?.uid;
 
@@ -48,7 +49,7 @@ function SignedInDashboard(props: DashboardProps) {
       if (uid) {
         const { watchHabits } = await import("./watch-habits");
         if (!active) return;
-        unsubscribe = watchHabits(uid, setHabits, setLoaded, setSyncError);
+        unsubscribe = watchHabits(uid, setHabits, setLoaded, setSnapshotStatus, setSyncError);
       }
       const view = await import("./dashboard-signed-in");
       if (active) setDashboard(view);
@@ -72,6 +73,7 @@ function SignedInDashboard(props: DashboardProps) {
         baseHabits={baseHabits}
         setHabits={setHabits}
         loaded={loaded}
+        snapshotStatus={snapshotStatus}
         syncError={syncError}
         setSyncError={setSyncError}
       />

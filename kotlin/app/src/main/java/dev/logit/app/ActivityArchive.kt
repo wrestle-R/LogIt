@@ -4,7 +4,6 @@ import android.app.Activity
 import android.widget.LinearLayout
 import android.widget.Toast
 import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
@@ -28,9 +27,9 @@ internal fun checkArchiveFailure(owner: String, id: String, error: Exception, re
     if ((error as? FirebaseFirestoreException)?.code != FirebaseFirestoreException.Code.PERMISSION_DENIED ||
         Store.trackingOwner() != owner) return result(cloudProblem(error))
     FirebaseFirestore.getInstance().collection("habits")
-        .whereEqualTo("userId", owner).whereEqualTo(FieldPath.documentId(), id)
+        .whereEqualTo("userId", owner)
         .get(Source.SERVER).addOnSuccessListener {
-            val gone = it.isEmpty && !it.metadata.isFromCache && !it.metadata.hasPendingWrites()
+            val gone = it.documents.none { row -> row.id == id } && !it.metadata.isFromCache && !it.metadata.hasPendingWrites()
             result(if (gone && Store.trackingOwner() == owner) null else cloudProblem(error))
         }.addOnFailureListener { result(cloudProblem(it)) }
 }

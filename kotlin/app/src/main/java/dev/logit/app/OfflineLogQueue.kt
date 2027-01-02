@@ -3,7 +3,6 @@ package dev.logit.app
 import android.content.Context
 import androidx.work.*
 import com.google.android.gms.tasks.Tasks
-import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
@@ -149,6 +148,7 @@ object OfflineLogQueue {
 
     @Synchronized
     fun enqueue(owner: String, habit: String, day: String, delta: Int, setOnce: Boolean = false) {
+        check(!Store.archiving(owner, habit)) { "Archive in progress" }
         check(Store.habitsFor(owner).any { it.id == habit }) { "Activity no longer exists" }
         val op = LogOp(UUID.randomUUID().toString(), owner, habit, day, delta, automatic = setOnce)
         val history = undoHistory(owner)
@@ -173,6 +173,7 @@ object OfflineLogQueue {
 
     @Synchronized
     fun enqueueAutomatic(owner: String, id: String, day: String) {
+        if (Store.archiving(owner, id)) return
         val habit = Store.habitsFor(owner).find { it.id == id }
             ?: error("Activity no longer exists")
         val op = automaticOp(owner, habit, day)
@@ -342,10 +343,9 @@ object OfflineLogQueue {
             // same owner-scoped query used by the activity list can prove absence.
             val query = FirebaseFirestore.getInstance().collection("habits")
                 .whereEqualTo("userId", op.owner)
-                .whereEqualTo(FieldPath.documentId(), op.habit)
             val result = Tasks.await(query.get(Source.SERVER), 45, TimeUnit.SECONDS)
             if (Store.accountOwner() != op.owner || result.metadata.isFromCache ||
-                result.metadata.hasPendingWrites() || !result.isEmpty
+                result.metadata.hasPendingWrites() || result.documents.any { it.id == op.habit }
             ) throw e
             return LogSyncResult.Missing
         }

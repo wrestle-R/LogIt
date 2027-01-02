@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore";
 import { Plus, GripVertical, Moon, Sun } from "lucide-react";
 import { checkOpenTabReminders, setBrowserReminders, watchPushReminderTimeZone } from "@/lib/reminder-browser";
+import { archiveActivity, archiveProblem, noLongerActive } from "@/lib/activity-archive";
 import { auth } from "@/lib/firebase-auth";
 import { db } from "@/lib/firebase-db";
 import { count, total, dayKey, change, streak, shiftDay, dayRange, monday, goalProgress, leastUsedColour, getCompletionSet } from "@/lib/model.mjs";
@@ -703,6 +704,7 @@ export function SignedInDashboard({
   baseHabits,
   setHabits,
   loaded,
+  snapshotStatus,
   syncError,
   setSyncError,
 }: {
@@ -714,6 +716,7 @@ export function SignedInDashboard({
   baseHabits: Habit[];
   setHabits: React.Dispatch<React.SetStateAction<Habit[]>>;
   loaded: boolean;
+  snapshotStatus: string;
   syncError: string;
   setSyncError: (message: string) => void;
 }) {
@@ -730,12 +733,13 @@ export function SignedInDashboard({
 
   const [logDay, setLogDay] = useState("");
   const [today, setToday] = useState(() => dayKey());
+  const [archiveError, setArchiveError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Habit | null>(null);
   const activityEditorTrigger = useRef<HTMLButtonElement | null>(null);
   const addActivityTrigger = useRef<HTMLButtonElement>(null);
   const statsTrigger = useRef<HTMLButtonElement>(null);
   const deleting = useRef(new Map<string, Set<string>>());
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [archiving, setArchiving] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState<Habit | null>(null);
   const [period, setPeriod] = useState<"none" | Goal["period"]>("none");
   const [target, setTarget] = useState("1");
@@ -871,9 +875,8 @@ export function SignedInDashboard({
   }, [baseHabits, pending.length, user, refreshPending]);
   const actionLock = useRef(false);
   const habits = useMemo(() => {
-    const projected = demo ? baseHabits : project(baseHabits, pending);
-    return hidden.size === 0 ? projected : projected.filter((habit) => !hidden.has(habit.id));
-  }, [baseHabits, pending, demo, hidden]);
+    return demo ? baseHabits : project(baseHabits, pending);
+  }, [baseHabits, pending, demo]);
   const prevHabitIds = useRef<string[]>([]);
   const habitIds = useMemo(() => {
     const next = habits.map((h) => h.id);
@@ -908,7 +911,7 @@ export function SignedInDashboard({
   useEffect(() => {
     setPending([]);
     setHistory({ undo: {}, redo: {} });
-    setHidden(new Set(user ? deleting.current.get(user.uid) : undefined));
+    setArchiving(new Set(user ? deleting.current.get(user.uid) : undefined));
     setDeleteTarget(null);
     setAdding(false);
     setConfirm(null);
@@ -978,7 +981,7 @@ export function SignedInDashboard({
       return;
     }
     if (!user) throw new Error("Sign in first");
-    if (deleting.current.get(user.uid)?.has(h.id)) throw new Error("This activity is being deleted.");
+    if (deleting.current.get(user.uid)?.has(h.id)) throw new Error("This activity is being archived.");
     enqueue(user.uid, h.id, day, delta, operationId);
     refreshPending(user.uid);
     if (navigator.onLine)
@@ -989,26 +992,31 @@ export function SignedInDashboard({
   async function applyQueued(op: PendingLog) {
     if (auth.currentUser?.uid !== op.owner)
       throw new Error("Sign in to sync this queue");
-    await runTransaction(db, async (tx) => {
-      const ref = doc(db, "habits", op.habit);
-      const snap = await tx.get(ref);
-      if (auth.currentUser?.uid !== op.owner)
-        throw new Error("Sign in to sync this queue");
-      if (!snap.exists()) return;
-      const current = { ...snap.data(), id: op.habit } as Habit;
-      if (current.userId !== op.owner)
-        throw new Error("Activity belongs to another account");
-      if (current.logOps?.[op.id]) return;
-      const next = change(current, op.day, op.delta);
-      const currentStreak = streak(next);
-      tx.update(ref, {
-        [`dailyCounts.${op.day}`]: count(next, op.day),
-        completions: next.completions,
-        currentStreak,
-        longestStreak: Math.max(current.longestStreak || 0, currentStreak),
-        [`logOps.${op.id}`]: true,
+    try {
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, "habits", op.habit);
+        const snap = await tx.get(ref);
+        if (auth.currentUser?.uid !== op.owner)
+          throw new Error("Sign in to sync this queue");
+        if (!snap.exists()) return;
+        const current = { ...snap.data(), id: op.habit } as Habit;
+        if (current.userId !== op.owner)
+          throw new Error("Activity belongs to another account");
+        if (current.logOps?.[op.id]) return;
+        const next = change(current, op.day, op.delta);
+        const currentStreak = streak(next);
+        tx.update(ref, {
+          [`dailyCounts.${op.day}`]: count(next, op.day),
+          completions: next.completions,
+          currentStreak,
+          longestStreak: Math.max(current.longestStreak || 0, currentStreak),
+          [`logOps.${op.id}`]: true,
+        });
       });
-    });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "permission-denied" ||
+        !await noLongerActive({ db, uid: op.owner, current: () => auth.currentUser?.uid }, op.habit)) throw error;
+    }
   }
   function saveLog() {
     if (!confirm || busy || actionLock.current) return;
@@ -1110,8 +1118,9 @@ export function SignedInDashboard({
   async function deleteActivity(habit: Habit) {
     const owner = user?.uid;
     if (!demo && !owner) return;
-    setDeleteTarget(null);
+    setArchiveError("");
     if (demo) {
+      setDeleteTarget(null);
       setHabits((current) => current.filter((item) => item.id !== habit.id));
       return;
     }
@@ -1120,34 +1129,27 @@ export function SignedInDashboard({
     if (operations.has(habit.id)) return;
     operations.add(habit.id);
     deleting.current.set(owner, operations);
-    setHidden(new Set(operations));
-    const pendingToast = toast.loading("Deleting activity…");
+    setArchiving(new Set(operations));
     try {
-      if (!navigator.onLine) throw new Error("Offline");
-      const ref = doc(db, "habits", habit.id);
-      await runTransaction(db, async (transaction) => {
-        const snapshot = await transaction.get(ref);
-        if (auth.currentUser?.uid !== owner) throw new Error("Your account changed.");
-        if (!snapshot.exists()) return;
-        if (snapshot.data().userId !== owner) throw new Error("This activity is no longer available.");
-        transaction.set(doc(db, "logitArchivedHabits", habit.id), {
-          userId: owner, deletedAt: serverTimestamp(), activity: snapshot.data(),
-        });
-        transaction.delete(ref);
-      });
-      if (auth.currentUser?.uid === owner) {
-        setHabits((current) => current.filter((item) => item.id !== habit.id));
-        toast.success("Activity deleted", { id: pendingToast });
+      if (!navigator.onLine) {
+        setArchiveError("Offline. Reconnect to archive this activity.");
+        return;
       }
-    } catch {
-      if (auth.currentUser?.uid === owner) {
-        toast.error("Couldn’t delete the activity. Check your connection and try again.", { id: pendingToast });
+      if (queued(owner).some(op => op.habit === habit.id)) {
+        setArchiveError("This activity has unsynced logs. Retry once they sync.");
+        return;
       }
+      await archiveActivity({ db, uid: owner, current: () => auth.currentUser?.uid }, habit.id);
+      if (auth.currentUser?.uid === owner) {
+        setDeleteTarget(null);
+        toast.success("Activity archived");
+      }
+    } catch (error) {
+      if (auth.currentUser?.uid === owner) setArchiveError(archiveProblem(error));
     } finally {
-      if (auth.currentUser?.uid !== owner) toast.dismiss(pendingToast);
       operations.delete(habit.id);
       if (!operations.size) deleting.current.delete(owner);
-      if (auth.currentUser?.uid === owner) setHidden(new Set(operations));
+      if (auth.currentUser?.uid === owner) setArchiving(new Set(operations));
     }
   }
   async function reorder(from: string, to: string) {
@@ -1312,6 +1314,7 @@ export function SignedInDashboard({
               Local demo. Your account data stays separate.
             </p>
           )}
+          {!demo && !syncError && snapshotStatus && <p role="status" className="pending-note">{snapshotStatus}</p>}
           {pending.length > 0 && (
             <p role="status" className="pending-note">
               {pending.length} logs saved on this device · sync pending
@@ -1443,11 +1446,12 @@ export function SignedInDashboard({
             {editing && <Button variant="ghost" className="justify-self-start text-destructive" disabled={busy} onClick={() => {
               toast.dismiss("log-feedback");
               setAdding(false);
+              setArchiveError("");
               setDeleteTarget(editing);
-            }}>Delete activity</Button>}
+            }}>{demo ? "Delete activity" : "Archive activity"}</Button>}
           </DialogContent>
         </Dialog>
-        <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open && !archiving.size) setDeleteTarget(null); }}>
           <DialogContent onCloseAutoFocus={(event) => {
             event.preventDefault();
             const trigger = activityEditorTrigger.current;
@@ -1455,12 +1459,16 @@ export function SignedInDashboard({
             else addActivityTrigger.current?.focus();
           }}>
             <DialogHeader>
-              <DialogTitle>Delete {deleteTarget?.name}?</DialogTitle>
-              <DialogDescription>This permanently deletes the activity and its log history.</DialogDescription>
+              <DialogTitle>{demo ? "Delete" : "Archive"} {deleteTarget?.name}?</DialogTitle>
+              <DialogDescription>{demo ? "This permanently deletes this demo activity." :
+                "Restore history or delete permanently in Settings → Archived activities. Phone automations are removed when they sync. Limits stay unlinked and widgets stop showing the activity."}</DialogDescription>
+              {archiveError && <p role="alert" className="text-destructive">{archiveError}</p>}
             </DialogHeader>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-              <Button variant="destructive" onClick={() => { if (deleteTarget) void deleteActivity(deleteTarget); }}>Delete activity</Button>
+              <Button variant="outline" disabled={!!archiving.size} onClick={() => setDeleteTarget(null)}>Cancel</Button>
+              <Button disabled={!!archiving.size} variant="destructive" onClick={() => { if (deleteTarget) void deleteActivity(deleteTarget); }}>
+                {archiving.size ? "Archiving…" : archiveError ? "Retry" : demo ? "Delete activity" : "Archive activity"}
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

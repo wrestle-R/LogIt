@@ -68,6 +68,7 @@ class MainActivity : Activity() {
             while (isActive) {
                 delay(HealthTracking.foregroundIntervalMs)
                 checkHealth()
+                launch(Dispatchers.IO) { PhoneTracking.run(applicationContext) }
             }
         }
     }
@@ -406,10 +407,10 @@ class MainActivity : Activity() {
             val status = when {
                 !automated -> null
                 h.id in missingHealthAccess -> "Health access needed"
+                h.id in limits -> null
                 needsUsage && !usageAllowed -> "Usage access needed"
                 needsUsage && !usageEnabled -> "Automatic tracking paused"
                 goals.isNotEmpty() || (openedOnly && completedToday) -> null
-                h.id in limits -> null
                 completedToday -> "Done today"
                 appRule?.minutes == 0 -> "Waiting for ${appRule.app.label} to open"
                 appRule != null -> "Waiting for ${formatUsageMinutes(appRule.minutes)} of ${appRule.app.label} today"
@@ -713,7 +714,10 @@ class MainActivity : Activity() {
                 PhoneTracking.appRules(owner).any { it.activityId == habit.id } -> "apps" to "App automations"
                 else -> "limits" to "Screen time"
             }
-            if (route != "limits") addOption(optionRow("Edit automation", source) { openTracking(route, habit.id, editRule = true) })
+            if (route != "limits") addOption(optionRow("Edit automation", source) {
+                if (healthGoals.size == 1) editHealthGoal(habit.id, healthGoals.single().metric)
+                else openTracking(route, habit.id, editRule = true)
+            })
         }
         list.addView(optionRow(if (Store.demo) "Delete activity" else "Archive activity",
             if (Store.demo) "Permanently removes its history" else "Restore or permanently delete from Settings", destructive = true) {
@@ -746,6 +750,7 @@ class MainActivity : Activity() {
             confirm.setOnClickListener {
                 confirm.isEnabled = false
                 dialog.dismiss()
+                dashboardScroll?.scrollTo(0, 0)
                 Store.delete(account, habit.id) { problem ->
                     if (!isDestroyed) toast(problem ?: if (demo) "Activity deleted" else "Activity archived")
                 }

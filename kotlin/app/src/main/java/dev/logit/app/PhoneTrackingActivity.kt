@@ -103,6 +103,14 @@ class PhoneTrackingActivity : ComponentActivity() {
             if (owner != null && PhoneTracking.sleep(owner) == null) sleepSetup(owner, null)
             intent.removeExtra("activityName")
         }
+        if (screen != "health" && screen != "sleep") {
+            healthPoll = healthScope.launch {
+                while (isActive) {
+                    delay(60_000L)
+                    withContext(Dispatchers.IO) { PhoneTracking.run(applicationContext) }
+                }
+            }
+        }
         if (screen == "health" || screen == "sleep") {
             if (checksHealth()) refreshHealth(force = true, announce = false)
             healthPoll = healthScope.launch {
@@ -586,7 +594,7 @@ class PhoneTrackingActivity : ComponentActivity() {
         })
         root.addCard(card().apply {
             addView(trackingRow("Sleep", sleep?.goalLabel ?: "Set a sleep goal and view your nights") {
-                openTracking("sleep", id)
+                openTracking("sleep", id, intent.getStringExtra("activityName"))
             })
             addView(trackingRow("Health Connect", "Import steps, workouts, and sleep") {
                 openTracking("health", id, intent.getStringExtra("activityName"))
@@ -1036,6 +1044,7 @@ class PhoneTrackingActivity : ComponentActivity() {
     }
 
     private fun showSelectedApps(parent: LinearLayout, ids: Set<String>) {
+        if (ids.isEmpty()) return
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         parent.addView(rows)
         healthScope.launch {

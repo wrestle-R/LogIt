@@ -1,3 +1,4 @@
+import { archiveActivity, changeArchive, readArchive } from "../activity-archive";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { before, test } from "node:test";
@@ -246,8 +247,26 @@ test("rules enforce owner-only archive transactions and refuse hard delete or ar
     const archived = await getDocFromServer(archive);
     assert.equal(archived.get("activity.name"), "Private Reading");
     await assert.rejects(getDocFromServer(doc(other, "logitArchivedHabits", activityId)), { code: "permission-denied" });
-    await assert.rejects(deleteDoc(archive), { code: "permission-denied" });
+    await assert.rejects(deleteDoc(doc(other, "logitArchivedHabits", activityId)), { code: "permission-denied" });
+    await assert.rejects(runTransaction(owner, async tx => {
+      tx.set(live, { userId: uid, name: "Modified restore" });
+      tx.delete(archive);
+    }), { code: "permission-denied" });
     await assert.rejects(setDoc(live, { userId: uid, name: "Resurrection" }), { code: "permission-denied" });
+    const account = { db: owner, uid, current: () => uid };
+    const original = archived.get("activity");
+    await archiveActivity(account, activityId); // stale second device
+    assert.equal((await db.collection("habits").doc(activityId).get()).exists, false);
+    const [entry] = await readArchive(account);
+    assert.equal(entry.name, "Private Reading");
+    await assert.rejects(changeArchive({ ...account, current: () => "different" }, entry, "purge"));
+    await changeArchive(account, entry, "restore");
+    assert.deepEqual((await getDocFromServer(live)).data(), original);
+    await archiveActivity(account, activityId);
+    await assert.rejects(changeArchive(account, entry, "purge")); // stale confirmation
+    const [fresh] = await readArchive(account);
+    await changeArchive(account, fresh, "purge");
+    assert.deepEqual(await readArchive(account), []);
     assert.equal((await db.collection("habits").doc(activityId).get()).exists, false);
   } finally {
     await Promise.all([terminate(owner), terminate(other)]);

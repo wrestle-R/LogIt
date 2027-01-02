@@ -135,8 +135,7 @@ object Store {
         val pending = if (owner == DEMO) emptyList() else OfflineLogQueue.operations(owner)
         val current = cache
         if (current.owner != owner || trackingOwner() != owner) return emptyList()
-        val visible = current.habits
-        return if (pending.isEmpty()) visible else OfflineLogQueue.project(visible, pending)
+        return if (pending.isEmpty()) current.habits else OfflineLogQueue.project(current.habits, pending)
     }
 
     var changed: (() -> Unit)? = null

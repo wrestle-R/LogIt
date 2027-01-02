@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { fetchOwner } from "./shared";
 import "./developer.css";
+import { ActivityArchive } from "../activity-archive";
 
 export function DeveloperSettings({ user, demo, wrappedReplay }: { user: User | null; demo: boolean; wrappedReplay?: ReactNode | (() => ReactNode) }) {
   const [open, setOpen] = useState(false);
+  const [archive, setArchive] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [enabled, setEnabled] = useState<boolean | undefined>();
   const [pending, setPending] = useState(false);
@@ -47,12 +49,16 @@ export function DeveloperSettings({ user, demo, wrappedReplay }: { user: User | 
     }
   }
 
-  return <Dialog open={open} onOpenChange={setOpen}>
+  return <Dialog open={open} onOpenChange={value => { setOpen(value); setArchive(false); }}>
       <DialogTrigger asChild><Button className="dev-settings-trigger" variant="outline" size="icon" aria-label="Settings"><Settings /></Button></DialogTrigger>
       <DialogContent className="dev-settings-dialog">
         <DialogHeader><DialogTitle>Settings</DialogTitle><DialogDescription>Manage optional LogIt features.</DialogDescription></DialogHeader>
+        {user && !demo && <Button variant="ghost" aria-expanded={archive} className="justify-between" onClick={() => {
+          setArchive(!archive); setAdvanced(false);
+        }}>Archived activities <ChevronRight className={archive ? "rotate-90" : ""} /></Button>}
+        {archive && user && open && <ActivityArchive uid={user.uid} />}
         {open ? (typeof wrappedReplay === "function" ? wrappedReplay() : wrappedReplay) : null}
-        <Button variant="ghost" className="justify-between" aria-expanded={advanced} aria-controls="developer-advanced" onClick={() => setAdvanced(!advanced)}>
+        <Button variant="ghost" className="justify-between" aria-expanded={advanced} aria-controls="developer-advanced" onClick={() => { setAdvanced(!advanced); setArchive(false); }}>
           Advanced <ChevronRight className={advanced ? "rotate-90" : ""} />
         </Button>
         {advanced && <div id="developer-advanced" className="dev-settings">

@@ -31,6 +31,7 @@ internal object WrappedDeviceFixture {
             "$year-03-01" to night("$year-03-01", 8, "edited"),
         ))
         val rows = when (fixture) {
+            "automations" -> listOf(activity("Social Media"), activity("Reading"), activity("Walking"))
             "full" -> listOf(
                 activity("Reading", counts(listOf(1, 2, 3, 4, 5, 6, 7, 9, 26, 27, 28), 3) + mapOf("$year-03-12" to 12, "$year-04-14" to 2)),
                 activity("Walking", counts(listOf(1, 2, 3, 4, 9, 26, 27), 2) + mapOf("$year-03-12" to 5, "$year-03-19" to 2)),
@@ -76,6 +77,12 @@ internal object WrappedDeviceFixture {
         }.mapIndexed { order, row -> row.put("id", "wrapped-qa-$order").put("order", order).put("color", order) }
 
         val prefs = Store.prefs.edit().putBoolean("demo", true).putString("demo_habits", JSONArray(rows).toString())
+        if (fixture == "automations") {
+            prefs.putString("usage:demo:limits", JSONArray().put(JSONObject()
+                .put("name", "Social Media").put("id", "qa-group").put("minutes", 180)
+                .put("apps", JSONArray(listOf("com.android.settings", "com.android.chrome")))
+                .put("since", System.currentTimeMillis()).put("enabled", true)).toString())
+        } else prefs.remove("usage:demo:limits")
         if (fixture == "sleep-card") {
             prefs.putString("usage:demo:sleep", JSONObject()
                 .put("activity", rows.first().getString("id")).put("estimateFromPhone", false)

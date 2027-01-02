@@ -6,11 +6,15 @@ export function watchHabits(
   uid: string,
   setHabits: React.Dispatch<React.SetStateAction<Habit[]>>,
   setLoaded: (loaded: boolean) => void,
+  setSnapshotStatus: (status: string) => void,
   setSyncError: (message: string) => void,
 ) {
   return onSnapshot(
     query(collection(db, "habits"), where("userId", "==", uid)),
+    { includeMetadataChanges: true },
     (snapshot) => {
+      setSnapshotStatus(snapshot.metadata.fromCache ? "Showing saved data · waiting for server" :
+        snapshot.metadata.hasPendingWrites ? "Syncing…" : "Last server sync · " + new Date().toLocaleTimeString());
       setHabits((prev) => {
         if (prev.length === 0) {
           return snapshot.docs
