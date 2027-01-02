@@ -65,11 +65,11 @@ export function Hint({
   );
 }
 
-export function Definition() {
+export function Definition({ heading: Heading = "h2" }: { heading?: "h1" | "h2" }) {
   return (
     <section className="persistence" aria-labelledby="persistence-title">
       <div className="definition-title">
-        <h2 id="persistence-title">persistence</h2>
+        <Heading id="persistence-title">persistence</Heading>
         <span>/pərˈsɪstəns/</span>
       </div>
       <Badge variant="secondary">noun</Badge>

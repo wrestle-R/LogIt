@@ -3,50 +3,48 @@
 @custom-variant dark (&:is(.dark *));
 :root {
   color-scheme: light;
-  --background: #f6faf7;
-  --foreground: #11211f;
-  --card: #fff;
-  --card-foreground: #11211f;
-  --popover: #fff;
-  --popover-foreground: #11211f;
-  --primary: #11211f;
-  --primary-foreground: #f6faf7;
-  --secondary: #dce7e2;
-  --secondary-foreground: #203531;
-  --muted: #ebf3ef;
-  --muted-foreground: #536560;
-  --accent: #ebf3ef;
-  --accent-foreground: #11211f;
-  --destructive: #b91c1c;
-  --border: #dce7e2;
-  --input: #c7d6ce;
-  --ring: #098357;
-  --brand: #086443;
+  --brand: #08798b;
   --brand-ink: white;
+  --background: #fafafa;
+  --foreground: #18181b;
+  --card: #fff;
+  --card-foreground: #18181b;
+  --popover: #fff;
+  --popover-foreground: #18181b;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+  --secondary: #e4e4e7;
+  --secondary-foreground: #27272a;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --destructive: #b91c1c;
+  --border: #e4e4e7;
+  --input: #d4d4d8;
+  --ring: #16a34a;
   --radius: 0.8rem;
 }
 .dark {
   color-scheme: dark;
-  --background: #071413;
-  --foreground: #f6faf7;
-  --card: #11211f;
-  --card-foreground: #f6faf7;
-  --popover: #11211f;
-  --popover-foreground: #f6faf7;
-  --primary: #f6faf7;
-  --primary-foreground: #071413;
-  --secondary: #203531;
-  --secondary-foreground: #f6faf7;
-  --muted: #203531;
-  --muted-foreground: #a3bbb4;
-  --accent: #203531;
-  --accent-foreground: #f6faf7;
+  --background: #0e0d0c;
+  --foreground: #fafafa;
+  --card: #27272a;
+  --card-foreground: #fafafa;
+  --popover: #27272a;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #09090b;
+  --secondary: #3f3f46;
+  --secondary-foreground: #fafafa;
+  --muted: #3f3f46;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #fafafa;
   --destructive: #fb7185;
-  --border: #304641;
-  --input: #304641;
-  --ring: #66e9ab;
-  --brand: #73efb3;
-  --brand-ink: #08251c;
+  --border: #45454d;
+  --input: #45454d;
+  --ring: #159ab0;
 }
 @theme inline {
   --color-background: var(--background);
@@ -377,10 +375,10 @@ h3 {
 }
 
 .persistence {
-  margin: 20px 0 16px;
-  padding: 20px;
+  margin: 32px 0;
+  padding: clamp(18px, 3vw, 28px);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 12px;
   background: var(--card);
 }
 .definition-title {
@@ -390,22 +388,23 @@ h3 {
   gap: 8px;
   margin-bottom: 8px;
 }
-.definition-title h2 {
-  font-size: 28px;
-  letter-spacing: -0.8px;
+.definition-title :is(h1, h2) {
+  font-size: 26px;
+  letter-spacing: -.5px;
   margin: 0;
-  font-weight: 700;
+  font-weight: 550;
 }
 .definition-title span {
   color: var(--muted-foreground);
 }
 .persistence p {
-  margin: 12px 0 0;
+  margin: 16px 0 0;
+  font-size: 16px;
 }
 .persistence .definition-quote {
   border-top: 1px solid var(--border);
-  padding-top: 12px;
-  font-size: 12px;
+  padding-top: 16px;
+  font-size: 15px;
   font-style: italic;
 }
 .auth-dialog {
@@ -430,7 +429,7 @@ h3 {
 }
 
 /* The signed-in view is a compact activity ledger. */
-.shell { max-width: 880px; padding: 28px 28px 40px; }
+.shell { max-width: 928px; padding: 36px 28px 48px; }
 .shell > header { padding-bottom: 22px; border-bottom: 1px solid var(--border); }
 .activity-controls { margin: 32px 0 20px; }
 .activity-controls h2 { font-size: 26px; letter-spacing: -.8px; }
@@ -499,14 +498,29 @@ h3 {
   .log-action.sk-button { transition: none; }
 }
 
-.shell > header { border-bottom: 0; padding: 0 20px 6px; }
-.wordmark { font-size: 26px; font-weight: 750; letter-spacing: -.055em; }
-.wordmark img { width: 34px; height: 34px; border-radius: 10px; }
-.persistence { border: 0; border-radius: 8px; padding: 16px; margin: 24px 0; }
-.definition-title h2 { font-size: 24px; font-weight: 500; letter-spacing: -.4px; }
-.persistence p { font-size: 14px; line-height: 1.6; }
-.persistence .definition-quote { font-size: 14px; }
-.activity-controls { justify-content: flex-end; margin: 24px 0; }
+.shell > header { border-bottom: 0; padding: 0 4px; }
+.wordmark { font-size: 26px; font-weight: 550; letter-spacing: -.025em; }
+.wordmark img { display: none; }
+.activity-controls { margin: 32px 0 20px; flex-wrap: wrap; }
+.activity-controls > button {
+  background: var(--brand);
+  color: var(--brand-ink);
+  border-radius: 24px;
+  min-height: 44px;
+  padding-inline: 18px;
+  box-shadow: inset 0 1px 0 #ffffff20, 0 2px 0 #066271;
+}
+.activity-controls > button:hover { background: #066b7b; }
+.empty { padding: 36px 16px 24px; }
+.empty button { color: var(--brand); min-height: 44px; }
+.dark .empty button { color: #71d4e5; }
+@media (max-width: 540px) {
+  .persistence { margin: 24px 0; }
+  .persistence p { font-size: 15px; }
+  .activity-controls { margin: 24px 0 16px; }
+  .activity-controls h2 { font-size: 20px; }
+  .activity-controls > button { padding-inline: 12px; }
+}
 .filters { padding-bottom: 0; margin-bottom: 20px; }
 .activities { gap: 16px; }
 .activity-heading h3 { font-size: 20px; font-weight: 500; }
@@ -520,26 +534,9 @@ h3 {
   .activity-details { width: 100%; }
 }
 
-button.theme-toggle {
-  --toggle-surface: #e2efea;
-  --toggle-hover: #cde5da;
-  --toggle-border: #a8c6ba;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--toggle-border);
-  border-radius: 12px;
-  background: var(--toggle-surface);
-  color: #17584f;
-  box-shadow: inset 0 1px 0 #ffffff70, 0 2px 0 #001a191f;
-}
-.dark button.theme-toggle {
-  --toggle-surface: #19352f;
-  --toggle-hover: #24483e;
-  --toggle-border: #42675b;
-  color: #ffe2a2;
-  box-shadow: inset 0 1px 0 #ffffff17, 0 2px 0 #0005;
-}
-button.theme-toggle:hover { background: var(--toggle-hover); }
+button.theme-toggle { width: 80px; height: 40px; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 24px; background: color-mix(in srgb, var(--card) 70%, var(--background)); }
+.theme-toggle span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted-foreground); }
+.theme-toggle span[data-active="true"] { color: var(--foreground); background: var(--card); box-shadow: inset 0 1px 0 #ffffff12, 0 1px 3px #0003; }
 .persistence > p:not(.definition-quote) { color: color-mix(in srgb, var(--foreground) 85%, var(--background)); }
 @media (max-width: 380px) {
   .shell > header { flex-wrap: wrap; }

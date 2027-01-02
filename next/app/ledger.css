@@ -1,39 +1,29 @@
-.ledger.shell, .stats-page.shell { max-width: 984px; }
-:is(.ledger, .stats-page).shell > header { padding: 0 0 1.25rem; border-bottom: 1px solid var(--border); }
+.ledger.shell, .stats-page.shell { max-width: 995px; /* 52 weeks, 51 gaps, card borders and both layers of padding */ }
+:is(.ledger, .stats-page).shell > header { padding: 0 4px; }
 :is(.ledger, .stats-page) > header .toolbar { gap: .5rem; margin: 0; }
 :is(.ledger, .stats-page) > header button { min-height: 44px; }
 .ledger .demo-note, .ledger .pending-note { padding: 0; border: none; font-size: .83rem; margin: 1rem 0; }
 .ledger .activity-controls { justify-content: space-between; margin: 1.8rem 0; }
 .ledger .activity-controls h1, .stats-page .stats-heading h1 {
-  font-size: clamp(1.6rem, 4vw, 2.5rem);
-  letter-spacing: -.055em;
+  font-size: clamp(1.35rem, 4vw, 1.75rem);
+  letter-spacing: -.025em;
   font-weight: 650;
   line-height: 1.12;
   margin: 0 0 .35rem;
 }
-.ledger .activity-controls > button {
-  min-height: 44px;
-  background: var(--brand);
-  color: var(--brand-ink);
-  border-radius: .85rem;
-  font-weight: 700;
-  padding-inline: 1rem;
-}
-.ledger .filters { gap: .5rem; margin-block: 1.25rem; }
+
+.ledger .filters { gap: .75rem; margin-block: 1.5rem; }
 .ledger .filters button { min-height: 40px; }
 .ledger .history-range { margin-left: auto; }
 .ledger .history-range button { width: 8rem; }
 .ledger .history-range label { color: var(--muted-foreground); font-size: .85rem; }
-.ledger .persistence { background: transparent; border-top: 1px solid var(--border); padding: 1.6rem 0 0; border-radius: 0; }
-.ledger .definition-title h2 { font: italic 500 1.6rem var(--font-lora), serif; }
 @media (max-width: 800px) {
   .ledger .history-range { margin-left: 0; }
   .ledger .filters button { padding-inline: .65rem; }
 }
 @media (max-width: 580px) {
   :is(.ledger, .stats-page) .wordmark { font-size: 1.35rem; gap: .35rem; }
-  :is(.ledger, .stats-page) .wordmark img { width: 27px; height: 27px; }
-  .ledger.shell > header { flex-wrap: nowrap; }
+  .ledger.shell > header { flex-wrap: wrap; }
   .ledger > header .toolbar { gap: .2rem; }
   .ledger .exit-account { width: 44px; padding: 0; }
   .ledger .exit-account span { display: none; }
@@ -47,13 +37,20 @@
   .ledger .history-range button { flex: 1; }
   .ledger .demo-note { font-size: .76rem; }
 }
+@media (max-width: 380px) {
+  .ledger.shell > header { gap: 4px; padding-inline: 0; }
+  .ledger button.theme-toggle { width: 44px; }
+  .ledger .theme-toggle span[data-active="true"] { display: none; }
+  .ledger .exit-demo { padding-inline: .45rem; }
+}
 @media (max-width: 350px) {
-  .ledger .wordmark img { display: none; }
+  .ledger .activity-controls { gap: 6px; }
+  .ledger .activity-controls p { font-size: .77rem; }
   .ledger .activity-controls h1 { font-size: 1.25rem; }
 }
 
-.ledger .activity { border-radius: 1.25rem; box-shadow: 0 3px 10px #031c1710; }
-.ledger .activity-heading h3 { font-weight: 650; letter-spacing: -.035em; }
+.ledger .activity { padding: clamp(16px, 3vw, 28px); }
+.ledger .activity-heading h3 { font-weight: 550; letter-spacing: -.02em; }
 .ledger .activity-heading h3 i { display: inline-block; width: .76rem; height: .76rem; margin-right: .6rem; border-radius: 28%; }
 .ledger .activity-heading .toolbar { gap: 2px; }
 .ledger .activity-heading [data-slot="badge"] { order: -1; font-size: .8rem; color: var(--muted-foreground); border: 0; background: none; }
@@ -65,22 +62,12 @@
 .ledger .activity-stats b { font-weight: 650; color: var(--foreground); }
 .ledger .activity-details button { font-size: .78rem; min-height: 38px; }
 .ledger .log-history { gap: 0; }
-.ledger .log-action.sk-button {
-  --sk-secondary: var(--brand);
-  --sk-secondary-ink: var(--brand-ink);
-  --sk-secondary-raised: var(--brand);
-  --sk-secondary-base: color-mix(in srgb, var(--brand) 60%, black);
-  --sk-edge: transparent;
-  font-weight: 650;
-  border-radius: .75rem;
-  padding-inline: 1rem;
-}
-.ledger .log-action.sk-button.is-logged {
-  --sk-secondary: var(--secondary);
-  --sk-secondary-raised: var(--muted);
-  --sk-secondary-base: color-mix(in srgb, var(--secondary) 76%, black);
-  --sk-secondary-ink: var(--secondary-foreground);
-  --sk-edge: var(--border);
+.log-action.sk-button.is-logged {
+  --sk-secondary: #15803d;
+  --sk-secondary-raised: #198a44;
+  --sk-secondary-base: #106630;
+  --sk-secondary-ink: #fff;
+  --sk-edge: #106630;
 }
 .ledger .log-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 @media (max-width: 860px) {
