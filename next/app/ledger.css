@@ -48,3 +48,44 @@
   .ledger .wordmark img { display: none; }
   .ledger .activity-controls h1 { font-size: 1.25rem; }
 }
+
+.ledger .activity { border-radius: 1.25rem; box-shadow: 0 3px 10px #031c1710; }
+.ledger .activity-heading h3 { font-weight: 650; letter-spacing: -.035em; }
+.ledger .activity-heading h3 i { display: inline-block; width: .76rem; height: .76rem; margin-right: .6rem; border-radius: 28%; }
+.ledger .activity-heading .toolbar { gap: 2px; }
+.ledger .activity-heading [data-slot="badge"] { order: -1; font-size: .8rem; color: var(--muted-foreground); border: 0; background: none; }
+.ledger .graph-viewport { box-shadow: none; }
+.ledger .graph-area { margin: 1rem 0 1.35rem; }
+.ledger .activity footer { align-items: center; border-top: 1px solid var(--border); padding-top: .9rem; }
+.ledger .activity-details { flex: 1 1 auto; }
+.ledger .activity-stats { font-size: .85rem; font-variant-numeric: tabular-nums; }
+.ledger .activity-stats b { font-weight: 650; color: var(--foreground); }
+.ledger .activity-details button { font-size: .78rem; min-height: 38px; }
+.ledger .log-history { gap: 0; }
+.ledger .log-action.sk-button {
+  --sk-secondary: var(--brand);
+  --sk-secondary-ink: var(--brand-ink);
+  --sk-secondary-raised: var(--brand);
+  --sk-secondary-base: color-mix(in srgb, var(--brand) 60%, black);
+  --sk-edge: transparent;
+  font-weight: 650;
+  border-radius: .75rem;
+  padding-inline: 1rem;
+}
+.ledger .log-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+@media (max-width: 860px) {
+  .ledger .activity footer { flex-direction: column-reverse; align-items: stretch; }
+  .ledger .activity footer .toolbar, .ledger .activity-details { margin: 0; justify-content: space-between; }
+  .ledger .activity-details { column-gap: .5rem; }
+}
+@media (max-width: 540px) {
+  .ledger .activity-heading { gap: .25rem; }
+  .ledger .activity-heading h3 { font-size: 1.1rem; }
+  .ledger .activity-stats { gap: .5rem; font-size: .77rem; }
+  .ledger .activity footer .toolbar { gap: .2rem; }
+  .ledger .activity footer .toolbar > button { padding-inline: .4rem; font-size: .79rem; }
+  .ledger .activity footer .toolbar > .log-action { padding-inline: .65rem; gap: .3rem; }
+}
+@media (max-width: 380px) {
+  .ledger .activity footer .toolbar > .log-action { width: 100%; }
+}

@@ -15,7 +15,7 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
-import { ChartColumn, LogOut, Plus, GripVertical } from "lucide-react";
+import { ChartColumn, LogOut, Plus, GripVertical, Pencil, Undo2, Redo2 } from "lucide-react";
 import { checkOpenTabReminders, setBrowserReminders, watchPushReminderTimeZone } from "@/lib/reminder-browser";
 import { archiveActivity, archiveProblem, noLongerActive } from "@/lib/activity-archive";
 import { auth } from "@/lib/firebase-auth";
@@ -528,17 +528,21 @@ const ActivityFooter = memo(function ActivityFooter({
   return (
     <footer>
       <div className="toolbar">
-        <Button variant="outline" size="sm" onClick={() => onOpenLog(habit, true)}>Add for yesterday</Button>
+        <Button variant="ghost" size="sm" onClick={() => onOpenLog(habit, true)}>Add for yesterday</Button>
         <div className="log-history" data-intro="log-history">
-          <Button variant="outline" disabled={undoDisabled}
-            onClick={() => onMoveHistory(habit, "undo")}>Undo</Button>
-          <Button variant="outline" disabled={!hasRedo}
-            onClick={() => onMoveHistory(habit, "redo")}>Redo</Button>
+          <Button variant="ghost" size="icon" aria-label="Undo" title="Undo" disabled={undoDisabled}
+            onClick={() => onMoveHistory(habit, "undo")}><Undo2 /></Button>
+          <Button variant="ghost" size="icon" aria-label="Redo" title="Redo" disabled={!hasRedo}
+            onClick={() => onMoveHistory(habit, "redo")}><Redo2 /></Button>
         </div>
         <SkeuoButton className={`log-action ${todayCount > 0 ? "is-logged" : ""}`} onClick={() => onOpenLog(habit, false)}><Plus /> {todayCount > 0 ? "Log again" : "Log today"}</SkeuoButton>
       </div>
       <div className="activity-details">
-        <p className="activity-stats"><span>Current: {currentStreak} days</span><span>Best: {bestStreak} days</span><span>Total: {totalLogs} logs</span></p>
+        <p className="activity-stats">
+          <span>Streak <b>{currentStreak}d</b></span>
+          <span>Best <b>{bestStreak}d</b></span>
+          <span>Logs <b>{totalLogs}</b></span>
+        </p>
         <Select
           value={String(color)}
           onOpenChange={() => setColorOptionsReady(true)}
@@ -576,15 +580,15 @@ const ActivityHeading = memo(function ActivityHeading({
   return (
     <div className="activity-heading">
       <div>
-        <h3>{habit.name}</h3>
+        <h3><i aria-hidden style={{ background: palette[habit.color || 0] }} />{habit.name}</h3>
         {progress && <p>{progress.logged} of {progress.target} {progress.period === "daily" ? "today" : "this week"}</p>}
-        <Button data-intro="goal" variant="outline" size="sm" className="px-2" onClick={(event) => {
-          onEdit(habit, event.currentTarget);
-        }} aria-label={`Edit ${habit.name}`}>
-          Edit
-        </Button>
       </div>
       <div className="toolbar">
+        <Button data-intro="goal" variant="ghost" size="icon" onClick={(event) => {
+          onEdit(habit, event.currentTarget);
+        }} aria-label={`Edit ${habit.name}`} title="Edit activity">
+          <Pencil />
+        </Button>
         <Badge variant="secondary">
           {todayCount} today
         </Badge>
