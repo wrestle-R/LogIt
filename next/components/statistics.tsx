@@ -28,6 +28,7 @@ export function Statistics({
     perActivityInRange,
     bars,
     barDates,
+    compactBarDates,
     maxBar,
     chartAriaLabel,
     startLabel,
@@ -64,14 +65,17 @@ export function Statistics({
         <h2>Activity over time</h2>
         <p>{step === 1 ? "Logs by day" : "Logs by week"} · {startLabel}–{todayLabel}</p>
         {logs ? (
-          <div className="stats-columns" role="img" aria-label={chartAriaLabel}
+          <div className="stats-columns" data-bar-count={bars.length} role="img" aria-label={chartAriaLabel}
             style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))` }}>
             {bars.map((value, i) => <div className="stats-column" key={i}>
               <div className="stats-bar">
                 <span>{value}</span>
                 <i style={{ height: Math.max(2, value * 112 / maxBar), background: value ? color : "var(--border)" }} />
               </div>
-              <span className="stats-bar-date">{barDates[i]}</span>
+              <span className="stats-bar-date">
+                <span className="stats-date-full">{barDates[i]}</span>
+                <span className="stats-date-compact">{compactBarDates[i]}</span>
+              </span>
             </div>)}
           </div>
         ) : <p className="stats-empty">Your next log will show up here.</p>}

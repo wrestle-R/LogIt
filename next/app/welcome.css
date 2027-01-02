@@ -84,6 +84,7 @@
     bottom: calc(100% - var(--horizon));
     height: 19.5rem;
   }
+  .dark .welcome::before { background-position: center, 48% bottom; }
   .welcome header { padding-block: 1rem; }
   .welcome .toolbar { gap: .25rem; }
   .welcome .toolbar button[aria-label="Download Android app"] { width: 44px; padding: 0; }

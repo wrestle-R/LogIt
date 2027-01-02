@@ -47,6 +47,7 @@ export function summarizeStatistics(
   const barCount = range / step;
   const bars = new Array<number>(barCount);
   const barDates = new Array<string>(barCount);
+  const compactBarDates = new Array<string>(barCount);
   const barLabels = new Array<string>(barCount);
   let maxBar = 0;
   let logs = 0;
@@ -66,6 +67,9 @@ export function summarizeStatistics(
     bars[i] = sum;
     if (sum > maxBar) maxBar = sum;
     barDates[i] = dateLabel(days[offset]);
+    const day = days[offset];
+    const sameMonth = i > 0 && day.slice(0, 7) === days[offset - step].slice(0, 7);
+    compactBarDates[i] = step === 1 && sameMonth ? String(Number(day.slice(-2))) : barDates[i];
     barLabels[i] = `${barDates[i]}: ${sum} logs`;
   }
 
@@ -74,6 +78,7 @@ export function summarizeStatistics(
     perActivityInRange,
     bars,
     barDates,
+    compactBarDates,
     barLabels,
     maxBar,
     chartAriaLabel: barLabels.join(", "),

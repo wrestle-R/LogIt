@@ -597,7 +597,13 @@ button.theme-toggle:hover { background: var(--toggle-hover); }
   margin: .25rem auto 0;
   border-radius: .25rem .25rem 0 0;
 }
-.stats-bar-date { padding: .4rem .1rem 0; line-height: 1.25; color: var(--muted-foreground); }
+.stats-bar-date { padding: .4rem .1rem 0; line-height: 1.25; color: var(--muted-foreground); white-space: nowrap; }
+.stats-date-compact { display: none; }
+@media (max-width: 580px) {
+  .stats-date-full { display: none; }
+  .stats-date-compact { display: inline; }
+  .stats-columns[data-bar-count="12"] .stats-column:nth-child(even) .stats-date-compact { display: none; }
+}
 .stats-chart .stats-empty { padding-block: 1.5rem; }
 .stats-breakdown { margin-top: 1.2rem; }
 .stats-activity { display: grid; grid-template-columns: .45rem minmax(0, 1fr) auto; align-items: center; gap: .65rem; padding: .75rem 0; border-bottom: 1px solid var(--border); }
