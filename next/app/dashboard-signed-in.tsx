@@ -15,7 +15,7 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
-import { ChartColumn, LogOut, Plus, GripVertical, Pencil, Undo2, Redo2 } from "lucide-react";
+import { ArrowLeft, ChartColumn, LogOut, Plus, GripVertical, Pencil, Undo2, Redo2 } from "lucide-react";
 import { checkOpenTabReminders, setBrowserReminders, watchPushReminderTimeZone } from "@/lib/reminder-browser";
 import { archiveActivity, archiveProblem, noLongerActive } from "@/lib/activity-archive";
 import { auth } from "@/lib/firebase-auth";
@@ -134,15 +134,6 @@ function observeResize(el: Element, cb: (width: number) => void) {
     resizeCallbacks.delete(el);
     sharedResizeObserver?.unobserve(el);
   };
-}
-
-let lastMeasuredCapacity: { vw: number; cap: number } | null = null;
-function estimateHeatmapCapacity() {
-  if (typeof document === "undefined") return 19;
-  const vw = document.documentElement.clientWidth;
-  if (lastMeasuredCapacity && lastMeasuredCapacity.vw === vw) return lastMeasuredCapacity.cap;
-  const contentWidth = vw <= 540 ? vw - 66 : Math.min(vw, 984) - 102;
-  return Math.max(1, Math.floor((contentWidth + 3) / 17));
 }
 
 function cellCount(
@@ -285,21 +276,9 @@ const Heatmap = memo(function Heatmap({
     if (press.current) window.clearTimeout(press.current.timer);
     press.current = null;
   }
-  const [capacity, setCapacity] = useState(estimateHeatmapCapacity);
-  useEffect(() => {
-    const node = viewport.current;
-    if (!node) return;
-    const unobserve = observeResize(node, (width) => {
-      if (width <= 0) return;
-      const cap = Math.max(1, Math.floor((width + 3) / 17));
-      lastMeasuredCapacity = { vw: document.documentElement.clientWidth, cap };
-      setCapacity((prev) => (prev === cap ? prev : cap));
-    });
-    return () => { unobserve(); cancelPress(); };
-  }, []);
+  const [historyOverflows, setHistoryOverflows] = useState(false);
+  useEffect(() => cancelPress, []);
 
-  const visibleWeeks = Math.min(weeks, capacity);
-  const maxWeeks = Math.max(visibleWeeks, Math.min(52, capacity));
   const completionSet = useMemo(
     () => getCompletionSet(habit.completions),
     [habit.completions],
@@ -312,10 +291,7 @@ const Heatmap = memo(function Heatmap({
     }
     return false;
   }, [habit.logOps]);
-  const fullDayInfo = useMemo(
-    () => getHeatmapDays(today, maxWeeks),
-    [today, maxWeeks],
-  );
+  const fullDayInfo = useMemo(() => getHeatmapDays(today, 52), [today]);
 
   const daily = habit.dailyCounts;
   const colorIndex = habit.color || 0;
@@ -323,13 +299,13 @@ const Heatmap = memo(function Heatmap({
   const heatmapStyle = useMemo(
     () =>
       ({
-        gridTemplateColumns: `repeat(${visibleWeeks},14px)`,
+        gridTemplateColumns: `repeat(${weeks},14px)`,
         "--hm-bg":
           gradient && !binary
             ? `linear-gradient(135deg, ${color},${palette[(colorIndex + 1) % 10]})`
             : color,
       }) as CSSProperties,
-    [visibleWeeks, gradient, binary, color, colorIndex],
+    [weeks, gradient, binary, color, colorIndex],
   );
 
   useLayoutEffect(() => {
@@ -338,7 +314,7 @@ const Heatmap = memo(function Heatmap({
     if (viewport.current?.hasAttribute("title")) viewport.current.removeAttribute("title");
     const { keys, visibleCount } = fullDayInfo;
     const totalLen = keys.length;
-    const nextShown = visibleWeeks * 7;
+    const nextShown = weeks * 7;
     const prev = gridStateRef.current;
 
     if (!prev || prev.keys !== keys) {
@@ -395,96 +371,119 @@ const Heatmap = memo(function Heatmap({
       grid.prepend(frag);
       prev.shownCount = nextShown;
     }
-  }, [fullDayInfo, visibleWeeks, daily, completionSet, binary]);
+  }, [fullDayInfo, weeks, daily, completionSet, binary]);
+
+  useLayoutEffect(() => {
+    const node = viewport.current;
+    if (!node) return;
+    let lastWidth = 0;
+    const alignLatest = (width: number) => {
+      if (width <= 0 || width === lastWidth) return;
+      lastWidth = width;
+      const end = node.scrollWidth - node.clientWidth;
+      node.scrollLeft = end;
+      setHistoryOverflows(end > 0);
+    };
+    alignLatest(node.clientWidth);
+    return observeResize(node, alignLatest);
+  }, [weeks]);
 
   return (
-    <div
-      ref={viewport}
-      className="heatmap-fit"
-      role="button"
-      tabIndex={0}
-      onDoubleClick={() => {
-        if (Date.now() - (lastTouch.current?.time ?? 0) > 500) onLog(habit);
-      }}
-      onClick={(event) => {
-        // Assistive technology activates role="button" with a detail=0 click.
-        if (event.detail === 0) onLog(habit);
-      }}
-      onPointerDown={(event) => {
-        if (!event.isPrimary || event.button !== 0) return;
-        cancelPress();
-        press.current = {
-          id: event.pointerId, x: event.clientX, y: event.clientY,
-          timer: window.setTimeout(() => {
-            cancelPress();
+    <>
+      <div
+        ref={viewport}
+        className="heatmap-fit"
+        role="button"
+        tabIndex={0}
+        onDoubleClick={() => {
+          if (Date.now() - (lastTouch.current?.time ?? 0) > 500) onLog(habit);
+        }}
+        onClick={(event) => {
+          // Assistive technology activates role="button" with a detail=0 click.
+          if (event.detail === 0) onLog(habit);
+        }}
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          cancelPress();
+          press.current = {
+            id: event.pointerId, x: event.clientX, y: event.clientY,
+            timer: window.setTimeout(() => {
+              cancelPress();
+              lastTouch.current = null;
+              onLog(habit);
+            }, 550),
+          };
+        }}
+        onPointerMove={(event) => {
+          const gesture = press.current;
+          if (gesture && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 10) cancelPress();
+        }}
+        onPointerUp={(event) => {
+          const gesture = press.current;
+          if (!gesture || gesture.id !== event.pointerId) return;
+          cancelPress();
+          if (event.pointerType !== "touch") return;
+          const time = Date.now();
+          const previous = lastTouch.current;
+          if (previous && time - previous.time < 350 &&
+              Math.hypot(previous.x - event.clientX, previous.y - event.clientY) <= 24) {
             lastTouch.current = null;
             onLog(habit);
-          }, 550),
-        };
-      }}
-      onPointerMove={(event) => {
-        const gesture = press.current;
-        if (gesture && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 10) cancelPress();
-      }}
-      onPointerUp={(event) => {
-        const gesture = press.current;
-        if (!gesture || gesture.id !== event.pointerId) return;
-        cancelPress();
-        if (event.pointerType !== "touch") return;
-        const time = Date.now();
-        const previous = lastTouch.current;
-        if (previous && time - previous.time < 350 &&
-            Math.hypot(previous.x - event.clientX, previous.y - event.clientY) <= 24) {
-          lastTouch.current = null;
+          } else {
+            lastTouch.current = { time, x: event.clientX, y: event.clientY };
+          }
+        }}
+        onPointerLeave={() => {
+          cancelPress();
+          if (viewport.current?.hasAttribute("title")) viewport.current.removeAttribute("title");
+        }}
+        onPointerCancel={cancelPress}
+        onMouseMove={(event) => {
+          const grid = gridRef.current;
+          const node = viewport.current;
+          const state = gridStateRef.current;
+          if (!grid || !node || !state) return;
+          const rect = grid.getBoundingClientRect();
+          const dx = event.clientX - rect.left;
+          const dy = event.clientY - rect.top;
+          const col = Math.floor(dx / 17);
+          const row = Math.floor(dy / 17);
+          const inCell =
+            col >= 0 &&
+            col < weeks &&
+            row >= 0 &&
+            row < 7 &&
+            dx - col * 17 < 14 &&
+            dy - row * 17 < 14;
+          const idx = inCell ? state.spans.length - state.shownCount + col * 7 + row : -1;
+          const title =
+            idx >= 0 && idx < state.visibleCount
+              ? `${state.keys[idx]}: ${cellCount(state.daily, state.completionSet, state.keys[idx])} logs`
+              : "";
+          if (title) {
+            if (node.getAttribute("title") !== title) node.setAttribute("title", title);
+          } else if (node.hasAttribute("title")) {
+            node.removeAttribute("title");
+          }
+        }}
+        onContextMenu={(event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          if (historyOverflows && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+            event.preventDefault();
+            event.currentTarget.scrollBy({ left: event.key === "ArrowLeft" ? -119 : 119 });
+            return;
+          }
+          if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
+          event.preventDefault();
           onLog(habit);
-        } else {
-          lastTouch.current = { time, x: event.clientX, y: event.clientY };
-        }
-      }}
-      onPointerLeave={() => {
-        cancelPress();
-        if (viewport.current?.hasAttribute("title")) viewport.current.removeAttribute("title");
-      }}
-      onPointerCancel={cancelPress}
-      onMouseMove={(event) => {
-        const grid = gridRef.current;
-        const node = viewport.current;
-        const state = gridStateRef.current;
-        if (!grid || !node || !state) return;
-        const rect = grid.getBoundingClientRect();
-        const dx = event.clientX - rect.left;
-        const dy = event.clientY - rect.top;
-        const col = Math.floor(dx / 17);
-        const row = Math.floor(dy / 17);
-        const inCell =
-          col >= 0 &&
-          col < visibleWeeks &&
-          row >= 0 &&
-          row < 7 &&
-          dx - col * 17 < 14 &&
-          dy - row * 17 < 14;
-        const idx = inCell ? state.spans.length - state.shownCount + col * 7 + row : -1;
-        const title =
-          idx >= 0 && idx < state.visibleCount
-            ? `${state.keys[idx]}: ${cellCount(state.daily, state.completionSet, state.keys[idx])} logs`
-            : "";
-        if (title) {
-          if (node.getAttribute("title") !== title) node.setAttribute("title", title);
-        } else if (node.hasAttribute("title")) {
-          node.removeAttribute("title");
-        }
-      }}
-      onContextMenu={(event) => event.preventDefault()}
-      onKeyDown={(event) => {
-        if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
-        event.preventDefault();
-        onLog(habit);
-      }}
-      aria-label={`Log ${habit.name}. ${habit.name}, ${visibleWeeks} weeks of history. ${cellCount(daily, completionSet, today)} today, ${cellCount(daily, completionSet, fullDayInfo.yesterday)} yesterday.`}
-      aria-description="Double-click or double-tap to log. Press Enter or Space to log."
-    >
-      <div ref={gridRef} className="heatmap" style={heatmapStyle} />
-    </div>
+        }}
+        aria-label={`Log ${habit.name}. ${habit.name}, ${weeks} weeks of history. ${cellCount(daily, completionSet, today)} today, ${cellCount(daily, completionSet, fullDayInfo.yesterday)} yesterday.`}
+        aria-description={`Double-click or double-tap to log. Press Enter or Space to log.${historyOverflows ? " Scroll or use the Left and Right arrow keys to browse history." : ""}`}
+      >
+        <div ref={gridRef} className="heatmap" style={heatmapStyle} />
+      </div>
+      {historyOverflows && <p className="history-scroll-hint" aria-hidden="true">Scroll for older dates</p>}
+    </>
   );
 }, (prev, next) =>
   prev.weeks === next.weeks &&
@@ -551,7 +550,6 @@ const ActivityFooter = memo(function ActivityFooter({
           <SelectTrigger
             onFocus={() => setColorOptionsReady(true)}
             aria-label={`Colour for ${habit.name}`}
-            className="w-32"
           >
             <SelectValue>{colorLabels[color]}</SelectValue>
           </SelectTrigger>
@@ -672,15 +670,13 @@ const SortableActivity = memo(function SortableActivity({
         dragListeners={sort.listeners}
       />
       <div className="graph-area">
-        <div className="graph-viewport">
-          <Heatmap
-            habit={habit}
-            weeks={weeks}
-            today={today}
-            gradient={gradient}
-            onLog={onHeatmapLog}
-          />
-        </div>
+        <Heatmap
+          habit={habit}
+          weeks={weeks}
+          today={today}
+          gradient={gradient}
+          onLog={onHeatmapLog}
+        />
       </div>
       <ActivityFooter
         habit={habit}
@@ -1260,17 +1256,26 @@ export function SignedInDashboard({
   return (
     <TooltipProvider>
       {statsOpen && (
-        StatisticsView ? (
-          <StatisticsView key={statisticsIdentity} habits={habits} palette={palette} getTotal={getCachedTotal} onBack={closeStatistics} />
-        ) : (
-          <main className="shell stats-page" aria-busy={statsLoading}>
-            <Button size="sm" variant="ghost" onClick={closeStatistics}>Activities</Button>
+        <main className="shell stats-page" aria-busy={statsLoading}>
+          <header>
+            <a className="wordmark" href="/">
+              <Image src="/logo.svg" alt="" width={28} height={28} />
+              LogIt
+            </a>
+            <div className="toolbar">
+              <Button size="sm" variant="ghost" onClick={closeStatistics}><ArrowLeft /> Activities</Button>
+              <ThemeToggle dark={dark} toggle={onToggleDark} />
+            </div>
+          </header>
+          {StatisticsView ? (
+            <StatisticsView key={statisticsIdentity} habits={habits} palette={palette} getTotal={getCachedTotal} />
+          ) : <>
             <p role={statsLoadError ? "alert" : "status"}>
               {statsLoadError ? "Couldn’t load statistics." : "Loading statistics…"}
             </p>
             {statsLoadError && <Button variant="outline" onClick={requestStatistics}>Try again</Button>}
-          </main>
-        )
+          </>}
+        </main>
       )}
       <main className="shell ledger" hidden={statsOpen}>
         <header>
@@ -1351,15 +1356,6 @@ export function SignedInDashboard({
             </Button>
             {user && <Button data-intro="reminders" variant="outline" onClick={() => setRemindersOpen(true)}>Goal reminders</Button>}
             {user && <Button variant="outline" onClick={() => setIntroductionOwner(introductionKey)}>Introduction</Button>}
-            <div className="history-range inline-flex items-center gap-2">
-              <Label htmlFor="timeframe">History</Label>
-              <Select value={weeks} onValueChange={setWeeks}>
-                <SelectTrigger id="timeframe" className="w-36">
-                  <SelectValue />
-                </SelectTrigger>
-                {historyWeekContent}
-              </Select>
-            </div>
             <Button
               variant="outline"
               aria-pressed={gradient}
@@ -1367,6 +1363,15 @@ export function SignedInDashboard({
             >
               {gradient ? "Gradient" : "Solid"} colours
             </Button>
+            <div className="history-range inline-flex items-center gap-2">
+              <Label htmlFor="timeframe">History</Label>
+              <Select value={weeks} onValueChange={setWeeks}>
+                <SelectTrigger id="timeframe">
+                  <SelectValue />
+                </SelectTrigger>
+                {historyWeekContent}
+              </Select>
+            </div>
           </div>
           {!loaded ? (
             <p role="status">Loading your activities…</p>

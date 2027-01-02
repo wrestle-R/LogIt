@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dayKey, goalProgress, total } from "@/lib/model.mjs";
 import { summarizeStatistics } from "@/lib/statistics";
@@ -11,12 +10,10 @@ type Activity = { id: string; name: string; color?: number; completions: string[
 export function Statistics({
   habits,
   palette,
-  onBack,
   getTotal = total,
 }: {
   habits: Activity[];
   palette: string[];
-  onBack: () => void;
   getTotal?: (habit: Activity) => number;
 }) {
   const [range, setRange] = useState(28);
@@ -30,7 +27,7 @@ export function Statistics({
     step,
     perActivityInRange,
     bars,
-    barLabels,
+    barDates,
     maxBar,
     chartAriaLabel,
     startLabel,
@@ -46,9 +43,8 @@ export function Statistics({
   }, [habits, getTotal]);
   const color = selected.length === 1 ? palette[selected[0].color || 0] : palette[0];
   return (
-    <main className="shell stats-page">
-      <Button size="sm" variant="ghost" onClick={onBack}><ArrowLeft /> Activities</Button>
-      <header className="stats-heading"><h1>Your statistics</h1><p>See how often you showed up.</p></header>
+    <>
+      <div className="stats-heading"><h1>Your statistics</h1><p>See how often you showed up.</p></div>
       <div className="stats-filters">
         <div className="stats-segments" role="group" aria-label="Time range">
           {[7, 28, 84].map(days => <Button key={days} size="sm" variant={range === days ? "secondary" : "ghost"}
@@ -62,20 +58,23 @@ export function Statistics({
       <div className="stats-metrics">
         <div><strong>{logs}</strong><span>Logs</span></div>
         <div><strong>{activeDays}<small> / {range}</small></strong><span>Active days</span></div>
-        <div><strong>{best}</strong><span>Most logs in a day</span></div>
+        <div><strong>{best}</strong><span>Daily high</span></div>
       </div>
       <section className="stats-chart">
         <h2>Activity over time</h2>
-        <p>{step === 1 ? "Logs by day" : "Logs by week"}</p>
-        {logs ? <>
+        <p>{step === 1 ? "Logs by day" : "Logs by week"} · {startLabel}–{todayLabel}</p>
+        {logs ? (
           <div className="stats-columns" role="img" aria-label={chartAriaLabel}
             style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))` }}>
-            {bars.map((value, i) => <div key={i} title={barLabels[i]}>
-              <span>{value}</span><i style={{ height: Math.max(2, value * 112 / (maxBar || 1)), background: value ? color : "var(--border)" }} />
+            {bars.map((value, i) => <div className="stats-column" key={i}>
+              <div className="stats-bar">
+                <span>{value}</span>
+                <i style={{ height: Math.max(2, value * 112 / maxBar), background: value ? color : "var(--border)" }} />
+              </div>
+              <span className="stats-bar-date">{barDates[i]}</span>
             </div>)}
           </div>
-          <p className="logit-chart-range"><span>{startLabel}</span><span>{todayLabel}</span></p>
-        </> : <p className="stats-empty">Your next log will show up here.</p>}
+        ) : <p className="stats-empty">Your next log will show up here.</p>}
       </section>
       <section className="stats-breakdown">
         <h2>By activity</h2>
@@ -90,6 +89,6 @@ export function Statistics({
         })}
         {!selected.length && <p>Add an activity to start tracking it.</p>}
       </section>
-    </main>
+    </>
   );
 }
